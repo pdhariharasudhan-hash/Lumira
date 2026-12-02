@@ -1,0 +1,79 @@
+{
+  "name": "W02 - Lumira Source Reconciliation View",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "w02r-trigger",
+      "name": "Run Reconciliation View",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const requestId = 'w02-n8n-' + new Date().toISOString().replace(/[^0-9A-Za-z]/g, '').slice(0, 18); return [{json:{request_id:requestId,operation:'reconcile',target:'W02',evidence_scope:[],budget:{max_files:20,max_file_bytes:131072,timeout_seconds:5}}}];"
+      },
+      "id": "w02r-request",
+      "name": "Build Bounded Reconciliation Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520,300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8765/v1/w02/reconcile",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name":"Authorization","value":"={{ 'Bearer ' + $env.LUMIRA_BRIDGE_TOKEN }}"},
+            {"name":"Content-Type","value":"application/json"}
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {"timeout":5000}
+      },
+      "id": "w02r-mediator",
+      "name": "Call Lumira W02 Mediator",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position":[820,300]
+    }
+  ],
+  "connections": {
+    "Run Reconciliation View": {
+      "main": [
+        [
+          {
+            "node": "Build Bounded Reconciliation Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Bounded Reconciliation Request": {
+      "main": [
+        [
+          {
+            "node": "Call Lumira W02 Mediator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "pinData": {},
+  "active": false,
+  "tags": []
+}
