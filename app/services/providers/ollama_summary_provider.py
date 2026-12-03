@@ -6,6 +6,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 from threading import Lock
+from app.services.resources.local_inference_gate import LocalInferenceGate
 
 from app.services.resources.resource_budget_service import ResourceBudgetService
 
@@ -18,6 +19,25 @@ class OllamaSummaryProvider:
     MAX_INPUT_CHARS = 40_000
     MAX_OUTPUT_CHARS = 20_000
     _request_lock = Lock()
+
+    def health(self) -> dict:
+        import urllib.error
+        import urllib.request
+        try:
+            with urllib.request.urlopen(
+                f"{self.base_url.rsplit('/v1', 1)[0]}/api/tags",
+                timeout=5,
+            ) as response:
+                data = json.loads(response.read(1_000_000).decode("utf-8"))
+            names = {
+                item.get("name")
+                for item in data.get("models", [])
+                if isinstance(item, dict) and isinstance(item.get("name"), str)
+            }
+            available = self.model in names or f"{self.model}:latest" in names
+            return {"success": True, "reachable": True, "model_available": available, "model": self.model}
+        except Exception as exc:
+            return {"success": False, "reachable": False, "model_available": False, "error": type(exc).__name__}
 
     def __init__(
         self,
@@ -95,8 +115,13 @@ class OllamaSummaryProvider:
             raise RuntimeError("Another local model request is active; summarization was deferred to protect RAM.")
         try:
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    raw = response.read(self.MAX_OUTPUT_CHARS * 4 + 1)
+                raw = LocalInferenceGate.run(
+                    "summarize",
+                    "ollama",
+                    lambda: (
+                        lambda response: response.read(self.MAX_OUTPUT_CHARS * 4 + 1)
+                    )(urllib.request.urlopen(request, timeout=self.timeout)),
+                )
             except urllib.error.HTTPError as exc:
                 raise RuntimeError(f"Local summarization endpoint returned HTTP {exc.code}.") from None
             except (urllib.error.URLError, TimeoutError, OSError):

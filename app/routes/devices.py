@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.devices.device_gateway_service import DeviceGatewayService
 from app.services.devices.device_registry_service import DeviceRegistryService
+from app.services.brain.brain_authority import run_through_main_brain
 
 router = APIRouter()
 
@@ -39,6 +40,7 @@ class DeviceCommandRequest(BaseModel):
     device_type: str = Field(min_length=1, max_length=32)
     action: str = Field(min_length=1, max_length=100)
     payload: dict[str, Any] = Field(default_factory=dict)
+    session_id: str | None = Field(default=None, max_length=128)
 
 
 @router.post("/devices/register")
@@ -121,6 +123,21 @@ def device_summary():
 
 @router.post("/devices/{device_id}/commands")
 def send_device_command(device_id: str, request: DeviceCommandRequest):
+    authority = run_through_main_brain(
+        f"Send {request.action} command to device {device_id}",
+        session_id=request.session_id,
+        metadata={"operation": "device.command", "device_id": device_id},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False,
+            "code": "brain_validation_failed",
+            "current_stage": "validate",
+            "last_completed_stage": None,
+            "final_status": "rejected",
+            "retry_count": 0,
+            "brain": authority["brain"],
+        })
     try:
         registry = DeviceRegistryService()
         registered = next(

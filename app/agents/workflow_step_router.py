@@ -31,7 +31,7 @@ class WorkflowStepRouter:
     ):
 
         self.core = (
-            LumiraCore()
+            LumiraCore(authorize_external=False)
         )
 
         self.code_agent = (

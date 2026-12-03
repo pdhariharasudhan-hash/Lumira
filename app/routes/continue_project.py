@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from app.services.lifecycle.project_lifecycle_service import (
     ProjectLifecycleService
 )
+from app.services.brain.brain_authority import run_through_main_brain
 
 
 router = APIRouter()
@@ -23,6 +24,21 @@ class ContinueRequest(
 def continue_project(
     request: ContinueRequest
 ):
+    authority = run_through_main_brain(
+        request.instruction,
+        project_id=request.project,
+    )
+    if authority["authorized"] is not True:
+        return {
+            "success": False,
+            "status": "reject",
+            "current_stage": "validate",
+            "last_completed_stage": None,
+            "final_status": "rejected",
+            "retry_count": 0,
+            "code": "brain_validation_failed",
+            "brain": authority["brain"],
+        }
 
     lifecycle = (
         ProjectLifecycleService()

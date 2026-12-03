@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.plugins.plugin_registry_service import PluginRegistryError, PluginRegistryService
+from app.services.brain.brain_authority import run_through_main_brain
 
 router = APIRouter(prefix="/plugins", tags=["Plugins"])
 
@@ -40,6 +41,7 @@ class PluginExecutionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     input_data: dict
     timeout_seconds: int = Field(default=5, ge=1, le=10, strict=True)
+    session_id: str | None = Field(default=None, max_length=128)
 
 
 def _actor(request: Request) -> str:
@@ -100,6 +102,24 @@ def set_plugin_execution_policy(
 
 @router.post("/{plugin_id}/execute")
 def execute_plugin(plugin_id: str, payload: PluginExecutionRequest, request: Request):
+    authority = run_through_main_brain(
+        f"Execute approved plugin {plugin_id}",
+        session_id=payload.session_id,
+        metadata={"operation": "plugin.execute", "plugin_id": plugin_id},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "brain_validation_failed",
+                "success": False,
+                "current_stage": "validate",
+                "last_completed_stage": None,
+                "final_status": "rejected",
+                "retry_count": 0,
+                "brain": authority["brain"],
+            },
+        )
     try:
         result = PluginRegistryService().execute(
             plugin_id,

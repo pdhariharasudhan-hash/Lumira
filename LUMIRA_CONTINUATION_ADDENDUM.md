@@ -458,3 +458,244 @@ This addendum contains the latest work because the existing `HANDOFF_CURRENT.md`
 
 
 - Final API registration smoke test: the real FastAPI application exposes POST /brain/cancel/{session_id}; route test passes. Brain execution-control suite: 12 passed. Latest backend focused matrix count is now 191 passing tests when including this additional API registration check; earlier 190-test combined run remains the broad matrix baseline.
+
+
+## Main-brain workflow authority correction - 2026-12-03
+
+- `POST /run` now runs `BrainService.execute()` before `WorkflowEngine`
+  starts any workflow stage. Brain rejection returns `validate`, `rejected`,
+  `retry_count: 0`, and prevents workflow engine execution.
+- Optional session IDs are normalized to an empty string before constructing
+  `BrainRequest`, preserving compatibility with direct callers that omit session
+  context.
+- Workflow failure and completion responses now expose `final_status`
+  alongside existing stage, retry, and state fields.
+- This closes the direct `/run` bypass identified during architectural
+  reconnaissance. `/command` and agent dispatch already used Brain success
+  gates. A complete route-by-route audit remains necessary before claiming all
+  legacy execution paths are unified.
+- Verification: focused route-gate regression passed. Python compileall and
+  `git diff --check` passed. Broader temporary-directory pytest setup was
+  blocked by Windows `PermissionError`; no live provider, OS-sandbox, desktop
+  build, or generated-project command was run.
+
+
+## Main-brain execution-path audit — 2026-12-03
+
+- Added a shared external-request Brain gate in
+  `app/services/brain/brain_authority.py`.
+- Public routes now gate Builder, Execute, Code, workflow-ready task execution,
+  `/run`, workflow/recovery resume, and project continuation through
+  `BrainService.execute()` before downstream services execute.
+- Added explicit `current_stage`, `last_completed_stage`, `final_status`, and
+  `retry_count` rejection fields to the newly gated paths.
+- Added compatibility fields for session, workspace, and project on Execute
+  and Code route request models.
+- Remaining execution boundaries include LumiraCore stage methods and
+  specialized side-effect routes such as terminal, Creator, image/video,
+  device commands, plugins, and autonomous-development callers. These are
+  preserved as compatibility or capability-specific paths; routes with
+  dedicated authorization (terminal sandbox policy, autonomy, plugin policy)
+  still require those gates and must be audited one by one before they are
+  classified as Main-Brain-authorized.
+- Focused verification used a repository-local pytest temp directory:
+  **39 passed** across Main-brain authority routes, Brain execution control,
+  workflow agent execution, agent/command integration, and autonomy permissions.
+  A separate authority suite: **6 passed**.
+- Runtime memory files changed by tests were restored; only source and test
+  edits remain. No commit or reset of user changes was performed.
+
+
+## Specialized route security and integration — 2026-12-03
+
+- Added Main-Brain authorization to external side-effect routes for project
+  terminal execution, plugin execution, image and Creator media generation,
+  device commands, background agent jobs, web fetch, Mediator execution, voice
+  upload/transcription/summary/pipeline processing, and existing run/recovery
+  boundaries.
+- Existing service-level gates remain authoritative: terminal isolation,
+  plugin approval/permissions/sandbox policy, device registration/heartbeat/
+  capability/permission checks, autonomy grants, provider consent, and resource
+  pressure policy.
+- Rejected specialized routes return explicit `brain_validation_failed` results
+  before terminal, plugin, provider, transport, artifact, or memory side effects.
+- Added [test_specialized_route_authority.py](/E:/Hari/personal_ai_core/tests/test_specialized_route_authority.py)
+  for terminal, plugin, image, and device rejection boundaries.
+- Focused cross-service evidence: **74 passed** across authority routes,
+  plugin registry, device gateway, voice interactions, memory lifecycle,
+  unified search, generator artifacts, and image generation.
+- Additional static evidence: Python compileall passed and `git diff --check`
+  passed. Repository-local pytest temp directories avoided the shared Windows
+  temp ACL issue. Runtime memory files modified by tests were restored.
+- No live provider, microphone, hardware, sandbox, n8n, Electron installer, or
+  external network integration was claimed as verified.
+
+
+## Full-system integration verification — 2026-12-03
+
+- Backend startup/API smoke:
+  - `GET /health` returned HTTP 200 with core services healthy and optional
+    providers explicitly unavailable.
+  - `GET /intelligence/status` returned HTTP 200.
+- Complete backend suite:
+  - `.venv/Scripts/python.exe -m pytest -q --basetemp=E:\Hari\personal_ai_core\.pytest-work-full`
+  - **939 passed, 3 skipped, 1 Pydantic warning** in 218.71 seconds.
+- Frontend:
+  - `npm --prefix lumira_desktop run test -- --reporter=dot`
+  - **40 tests passed across 6 files**.
+  - `npm --prefix lumira_desktop run build` passed.
+  - `npm --prefix lumira_desktop run lint` passed.
+  - `npm --prefix lumira_desktop run test:runtime` passed **2/2** Electron
+    migration/runtime preservation tests.
+- Final shared-authority tests:
+  - `tests/test_main_brain_authority_routes.py`
+  - `tests/test_specialized_route_authority.py`
+  - **11 passed**; this includes successful context preservation and rejection
+    stopping downstream side-effect routes.
+- Static:
+  - Python `compileall -q app tests` passed.
+  - `git diff --check` passed.
+- Test-mutated persisted memory, artifact index, project memory and generated
+  test artifacts were restored or removed. No commit, reset, feature activation,
+  live provider call, hardware call, deployment, or public exposure was performed.
+- Classification:
+  - Repository-level backend behavior, desktop UI tests/build/lint, Electron
+    runtime lifecycle, Brain authority mocks, and service mocks are VERIFIED
+    only as automated regression evidence.
+  - Live AI providers, actual microphones/speakers, device hardware, real
+    Windows Sandbox isolation, packaged Electron acceptance, n8n live execution,
+    and external network provider success remain BLOCKED or UNVERIFIED.
+
+
+## Single-pass Main-Brain orchestration correction — 2026-12-03
+
+- `BrainService.execute()` is the cognitive validation/orchestration path.
+  Without `execute_capability` metadata, it runs the ordered intelligence
+  modules but does not call Builder, Execute, Code, agents, or workflows.
+  `execute_capability` remains the explicit full-execution form, implemented
+  by `BrainExecutionCoordinator` after verification and permission checks.
+- Shared route authorization now returns the successful `BrainResponse`
+  alongside the authorization result. Workflow route execution reuses that
+  response for agent dispatch instead of running `BrainAgentOrchestrator.execute()`,
+  preventing a second Brain pass for the same route request.
+- `LumiraCore` public `run`, `execute`, and `generate` remain external
+  entry points and retain the shared Brain gate. Internal specialist agents
+  and workflow stage callers use `LumiraCore(authorize_external=False)` so
+  internal stage composition cannot recursively invoke a second Brain.
+- Added call-count regression coverage for one Builder/Execute execution,
+  one CodeAgent generation dispatch, one agent dispatch, workflow single-pass
+  authorization, and rejected requests with zero downstream calls.
+- Focused single-pass suite: **72 passed, 1 skipped**.
+- Full backend suite after the single-pass correction: **944 passed, 4 skipped,
+  1 Pydantic warning** in 490.96 seconds.
+- Desktop regression/build remained unchanged and passed:
+  **40 Vitest tests passed across 6 files**; production build passed.
+
+
+## Mission 05 — live operational verification — 2026-12-03
+
+- Windows Sandbox:
+  - `WindowsSandbox.exe` is present and the provider is implemented in
+    `app/services/workspace/windows_sandbox_provider.py`.
+  - Exact provider status: `windows_feature_check_failed`.
+  - The non-elevated process could not query DISM/Windows optional-feature state;
+    elevation is required for that host check.
+  - No Sandbox guest was launched and no isolation was claimed. The terminal
+    remains fail-closed until elevated feature, firmware virtualization, VM
+    monitor mode, and SLAT checks pass.
+- Real local AI provider:
+  - Ollama is live at loopback and exposes `moondream:latest` and
+    `qwen2.5-coder:3b`.
+  - A direct live `OllamaSummaryProvider(timeout=60)` request returned a real
+    response: "Lumira is a local personal AI operating system. The test confirms
+    that the configured Ollama model is functioning correctly."
+  - Lumira startup registration succeeded for `summarization` when
+    `LUMIRA_OLLAMA_SUMMARY_ENABLED=1` was set for the probe process.
+  - No credentials or secret values were printed.
+- Persistence:
+  - Created and re-instantiated a MemoryService record; the decision ID was
+    re-readable.
+  - Created, indexed and retrieved an ArtifactManager report; its artifact ID
+    and content path resolved.
+  - Corruption probes with malformed JSON failed closed for both memory and
+    artifact index reads and preserved the original `{broken` content.
+  - Probe records and temporary directories were restored or removed.
+- Voice:
+  - Windows reports a functioning microphone array and speaker.
+  - `av`, `faster-whisper`, and `winsound` are available.
+  - `sounddevice` is absent, so direct microphone capture is not established.
+  - No live microphone recording, Tamil test, or English speech transcription
+    was performed.
+- n8n:
+  - Common loopback ports 5678 and 5679 were closed.
+  - `N8N_URL` and `N8N_API_KEY` are unset.
+  - No authenticated n8n connection or workflow execution was possible.
+- Desktop packaging and launch:
+  - Electron/NSIS packaging completed successfully.
+  - Output: `lumira_desktop/release/win-unpacked/Lumira.exe` and
+    `lumira_desktop/release/Lumira Setup 1.0.0.exe`.
+  - The unpacked app started a packaged backend and responded at
+    `http://127.0.0.1:8000/health` with `"status": "ok"`.
+  - The UI responded at `http://127.0.0.1:5000/` with HTTP 200.
+  - The exact packaged app/backend processes were stopped and ports 5000/8000
+    confirmed closed afterward.
+  - No installer signature is configured; Electron output is unsigned.
+
+
+  ## Mission 06 — live capability continuation — 2026-12-03
+
+  - Ollama summarization remains a verified real local-provider operation.
+  - Ollama vision:
+    - The live `moondream:latest` endpoint returned HTTP success with
+      `done=true`, but returned a zero-length `response`.
+    - Lumira's vision provider correctly rejected the empty output instead of
+      creating a fabricated artifact.
+    - This is an unverified/failed live vision model behavior, not a successful
+      image-understanding result.
+  - Ollama chat:
+    - Invalid empty chat input was rejected by the provider contract.
+    - A real chat request was explicitly deferred by Lumira's critical
+      resource-pressure guard; no provider response was fabricated.
+  - Local transcription:
+    - A synthetic WAV was generated for provider-wiring validation only.
+    - The faster-whisper provider was configured to use the cached tiny model,
+      but Lumira returned `deferred because available system memory is constrained`.
+    - The synthetic file was removed; no spoken English/Tamil transcription
+      result is claimed.
+  - Session restart-style persistence:
+    - A session was created, context was updated, and the context was re-read
+      through a separate SessionManagerService instance.
+    - The probe session was then deleted.
+  - Resource status:
+    - `resource_profile=low_memory`
+    - `resource_pressure=constrained`
+    - `defer_optional_heavy_media_work=true`
+
+
+  ## Mission 07 — resource and voice reliability — 2026-12-03
+
+  - Added a process-wide `LocalInferenceGate` with one allowed local-model
+    inference at a time, bounded recent usage events, completion/failure/defer
+    logging, and status in `GET /resources/runtime`.
+  - Ollama summary, chat, vision and faster-whisper transcription now share the
+    local inference gate. This prevents provider calls from overlapping on a
+    memory-constrained host.
+  - Ollama providers now expose model/endpoint health checks without downloading
+    models. Empty, invalid, timeout and unavailable responses remain explicit
+    failures; no fake provider result is synthesized.
+  - Faster-whisper cache now exposes `clear_model_cache()` for an explicit
+    process-level lifecycle unload.
+  - Installed compatible `sounddevice 0.5.6` for Python 3.13 AMD64 after a
+    dependency dry-run and disk/RAM review.
+  - Added bounded `MicrophoneCaptureService` and desktop API methods for
+    microphone discovery and explicit recording. Recording is capped at 60
+    seconds and defers under critical RAM pressure.
+  - Live microphone discovery succeeded with 25 input devices.
+  - No actual microphone recording or spoken English/Tamil transcription was
+    performed; the host was in critical/deferring memory pressure and owner
+    approval was not given to bypass resource protection.
+  - Focused resource/provider/voice suite: **35 passed, 1 skipped**.
+  - Full backend suite after this implementation: **950 passed, 4 skipped,
+    1 Pydantic warning**.
+  - Desktop tests/build/lint: **40 Vitest passed across 6 files**, production
+    build passed, lint passed.

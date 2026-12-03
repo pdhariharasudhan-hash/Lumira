@@ -5,9 +5,11 @@ from app.core.system_status import SystemStatus
 class LumiraCore:
     MAX_GOAL_LENGTH = 10000
 
-    def __init__(self):
+    def __init__(self, brain_gate=None, authorize_external: bool = True):
         self.registry = ServiceRegistry()
         self.system_status = SystemStatus()
+        self.brain_gate = brain_gate
+        self.authorize_external = authorize_external
 
     def plan(self, goal: str):
         return self.registry.get("planner").create_plan(goal)
@@ -93,6 +95,9 @@ class LumiraCore:
     def execute(self, goal: str):
         if not isinstance(goal, str) or not goal.strip() or len(goal) > self.MAX_GOAL_LENGTH:
             return self._stopped("validate", None, error={"code": "invalid_input", "message": "Goal must contain 1 to 10000 characters."})
+        authority = self._authorize_external(goal)
+        if authority is not None:
+            return authority
         builder = self.build(goal)
         execution = self._execute_after_build(goal, builder)
         if not isinstance(execution, dict) or execution.get("status") != "accept":
@@ -100,7 +105,13 @@ class LumiraCore:
         return execution
 
     def generate(self, goal: str):
-        execution = self.execute(goal)
+        authority = self._authorize_external(goal)
+        if authority is not None:
+            return authority
+        if not isinstance(goal, str) or not goal.strip() or len(goal) > self.MAX_GOAL_LENGTH:
+            return self._stopped("validate", None, error={"code": "invalid_input", "message": "Goal must contain 1 to 10000 characters."})
+        builder = self.build(goal)
+        execution = self._execute_after_build(goal, builder)
         if not isinstance(execution, dict) or execution.get("status") != "accept":
             return execution
         return self.registry.get("code").generate(goal, execution)
@@ -108,6 +119,9 @@ class LumiraCore:
     def run(self, goal: str):
         if not isinstance(goal, str) or not goal.strip() or len(goal) > self.MAX_GOAL_LENGTH:
             return self._stopped("validate", None, error={"code": "invalid_input", "message": "Goal must contain 1 to 10000 characters."})
+        authority = self._authorize_external(goal)
+        if authority is not None:
+            return authority
 
         builder = self.build(goal)
         if not isinstance(builder, dict) or builder.get("status") != "accept":
@@ -198,6 +212,31 @@ class LumiraCore:
 
         files = code.get("files", {}) if isinstance(code, dict) else {}
         return CodeValidationService().validate(files)
+
+    def _authorize_external(self, goal: str):
+        if getattr(self, "authorize_external", True) is not True:
+            return None
+        # __new__ construction is used by compatibility/unit callers that
+        # replace the registry. Production instances created normally are gated.
+        if not hasattr(self, "brain_gate"):
+            return None
+        if self.brain_gate is None:
+            from app.services.brain.brain_authority import run_through_main_brain
+            gate = run_through_main_brain
+        else:
+            gate = self.brain_gate
+        result = gate(goal)
+        if isinstance(result, dict) and result.get("authorized") is not True:
+            return {
+                "success": False,
+                "status": "reject",
+                "current_stage": "validate",
+                "last_completed_stage": None,
+                "final_status": "rejected",
+                "retry_count": 0,
+                "brain": result.get("brain"),
+            }
+        return None
 
     def status(self):
         return self.system_status.get_status()

@@ -253,6 +253,7 @@ class WorkflowEngine:
                         "failed_step": step, "failure": safe_result, "plan": redact_sensitive_value(plan), "results": results,
                         "context": redact_sensitive_value(context), "current_stage": step,
                         "last_completed_stage": self.recovery.get_run(run_id).get("last_completed_stage"),
+                        "final_status": "failed", "retry_count": self.recovery.get_run(run_id).get("retry_count", 0),
                     }
                 # Downstream stages receive the same redacted value that is persisted.
                 # Never carry unredacted capability output across a workflow boundary.
@@ -282,6 +283,7 @@ class WorkflowEngine:
             "state": "completed",
             "current_stage": None,
             "last_completed_stage": run.get("last_completed_stage"),
+            "final_status": "completed",
             "retry_count": run.get("retry_count", 0),
         }
 
