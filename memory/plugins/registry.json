@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "plugins": {
+    "lumira.core.language": {
+      "manifest": {
+        "schema_version": 1,
+        "plugin_id": "lumira.core.language",
+        "name": "Lumira Core Language Classifier",
+        "version": "1.0.0",
+        "api_version": "1",
+        "description": "Local deterministic Tamil, English and mixed-language intent classification.",
+        "capabilities": [
+          "core.language_classify"
+        ],
+        "permissions": [],
+        "dependencies": []
+      },
+      "approval_state": "approved",
+      "granted_permissions": []
+    },
+    "lumira.core.system": {
+      "manifest": {
+        "schema_version": 1,
+        "plugin_id": "lumira.core.system",
+        "name": "Lumira Core System Read",
+        "version": "1.0.0",
+        "api_version": "1",
+        "description": "Read-only system health capability.",
+        "capabilities": [
+          "core.health_snapshot",
+          "core.provider_status",
+          "core.model_status"
+        ],
+        "permissions": [
+          "device.read"
+        ],
+        "dependencies": []
+      },
+      "approval_state": "approved",
+      "granted_permissions": [
+        "device.read"
+      ]
+    },
+    "lumira.core.memory.read": {
+      "manifest": {
+        "schema_version": 1,
+        "plugin_id": "lumira.core.memory.read",
+        "name": "Lumira Core Memory Read",
+        "version": "1.0.0",
+        "api_version": "1",
+        "description": "Read-only cognitive memory and goal discovery capabilities.",
+        "capabilities": [
+          "core.memory_summary",
+          "core.memory_search",
+          "core.goal_list",
+          "core.todo_list",
+          "core.note_list",
+          "core.note_search"
+        ],
+        "permissions": [
+          "memory.read"
+        ],
+        "dependencies": []
+      },
+      "approval_state": "approved",
+      "granted_permissions": [
+        "memory.read"
+      ]
+    },
+    "lumira.core.memory.write": {
+      "manifest": {
+        "schema_version": 1,
+        "plugin_id": "lumira.core.memory.write",
+        "name": "Lumira Core Memory Write",
+        "version": "1.0.0",
+        "api_version": "1",
+        "description": "Owner-approved cognitive memory and goal mutation capabilities.",
+        "capabilities": [
+          "core.memory_record_experience",
+          "core.memory_archive",
+          "core.memory_link",
+          "core.goal_create",
+          "core.goal_decompose",
+          "core.goal_update",
+          "core.todo_create",
+          "core.todo_update",
+          "core.note_create",
+          "core.note_update"
+        ],
+        "permissions": [
+          "memory.write"
+        ],
+        "dependencies": []
+      },
+      "approval_state": "approved",
+      "granted_permissions": [
+        "memory.write"
+      ]
+    },
+    "lumira.core.projects.read": {
+      "manifest": {
+        "schema_version": 1,
+        "plugin_id": "lumira.core.projects.read",
+        "name": "Lumira Core Project Read",
+        "version": "1.0.0",
+        "api_version": "1",
+        "description": "Read-only project discovery capability.",
+        "capabilities": [
+          "core.project_list"
+        ],
+        "permissions": [
+          "filesystem.project.read"
+        ],
+        "dependencies": []
+      },
+      "approval_state": "approved",
+      "granted_permissions": [
+        "filesystem.project.read"
+      ]
+    },
+    "lumira.core.artifacts.read": {
+      "manifest": {
+        "schema_version": 1,
+        "plugin_id": "lumira.core.artifacts.read",
+        "name": "Lumira Core Artifact Read",
+        "version": "1.0.0",
+        "api_version": "1",
+        "description": "Read-only artifact metadata and integrity capabilities.",
+        "capabilities": [
+          "core.artifact_list",
+          "core.artifact_verify",
+          "core.artifact_read_text",
+          "core.voice_consent_status"
+        ],
+        "permissions": [
+          "filesystem.artifacts.read"
+        ],
+        "dependencies": []
+      },
+      "approval_state": "approved",
+      "granted_permissions": [
+        "filesystem.artifacts.read"
+      ]
+    },
+    "lumira.core.artifacts.write": {
+      "manifest": {
+        "schema_version": 1,
+        "plugin_id": "lumira.core.artifacts.write",
+        "name": "Lumira Core Artifact Write",
+        "version": "1.0.0",
+        "api_version": "1",
+        "description": "Owner-approved artifact archive and restore capabilities.",
+        "capabilities": [
+          "core.artifact_archive",
+          "core.artifact_restore"
+        ],
+        "permissions": [
+          "filesystem.artifacts.write"
+        ],
+        "dependencies": []
+      },
+      "approval_state": "approved",
+      "granted_permissions": [
+        "filesystem.artifacts.write"
+      ]
+    }
+  }
+}

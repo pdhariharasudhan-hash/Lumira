@@ -504,21 +504,20 @@ class BrainService:
         )
 
         try:
-
-            result = (
-                self.pipeline.execute_with_trace(
+            try:
+                result = self.pipeline.execute_with_trace(
                     state,
                     control=control,
                 )
-            )
-
-            final_state = result["state"]
-
-            trace = result["trace"]
+                final_state = result["state"]
+                trace = result["trace"]
+            finally:
+                BrainExecutionControlRegistry.release(
+                    state.execution_context.execution_id
+                )
 
         except Exception as exc:
 
-            BrainExecutionControlRegistry.release(state.execution_context.execution_id)
             error = redact_sensitive_text(f"{type(exc).__name__}: {exc}")
             trace = redact_sensitive_value(trace)
 
@@ -540,8 +539,6 @@ class BrainService:
             )
 
         # A verification rejection or interrupted/failed run is terminal.
-        BrainExecutionControlRegistry.release(state.execution_context.execution_id)
-
         if final_state.status in {"cancelled", "timed_out", "failed"}:
             status_errors = {
                 "cancelled": "Brain execution was cancelled",

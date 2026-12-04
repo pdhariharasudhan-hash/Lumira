@@ -10,6 +10,33 @@ import pytest
 from app.services.resources.resource_budget_service import ResourceBudgetService
 
 
+def test_run_route_requires_main_brain_success(monkeypatch):
+    from app.routes.run import run_pipeline
+    from app.schemas.common import GenericInput
+    from app.services.brain.brain_response import BrainResponse
+
+    class RejectingBrain:
+        def execute(self, request):
+            return BrainResponse(success=False, error="Verification rejected execution")
+
+    monkeypatch.setattr("app.routes.run.BrainService", lambda: RejectingBrain())
+
+    class UnexpectedEngine:
+        def execute(self, *args, **kwargs):
+            raise AssertionError("workflow engine must not run after Brain rejection")
+
+    monkeypatch.setattr("app.routes.run.WorkflowEngine", UnexpectedEngine)
+
+    result = run_pipeline(GenericInput(input="Build a project"))
+
+    assert result["success"] is False
+    assert result["status"] == "failed"
+    assert result["data"]["state"] == "rejected"
+    assert result["data"]["current_stage"] == "validate"
+    assert result["data"]["last_completed_stage"] is None
+    assert result["data"]["final_status"] == "rejected"
+
+
 class FixedPlanner:
     def execute(self, goal):
         return {"success": True, "steps": ["search", "builder", "save_project"]}

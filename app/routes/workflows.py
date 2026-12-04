@@ -7,6 +7,7 @@ from app.services.brain.brain_agent_orchestrator import BrainAgentOrchestrator
 from app.services.artifacts.artifact_manager_service import ArtifactManagerService
 from app.services.work_items.work_item_service import WorkItemService, WorkItemValidationError, PersistenceIntegrityError
 from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
+from app.services.brain.brain_authority import run_through_main_brain
 
 router = APIRouter()
 
@@ -229,7 +230,26 @@ def run_ready_workflow_tasks(workflow_id: str, request: WorkflowAgentRunRequest)
         raise HTTPException(status_code=503, detail="Workflow data is unavailable or invalid") from exc
     if workflow is None:
         raise HTTPException(status_code=404, detail="workflow not found")
-
+    authority = run_through_main_brain(
+        f"Execute ready tasks from workflow {workflow_id}",
+        session_id=workflow.get("session_id"),
+        project_id=workflow.get("project_id"),
+    )
+    if authority["authorized"] is not True:
+        return {
+            "success": False,
+            "workflow_id": workflow_id,
+            "executed_count": 0,
+            "requested_max_tasks": request.max_tasks,
+            "stop_on_failure": request.stop_on_failure,
+            "stop_reason": "brain_validation_failed",
+            "outcomes": [],
+            "current_stage": "validate",
+            "last_completed_stage": None,
+            "final_status": "rejected",
+            "retry_count": 0,
+            "brain": authority["brain"],
+        }
     autonomy = AutonomyPermissionService()
     try:
         authorization = autonomy.authorize("workflow.run", autonomous=request.autonomous)
@@ -299,7 +319,22 @@ def run_ready_workflow_tasks(workflow_id: str, request: WorkflowAgentRunRequest)
             f"Project context: {workflow.get('project_id') or 'not specified'}"
         )
         try:
-            outcome = orchestrator.execute(agent_prompt, agent_name=None if request.agent_mode == "auto" else request.agent_mode, project_id=workflow.get("project_id"), goal_id=workflow.get("goal_id"))
+            if hasattr(orchestrator, "execute_after_brain"):
+                outcome = orchestrator.execute_after_brain(
+                    agent_prompt,
+                    authority["brain_response"],
+                    agent_name=None if request.agent_mode == "auto" else request.agent_mode,
+                    core_context=None,
+                    autonomous=request.autonomous,
+                )
+            else:
+                # Compatibility for injected legacy orchestrators.
+                outcome = orchestrator.execute(
+                    agent_prompt,
+                    agent_name=None if request.agent_mode == "auto" else request.agent_mode,
+                    project_id=workflow.get("project_id"),
+                    goal_id=workflow.get("goal_id"),
+                )
         except Exception as exc:
             # Persist infrastructure failures instead of leaving tasks stuck in progress.
             outcome = {"success": False, "state": "failed", "code": "agent_dispatch_exception",

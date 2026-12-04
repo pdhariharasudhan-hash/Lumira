@@ -296,6 +296,64 @@ def test_brain_service_persists_cancelled_pipeline_as_failure(monkeypatch):
     assert BrainExecutionControlRegistry.active_count() == 0
 
 
+def test_brain_service_releases_control_when_pipeline_is_interrupted(monkeypatch):
+    from app.services.brain.brain_service import BrainService
+    from app.services.brain.brain_request import BrainRequest
+    from app.services.history.event_logger_service import EventLoggerService
+    from app.services.resources.resource_budget_service import ResourceBudgetService
+    from app.services.brain.execution_control import BrainExecutionControlRegistry
+
+    session = {
+        "session_id": "interrupted-service-session",
+        "active_project": None,
+        "active_mode": None,
+        "goal_id": None,
+        "cognitive_state": None,
+        "context_snapshots": [],
+    }
+
+    class Sessions:
+        def resolve_session(self, **kwargs):
+            return session
+
+    class Memory:
+        def retrieve_relevant(self, **kwargs):
+            return {}
+
+        def get_all(self):
+            return {"goals": [], "decisions": [], "memory_links": []}
+
+    class Pipeline:
+        def execute_with_trace(self, state, control=None):
+            assert control is not None
+            raise KeyboardInterrupt
+
+    service = BrainService.__new__(BrainService)
+    service.sessions = Sessions()
+    service.memory = Memory()
+    state = BrainState(user_input="interrupt me")
+    state.execution_context.update(session_id=session["session_id"])
+    service.create_state = lambda request: state
+    service._restore_session_state = lambda state, session: None
+    service._resolve_mode = lambda state: None
+    service._record_command = lambda state: None
+    service.validate = lambda state: {"valid": True}
+    service.pipeline = Pipeline()
+    monkeypatch.setattr(EventLoggerService, "log", lambda self, **kwargs: None)
+    monkeypatch.setattr(ResourceBudgetService, "execution_guidance", lambda self: {})
+
+    try:
+        service.execute(
+            BrainRequest(message="interrupt me", session_id=session["session_id"])
+        )
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError("pipeline interruption must propagate")
+
+    assert BrainExecutionControlRegistry.active_count() == 0
+
+
 def test_brain_cancel_endpoint_is_registered_in_fastapi():
     from fastapi.testclient import TestClient
     from app.main import app

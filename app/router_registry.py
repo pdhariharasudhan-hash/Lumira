@@ -107,6 +107,7 @@ from app.routes.capabilities import router as capabilities_router
 from app.routes.data_backup import router as data_backup_router
 from app.routes.security import router as security_router
 from app.routes.mediator import router as mediator_router
+from app.routes.plugins import router as plugins_router
 
 
 ROUTERS = [
@@ -155,6 +156,7 @@ ROUTERS = [
     (market_intelligence_router, ["Kronos Market Intelligence"]),
     (creator_router, ["Creator OS"]),
     (mediator_router, ["Mediator"]),
+    (plugins_router, ["Plugins"]),
 ]
 
 

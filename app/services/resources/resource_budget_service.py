@@ -142,7 +142,7 @@ class ResourceBudgetService:
             "prefer_streaming_and_incremental_results": True,
             "avoid_loading_multiple_local_models": True,
             "defer_optional_heavy_media_work_when_under_pressure": pressure in {"critical", "constrained"},
-            "enforcement": "partially_enforced_by_selected_consumers",
+            "enforcement": "enforced_by_resource_gate_and_selected_heavy_consumers",
         }
         return {
             "memory": memory,

@@ -120,3 +120,47 @@ def test_empty_unified_search_keeps_research_category_shape():
     assert "research" in results
     assert results["research"] == []
     assert all(isinstance(value, list) for value in results.values())
+
+
+def test_unified_search_uses_one_memory_snapshot(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    service = UnifiedSearchService.__new__(UnifiedSearchService)
+
+    class Memory:
+        reads = 0
+
+        def get_all(self):
+            self.reads += 1
+            return {
+                "goals": [{"title": "marker goal"}],
+                "decisions": [],
+                "experiences": [],
+                "learning_records": [],
+                "memory_links": [],
+            }
+
+    memory = Memory()
+    service.memory = memory
+    for method_name in (
+        "search_artifacts",
+        "search_project_files",
+        "search_workspace_files",
+        "search_projects",
+        "search_project_versions",
+        "search_documentation",
+        "search_feature_history",
+        "search_pipeline_history",
+        "search_sessions",
+        "search_conversations",
+        "search_notes",
+        "search_workflows",
+        "search_research",
+        "search_devices",
+    ):
+        setattr(service, method_name, lambda query: [])
+
+    result = service.search_all("marker")
+
+    assert memory.reads == 1
+    assert result["goals"] == [{"title": "marker goal"}]
+    assert result["memory"]["goals"] == [{"title": "marker goal"}]

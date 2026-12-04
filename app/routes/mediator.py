@@ -2,6 +2,7 @@
 from fastapi import APIRouter, HTTPException, Request
 from app.services.mediator.mediator_models import MediatorRequest
 from app.services.mediator.mediator_service import MediatorPolicyError, MediatorService
+from app.services.brain.brain_authority import run_through_main_brain
 
 router = APIRouter(prefix="/mediator", tags=["Mediator"])
 
@@ -16,6 +17,17 @@ def run_w02_mediator(payload: MediatorRequest, request: Request):
     actor = principal.get("owner_id") or principal.get("subject")
     if not isinstance(actor, str) or not actor.strip():
         raise HTTPException(status_code=403, detail="Mediator actor identity unavailable")
+    authority = run_through_main_brain(
+        f"Run read-only W02 reconciliation operation {payload.operation}",
+        metadata={"operation": "mediator.w02.run", "actor": actor},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False,
+            "code": "brain_validation_failed",
+            "final_status": "rejected",
+            "brain": authority["brain"],
+        })
 
     try:
         result = MediatorService().handle(payload, actor=actor)

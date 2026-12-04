@@ -275,6 +275,13 @@ export const api = {
 		form.append("audio", file);
 		return request<JsonObject>("/voice/upload", { method: "POST", body: form });
 	},
+	listMicrophoneDevices: () => request<JsonObject>("/voice/microphone/devices"),
+	recordMicrophone: (duration_seconds = 5, device_index?: number, session_id?: string) =>
+		request<JsonObject>("/voice/microphone/record", json("POST", {
+			duration_seconds,
+			...(device_index !== undefined ? { device_index } : {}),
+			...(session_id ? { session_id } : {}),
+		})),
 	processVoiceCapture: (audio_artifact_id: string, generate_summary = true) =>
 		request<JsonObject>("/voice/process", json("POST", { audio_artifact_id, generate_summary })),
 	activateVoiceFromArtifact: (artifact_id: string) => request<JsonObject>("/voice/activation", json("POST", { artifact_id })),

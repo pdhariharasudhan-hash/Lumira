@@ -40,11 +40,15 @@ class WindowsSandboxProvider:
         "id_rsa", "id_ed25519", "credentials.json", "secrets.json",
         "service-account.json",
     }
+    RUNTIME_EXCLUDED_DIRS = EXCLUDED_DIRS | {
+        "site-packages", "scripts", "include", "tcl", "tools", "share", "doc",
+    }
     COMMANDS = {
         "pytest": ("python", "-m", "pytest", "-q"),
         "compileall": ("python", "-m", "compileall", "app"),
         "npm_test": ("npm", "test", "--", "--run"),
         "npm_build": ("npm", "run", "build"),
+        "plugin": ("lumira", "plugin"),
     }
     _run_lock = threading.Lock()
 
@@ -88,6 +92,38 @@ class WindowsSandboxProvider:
 
         if not re.search(r"State\s*:\s*Enabled", result.stdout, re.IGNORECASE):
             return SandboxStatus(False, "windows_sandbox", "windows_sandbox_feature_disabled")
+
+        systeminfo = shutil.which("systeminfo.exe") or shutil.which("systeminfo")
+        if not systeminfo:
+            return SandboxStatus(False, "windows_sandbox", "windows_virtualization_check_unavailable")
+        try:
+            virtualization = subprocess.run(
+                [systeminfo],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                shell=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return SandboxStatus(False, "windows_sandbox", "windows_virtualization_check_failed")
+        if virtualization.returncode != 0:
+            return SandboxStatus(False, "windows_sandbox", "windows_virtualization_check_failed")
+
+        normalized = virtualization.stdout.lower()
+        required = (
+            "virtualization enabled in firmware:",
+            "vm monitor mode extensions:",
+            "second level address translation extensions:",
+        )
+        if any(marker not in normalized for marker in required):
+            return SandboxStatus(False, "windows_sandbox", "windows_virtualization_status_unavailable")
+        for marker in required:
+            line = next(
+                (line for line in normalized.splitlines() if marker in line),
+                "",
+            )
+            if not re.search(r":\s*yes\s*$", line):
+                return SandboxStatus(False, "windows_sandbox", "windows_virtualization_unavailable")
         return SandboxStatus(True, "windows_sandbox", "verified")
 
     @classmethod
@@ -100,12 +136,17 @@ class WindowsSandboxProvider:
         )
 
     @classmethod
-    def _validate_project_tree(cls, source: Path) -> tuple[int, int]:
+    def _validate_project_tree(
+        cls,
+        source: Path,
+        excluded_dirs: set[str] | None = None,
+    ) -> tuple[int, int]:
         total_bytes = 0
         total_files = 0
+        excluded = excluded_dirs or cls.EXCLUDED_DIRS
         for current, dirs, files in os.walk(source, topdown=True, followlinks=False):
             current_path = Path(current)
-            dirs[:] = [name for name in dirs if name.lower() not in cls.EXCLUDED_DIRS]
+            dirs[:] = [name for name in dirs if name.lower() not in excluded]
             for name in list(dirs) + files:
                 if cls._is_sensitive(name):
                     if name in dirs:
@@ -137,6 +178,18 @@ class WindowsSandboxProvider:
             return {
                 name for name in names
                 if name.lower() in cls.EXCLUDED_DIRS or cls._is_sensitive(name)
+            }
+
+        shutil.copytree(source, destination, ignore=ignore, symlinks=False)
+
+    @classmethod
+    def _copy_plugin_runtime(cls, source: Path, destination: Path) -> None:
+        cls._validate_project_tree(source, cls.RUNTIME_EXCLUDED_DIRS)
+
+        def ignore(_directory: str, names: list[str]) -> set[str]:
+            return {
+                name for name in names
+                if name.lower() in cls.RUNTIME_EXCLUDED_DIRS or cls._is_sensitive(name)
             }
 
         shutil.copytree(source, destination, ignore=ignore, symlinks=False)
@@ -295,6 +348,10 @@ try {
             $psi.Arguments = '-m compileall app'
             $psi.EnvironmentVariables['PYTHONHOME'] = 'C:\LumiraPython'
             $psi.EnvironmentVariables['PYTHONPATH'] = 'C:\LumiraSitePackages'
+        }
+        'plugin' {
+            $psi.FileName = 'C:\LumiraPython\python.exe'
+            $psi.Arguments = '-I -S C:\LumiraControl\plugin_runner.py C:\LumiraProject\plugin.py C:\LumiraControl\plugin-input.json'
         }
         'npm_test' {
             $psi.FileName = 'C:\LumiraNode\node.exe'
@@ -516,7 +573,10 @@ if ($jobHandle -ne [IntPtr]::Zero) { [LumiraJob]::Close($jobHandle) }
         project_path: Path,
         *,
         timeout: int,
-    ) -> subprocess.CompletedProcess[str]:
+        plugin_input: bytes | None = None,
+        plugin_runner: str | None = None,
+        max_output_bytes: int = 0,
+    ) -> subprocess.CompletedProcess[str] | dict[str, Any]:
         command_id = next((key for key, value in self.COMMANDS.items() if tuple(command) == value), None)
         if command_id is None:
             raise ValueError("Command is not allowlisted for Windows Sandbox")
@@ -552,8 +612,14 @@ if ($jobHandle -ne [IntPtr]::Zero) { [LumiraJob]::Close($jobHandle) }
             self._grant_host_folder_access(root)
 
             python_home = Path(sys.base_prefix).resolve()
+            if command_id == "plugin":
+                staged_runtime = root / "plugin-runtime"
+                self._copy_plugin_runtime(python_home, staged_runtime)
+                python_home = staged_runtime
             python_exe = python_home / "python.exe"
             python_site = (Path(sys.prefix) / "Lib" / "site-packages").resolve()
+            if command_id == "plugin":
+                python_site = root / "plugin-site-packages-not-mapped"
             if not python_exe.is_file():
                 raise RuntimeError("sandbox_python_runtime_unavailable")
             if not python_site.is_dir():
@@ -573,6 +639,17 @@ if ($jobHandle -ne [IntPtr]::Zero) { [LumiraJob]::Close($jobHandle) }
                 "nonce": nonce,
                 "timeout_seconds": timeout,
             }
+            if command_id == "plugin":
+                if (
+                    not isinstance(plugin_input, bytes)
+                    or len(plugin_input) > 16_384
+                    or not isinstance(plugin_runner, str)
+                    or len(plugin_runner.encode("utf-8")) > 16_384
+                    or not 1 <= max_output_bytes <= 32_768
+                ):
+                    raise ValueError("Invalid bounded plugin sandbox request")
+                (control / "plugin-input.json").write_bytes(plugin_input)
+                (control / "plugin_runner.py").write_text(plugin_runner, encoding="utf-8")
             (control / "request.json").write_text(json.dumps(request), encoding="utf-8")
             (control / "run.ps1").write_text(self._guest_script(), encoding="utf-8")
             config_path = root / "run.wsb"
@@ -630,6 +707,18 @@ if ($jobHandle -ne [IntPtr]::Zero) { [LumiraJob]::Close($jobHandle) }
                 raise subprocess.TimeoutExpired(command, timeout, output=stdout, stderr=stderr)
             if result.get("bootstrap_error") or not result["job_limits_applied"]:
                 raise RuntimeError("windows_sandbox_resource_limits_unverified")
+            if command_id == "plugin":
+                if result["exit_code"] != 0:
+                    if "plugin_output_too_large" in result["stderr"]:
+                        raise RuntimeError("plugin_output_too_large")
+                    raise RuntimeError("plugin_guest_execution_failed")
+                if len(stdout.encode("utf-8")) > max_output_bytes:
+                    raise RuntimeError("plugin_output_too_large")
+                try:
+                    plugin_result = json.loads(stdout)
+                except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+                    raise RuntimeError("plugin_returned_invalid_json") from exc
+                return {"success": True, "result": plugin_result}
             return completed
         finally:
             if root is not None:
@@ -646,3 +735,26 @@ if ($jobHandle -ne [IntPtr]::Zero) { [LumiraJob]::Close($jobHandle) }
             if process_lock_handle is not None:
                 self._release_process_lock(process_lock_handle)
             self._run_lock.release()
+
+    def run_plugin(
+        self,
+        source: str,
+        input_data: bytes,
+        *,
+        runner: str,
+        timeout: int,
+        max_output_bytes: int,
+    ) -> dict[str, Any]:
+        if not isinstance(source, str) or not source.strip() or len(source.encode("utf-8")) > 65_536:
+            raise ValueError("Plugin source exceeds the sandbox limit")
+        with tempfile.TemporaryDirectory(prefix="lumira-plugin-source-") as directory:
+            project = Path(directory)
+            (project / "plugin.py").write_text(source, encoding="utf-8")
+            return self.run(
+                self.COMMANDS["plugin"],
+                project,
+                timeout=timeout,
+                plugin_input=input_data,
+                plugin_runner=runner,
+                max_output_bytes=max_output_bytes,
+            )

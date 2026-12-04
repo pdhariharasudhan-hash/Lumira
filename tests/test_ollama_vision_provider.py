@@ -6,9 +6,19 @@ from unittest.mock import Mock, patch
 import pytest
 
 from app.services.providers.ollama_vision_provider import OllamaVisionProvider
+from app.services.resources.resource_budget_service import ResourceBudgetService
 
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"test-image"
+
+
+@pytest.fixture(autouse=True)
+def normal_resource_guidance(monkeypatch):
+    monkeypatch.setattr(
+        ResourceBudgetService,
+        "execution_guidance",
+        lambda self: {"resource_pressure": "normal"},
+    )
 
 
 def test_ollama_vision_uses_generate_endpoint_and_persists_valid_description():

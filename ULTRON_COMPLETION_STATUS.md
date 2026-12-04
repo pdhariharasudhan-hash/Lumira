@@ -1,5 +1,66 @@
 # ULTRON / LUMIRA Completion Status
 
+## 2026-12-02 R30 Plugin Execution Boundary
+
+- Added a strict plugin execution contract: source is immutable after
+  registration and SHA-256 checked; execution requires approval, all declared
+  permission grants, and a separate audited execution-policy opt-in. Approval
+  alone never enables execution. Revoking approval or a required permission
+  disables execution before later calls.
+- Plugin handlers receive only bounded JSON input and return JSON; no Lumira
+  capability handlers are injected, so plugins cannot directly authorize or
+  perform Main Brain actions.
+- Added a Windows Sandbox-only execution provider. It accepts bounded JSON,
+  source (64 KiB), output (16 KiB), and timeout (1-10 seconds); the isolated
+  guest has networking disabled, staged runtime/source only, a restricted
+  import/builtin policy, and existing job-object memory/CPU/process limits.
+  The execution opt-in itself also requires verified sandbox status. Audit
+  failure and unavailable isolation fail closed. No plugin code is imported or
+  run in Lumira's host process.
+- Verification: integrated focused suite **59 passed, 1 skipped** across
+  Mediator, plugin lifecycle/execution, Windows Sandbox and terminal-safety
+  tests. Python compilation, W02 JSON parsing and `git diff --check` passed.
+- Actual host check: `WindowsSandbox.exe` exists, but DISM returned error 740
+  (elevation required), so the Windows feature state could not be verified.
+  `systeminfo` reported a hypervisor but did not expose firmware virtualization,
+  VM monitor extension, or SLAT values. The provider reports unavailable;
+  **no plugin execution or live sandbox certification is claimed**.
+
+## 2026-12-02 Mediator API and Sandbox Verification Hardening
+
+- Added real ASGI middleware verification for `POST /mediator/w02/run`: remote
+  clients require a valid bearer token, while authenticated loopback and bearer
+  principals derive the audit actor from the server-authenticated principal.
+- Added focused persisted-audit verification proving start/result audit events,
+  hash-chain integrity, and the reconciler result remain intact through the API.
+- Added Windows virtualization checks to `WindowsSandboxProvider.status()`:
+  firmware virtualization, VM monitor mode extensions, and SLAT must all report
+  Yes before the provider can be considered available.
+- Verification: Mediator and R30 suites **22 passed**; combined Windows Sandbox and
+  terminal-safety suite **20 passed, 1 skipped**; focused Python compilation
+  passed. Project terminal execution remains explicitly disabled by policy.
+
+## 2026-12-02 W02 n8n Bridge Connection
+
+- Added `/v1/w02/reconcile` to the read-only n8n bridge.
+- The bridge validates fixed W02 operations, request IDs, evidence scope and hard
+  budgets, forwards a loopback-issued Lumira bearer token, and returns bounded
+  503/504 failures for auth, availability and timeout conditions.
+- Updated the reconciliation workflow to call Lumira through
+  `host.docker.internal:8765` using the n8n `LUMIRA_BRIDGE_TOKEN` environment.
+- Live verification: n8n and Lumira health passed; the reconciliation workflow
+  imported successfully as `OqM8KUvJbPWB6Gpy`; a real direct bridge call returned
+  HTTP 200 for 63 requirements across 30 domains, with R30 still blocked.
+- R30 implementation: `app/services/plugins/plugin_registry_service.py`,
+  `app/routes/plugins.py`, and `tests/test_plugin_registry.py` now provide
+  manifest registration, approval/grant lifecycle, revocation and audited fail-closed
+  behavior. External/imported plugin code execution remains BLOCKED until independent
+  sandbox verification. This is repository-level evidence, not live plugin execution.
+- Not claimed live: n8n workflow-node execution through the running broker.
+  The headless CLI cannot start because port 5679 is occupied, and n8n REST
+  endpoints reject unauthorized access. Execution requires n8n credentials/UI
+  access or separate owner-authorized broker configuration.
+
 ## Phase C Code Execution Permission Boundary — 2026-11-08
 
 - `/execute` now supports an explicit `autonomous` flag and checks the durable

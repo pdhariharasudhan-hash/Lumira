@@ -10,6 +10,7 @@ from app.services.response.response_service import (
 )
 from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
 from app.services.persistence.atomic_json_store import PersistenceIntegrityError
+from app.services.brain.brain_authority import run_through_main_brain
 
 router = APIRouter()
 
@@ -49,6 +50,9 @@ class ExecuteRequest(BaseModel):
     input: str = Field(max_length=10000)
     builder: Dict[str, Any]
     autonomous: StrictBool = False
+    session_id: str | None = Field(default=None, max_length=128)
+    workspace_id: str = Field(default="default", min_length=1, max_length=100)
+    project_id: str | None = Field(default=None, max_length=100)
 
     @field_validator("builder")
     @classmethod
@@ -117,6 +121,34 @@ def validate_execute_output(
 def execute_endpoint(
     payload: ExecuteRequest
 ):
+    authority = run_through_main_brain(
+        payload.input,
+        session_id=payload.session_id,
+        workspace=payload.workspace_id,
+        project_id=payload.project_id,
+    )
+    if authority["authorized"] is not True:
+        return build_structured_response(
+            endpoint="execute",
+            status="blocked",
+            data={
+                "module": "execute",
+                "result": {
+                    "success": False,
+                    "status": "reject",
+                    "execution_order": [],
+                    "today_task": None,
+                    "task_steps": [],
+                    "expected_output": "",
+                    "blockers": ["Lumira's main brain rejected the request."],
+                    "current_stage": "validate",
+                    "last_completed_stage": None,
+                    "final_status": "rejected",
+                    "retry_count": 0,
+                },
+                "brain": authority["brain"],
+            },
+        )
     if payload.autonomous:
         try:
             authorization = AutonomyPermissionService().authorize("code.execute", autonomous=True)
