@@ -699,3 +699,69 @@ This addendum contains the latest work because the existing `HANDOFF_CURRENT.md`
     1 Pydantic warning**.
   - Desktop tests/build/lint: **40 Vitest passed across 6 files**, production
     build passed, lint passed.
+
+## Mission 08 — resource-boundary follow-up — 2026-12-04
+
+- Repository check: branch `codex/w02-mediator-next` is clean before this
+  follow-up, at `fe4fdf68a5e619c1c553f9ab2b6a23d3afe002f2`; it is one commit
+  ahead of `origin/codex/w02-mediator-next` with no divergence.
+- Resource audit measured approximately **0.47 GiB free RAM / 7.7 GiB total**
+  and **141.78 GiB free on E:**; later checks fell to **0.38 GiB** and then
+  **0.23 GiB**.
+  The low available memory prevented execution of broader suites.
+- The OpenAI-compatible development provider no longer treats resource
+  telemetry failure as permission to proceed. Unknown/unverified and
+  constrained/critical memory states return explicit deferrals.
+- Local OpenAI-compatible development requests now use the shared
+  `LocalInferenceGate`; an occupied inference slot returns a structured
+  `local_inference_busy` deferral. Gate contention uses a specific
+  `LocalInferenceDeferred` exception while retaining `RuntimeError`
+  compatibility for existing callers.
+- Added regressions for constrained and unknown pressure, visible telemetry
+  exceptions, and local inference contention. The focused selection passed:
+  **4 passed, 6 deselected**. The complete module and broader suites were not run.
+- AST parsing passed for all three changed Python files, and `git diff --check`
+  passed. No live model call, desktop command, commit, or push was performed.
+
+## Mission 08 — continuous build follow-up — 2026-12-04
+
+- Main Brain cleanup now releases the active execution control in a `finally`
+  boundary, including `BaseException` interruption. `LumiraCore` now validates
+  `generate()` input before Brain authorization and rejects malformed gate
+  responses unless `authorized is True`.
+- Unified Search now uses one persisted memory snapshot for both grouped memory
+  records and the memory result category.
+- Artifact checksum verification now streams in bounded chunks and rejects
+  files exceeding the artifact size limit before reading them into memory.
+- Development provider failover now stops immediately on a provider's
+  structured `state="deferred"` response; a backup provider cannot bypass a
+  resource deferral.
+- The shared `LocalInferenceGate` now requires verified `resource_pressure`
+  `normal` before any gated local model call. Constrained, critical, and
+  unknown states are logged as deferrals, covering local chat, summarization,
+  vision, transcription, and development inference.
+- Microphone capture now stops the active sounddevice recording when waiting
+  times out and defers under constrained, critical, or unverified memory
+  pressure.
+- Focused mocked tests passed: **12 passed** across resource deferral, Main
+  Brain interruption/authority, Unified Search snapshot reuse, Artifact
+  integrity, and Development provider deferral. One initial Unified Search
+  pytest setup hit `PermissionError` in the default temp root; rerunning with
+  a fresh session-scoped temp directory passed. Voice cleanup/resource tests
+  passed **4 passed, 6 deselected**; the complete local-inference reliability
+  and Ollama vision files then passed **14 tests**.
+- AST parsing passed for all **14 changed Python files** and `git diff --check`
+  passed.
+- Final recheck after adding pressure-state coverage: **3 passed** for
+  constrained, critical, and unknown local-inference pressure. AST parsing
+  passed for all **15 changed Python files** and `git diff --check` passed;
+  Git emitted only expected LF-to-CRLF working-copy notices. Final available
+  RAM reading was **1.19 GiB**.
+- Final Git state: branch `codex/w02-mediator-next`, `HEAD
+  fe4fdf68a5e619c1c553f9ab2b6a23d3afe002f2`, one commit ahead of origin,
+  no staged changes. No commit or push was made.
+- No local model, live microphone, full suite, desktop build, commit, or push
+  was performed.
+- `data/project_memory.json` appeared modified in the worktree during this
+  continuation. Its contents were not inspected or changed; preserve it as
+  user/runtime data.

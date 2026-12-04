@@ -105,11 +105,11 @@ class LumiraCore:
         return execution
 
     def generate(self, goal: str):
+        if not isinstance(goal, str) or not goal.strip() or len(goal) > self.MAX_GOAL_LENGTH:
+            return self._stopped("validate", None, error={"code": "invalid_input", "message": "Goal must contain 1 to 10000 characters."})
         authority = self._authorize_external(goal)
         if authority is not None:
             return authority
-        if not isinstance(goal, str) or not goal.strip() or len(goal) > self.MAX_GOAL_LENGTH:
-            return self._stopped("validate", None, error={"code": "invalid_input", "message": "Goal must contain 1 to 10000 characters."})
         builder = self.build(goal)
         execution = self._execute_after_build(goal, builder)
         if not isinstance(execution, dict) or execution.get("status") != "accept":
@@ -226,7 +226,7 @@ class LumiraCore:
         else:
             gate = self.brain_gate
         result = gate(goal)
-        if isinstance(result, dict) and result.get("authorized") is not True:
+        if not isinstance(result, dict) or result.get("authorized") is not True:
             return {
                 "success": False,
                 "status": "reject",
@@ -234,7 +234,7 @@ class LumiraCore:
                 "last_completed_stage": None,
                 "final_status": "rejected",
                 "retry_count": 0,
-                "brain": result.get("brain"),
+                "brain": result.get("brain") if isinstance(result, dict) else None,
             }
         return None
 

@@ -215,10 +215,15 @@ class UnifiedSearchService:
     def search_memory(self, query: str) -> dict:
         if not self._terms(query):
             return {}
-        memory = self.memory.get_all()
+        return self._filter_memory(self.memory.get_all(), query)
+
+    @classmethod
+    def _filter_memory(cls, memory: dict[str, Any], query: str) -> dict[str, Any]:
+        if not cls._terms(query):
+            return {}
         return {
             key: value for key, value in memory.items()
-            if self._matches(json.dumps(value, ensure_ascii=False), query)
+            if cls._matches(json.dumps(value, ensure_ascii=False), query)
         }
 
     def search_pipeline_history(self, query: str) -> list[dict]:
@@ -400,7 +405,7 @@ class UnifiedSearchService:
             "voice_ideas": [item for item in artifacts if item.get("type") in {"audio", "transcripts", "summaries"}],
             "images": [item for item in artifacts if item.get("type") in {"images", "diagrams", "blueprints", "schematics"}],
             "artifacts": artifacts,
-            "memory": self.search_memory(query),
+            "memory": self._filter_memory(memory, query),
             "feature_history": self.search_feature_history(query),
             "pipeline_history": self.search_pipeline_history(query),
             "sessions": self.search_sessions(query),

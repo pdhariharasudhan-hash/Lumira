@@ -46,12 +46,22 @@ class MicrophoneCaptureService:
         duration = min(float(duration_seconds), float(self.MAX_DURATION_SECONDS))
         if duration < 0.25:
             return {"success": False, "code": "invalid_recording_duration"}
-        try:
-            guidance = ResourceBudgetService().execution_guidance()
-        except Exception:
-            guidance = {}
-        if guidance.get("resource_pressure") == "critical":
-            return {"success": False, "state": "deferred", "code": "resource_pressure_critical", "message": "Microphone capture was deferred under critical memory pressure."}
+        guidance = ResourceBudgetService().execution_guidance()
+        resource_pressure = guidance.get("resource_pressure")
+        if resource_pressure not in {"normal", "constrained", "critical"}:
+            return {
+                "success": False,
+                "state": "deferred",
+                "code": "resource_pressure_unknown",
+                "message": "Microphone capture was deferred because available system memory could not be verified.",
+            }
+        if resource_pressure in {"constrained", "critical"}:
+            return {
+                "success": False,
+                "state": "deferred",
+                "code": f"resource_pressure_{resource_pressure}",
+                "message": f"Microphone capture was deferred under {resource_pressure} memory pressure.",
+            }
         try:
             import sounddevice as sd
             import numpy as np
@@ -68,7 +78,11 @@ class MicrophoneCaptureService:
                 dtype="int16",
                 device=device_index,
             )
-            sd.wait(timeout=duration + 5)
+            try:
+                sd.wait(timeout=duration + 5)
+            except Exception:
+                sd.stop()
+                raise
             with wave.open(str(path), "wb") as wav:
                 wav.setnchannels(1)
                 wav.setsampwidth(2)

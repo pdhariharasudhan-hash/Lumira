@@ -362,8 +362,29 @@ class ArtifactManagerService:
         expected = artifact.get("content_sha256")
         if not isinstance(expected, str):
             return {"success": False, "code": "artifact_checksum_unavailable"}
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if digest != expected:
+        expected_size = artifact.get("content_bytes")
+        file_size = path.stat().st_size
+        if file_size > self.MAX_BINARY_CONTENT_BYTES:
+            return {"success": False, "code": "artifact_content_oversized"}
+        if expected_size is not None and file_size != expected_size:
+            return {
+                "success": False,
+                "code": "artifact_content_corrupt",
+                "artifact_id": artifact_id,
+            }
+
+        digest = hashlib.sha256()
+        bytes_read = 0
+        with path.open("rb") as content_file:
+            while True:
+                chunk = content_file.read(1024 * 1024)
+                if not chunk:
+                    break
+                bytes_read += len(chunk)
+                if bytes_read > self.MAX_BINARY_CONTENT_BYTES:
+                    return {"success": False, "code": "artifact_content_oversized"}
+                digest.update(chunk)
+        if bytes_read != file_size or digest.hexdigest() != expected:
             return {
                 "success": False,
                 "code": "artifact_content_corrupt",

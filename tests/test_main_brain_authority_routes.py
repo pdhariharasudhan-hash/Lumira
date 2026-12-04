@@ -129,6 +129,42 @@ def test_lumira_core_public_run_rejects_before_builder(monkeypatch):
     assert calls == [("brain", "Build an API")]
 
 
+def test_lumira_core_generate_validates_input_before_brain_authorization():
+    from app.core.lumira_core import LumiraCore
+
+    authorized_goals = []
+
+    def authorize(goal):
+        authorized_goals.append(goal)
+        return {"authorized": True}
+
+    core = LumiraCore(brain_gate=authorize)
+    invalid_goals = ["  ", None, "x" * (core.MAX_GOAL_LENGTH + 1)]
+
+    for goal in invalid_goals:
+        result = core.generate(goal)
+        assert result["error"]["code"] == "invalid_input"
+
+    assert authorized_goals == []
+
+
+def test_lumira_core_rejects_malformed_brain_authority_results():
+    from app.core.lumira_core import LumiraCore
+
+    class UnexpectedRegistry:
+        def get(self, name):
+            raise AssertionError("capability lookup ran without verified Brain authority")
+
+    malformed_results = [None, {}, {"authorized": "true"}, {"authorized": 1}]
+    for malformed in malformed_results:
+        core = LumiraCore(brain_gate=lambda goal: malformed)
+        core.registry = UnexpectedRegistry()
+
+        result = core.run("Build an API")
+
+        assert result["final_status"] == "rejected"
+
+
 def test_shared_authority_preserves_success_context(monkeypatch):
     import app.services.brain.brain_authority as authority
     from app.services.brain.brain_response import BrainResponse
