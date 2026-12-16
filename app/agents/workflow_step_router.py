@@ -74,10 +74,14 @@ class WorkflowStepRouter:
             )
 
         if step == "execute":
+            if not isinstance(context.get("builder"), dict) or context["builder"].get("status") != "accept":
+                return {"success": False, "code": "missing_verified_builder"}
             executor = self.core.registry.get("execute")
             return executor.execute(goal, context.get("builder"))
 
         if step == "code":
+            if not isinstance(context.get("execute"), dict) or context["execute"].get("status") != "accept":
+                return {"success": False, "code": "missing_verified_execution"}
             from app.services.code.code_service import CodeService
 
             generated = CodeService().generate(goal, context.get("execute", {}))

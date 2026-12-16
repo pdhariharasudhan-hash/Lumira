@@ -36,7 +36,11 @@ def create_background_task(request: BackgroundTaskCreate, background_tasks: Back
     if not created.get("success"):
         raise HTTPException(status_code=422, detail=created)
     task_id = created["task"]["task_id"]
-    background_tasks.add_task(service.execute, task_id)
+    background_tasks.add_task(
+        service.execute,
+        task_id,
+        brain_response=authority["brain_response"],
+    )
     return {"success": True, "status": "queued", "task": created["task"]}
 
 @router.get("")

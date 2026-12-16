@@ -17,12 +17,9 @@ class AutonomyPermissionService:
 
     def __init__(self, path: str | Path = "memory/autonomy_permissions.json"):
         self.store = AtomicJsonStore(path)
-        if not Path(path).exists():
-            self.store.write({
-                "schema_version": AUTONOMY_SCHEMA_VERSION,
-                "permissions": {},
-                "events": [],
-            })
+        self.store.initialize_if_missing({
+            "schema_version": AUTONOMY_SCHEMA_VERSION, "permissions": {}, "events": [],
+        })
 
     @staticmethod
     def _operation(operation: str) -> str:
@@ -35,16 +32,35 @@ class AutonomyPermissionService:
         return datetime.now(UTC).isoformat()
 
     def _read(self) -> dict:
-        document = self.store.read()
+        return self._validate(self.store.read())
+
+    @staticmethod
+    def _validate(document):
         if (
             not isinstance(document, dict)
+            or type(document.get("schema_version")) is not int
             or document.get("schema_version") != AUTONOMY_SCHEMA_VERSION
             or not isinstance(document.get("permissions"), dict)
             or not isinstance(document.get("events"), list)
             or len(document["events"]) > MAX_EVENTS
         ):
             raise PersistenceIntegrityError("Autonomy permission store is invalid")
+        for operation, record in document["permissions"].items():
+            if operation not in AUTONOMY_OPERATIONS or not isinstance(record, dict) or type(record.get("enabled")) is not bool:
+                raise PersistenceIntegrityError("Invalid autonomy permission")
+        if any(not isinstance(event, dict) or event.get("operation") not in AUTONOMY_OPERATIONS
+               for event in document["events"]):
+            raise PersistenceIntegrityError("Invalid permission event")
         return document
+
+    def revoke_all(self):
+        def mutate(document):
+            self._validate(document)
+            for operation in sorted(AUTONOMY_OPERATIONS):
+                document["permissions"][operation] = {"enabled": False, "updated_at": self._now(), "reason": "User requested revocation"}
+                self._append_event(document, operation, "permission_revoked")
+            return {"success": True, "revoked_operations": sorted(AUTONOMY_OPERATIONS)}
+        return self.store.update(mutate, default={"schema_version": AUTONOMY_SCHEMA_VERSION, "permissions": {}, "events": []})
 
     def status(self) -> dict:
         document = self._read()
@@ -67,6 +83,7 @@ class AutonomyPermissionService:
         timestamp = self._now()
 
         def mutate(document):
+            self._validate(document)
             document["permissions"][operation] = {
                 "enabled": enabled,
                 "updated_at": timestamp,
@@ -115,6 +132,7 @@ class AutonomyPermissionService:
         }
 
         def mutate(document):
+            self._validate(document)
             self._append_event(document, operation, event["state"], event)
             return event
 

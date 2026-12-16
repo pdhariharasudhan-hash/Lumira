@@ -1,0 +1,238 @@
+# Lumira Live Handoff — 2026-12-08
+
+## Source and preservation
+- Repository: E:\Hari\personal_ai_core
+- Branch: codex/w02-mediator-next; HEAD: 58e087d76ac9b3cdc6b0c144f81e8ddbb1786253
+- Existing working tree: 34 tracked modified files (903 insertions, 276 deletions), present BEFORE this session. Preserve all.
+- No reset, commit, push, installation, deletion or firmware/system setting change was performed.
+- Pre-existing detailed historical record: HANDOFF_CURRENT.md (1172 lines).
+
+## Live verification this session
+- Connected Remote Desktop Commander device: lap.
+- Python 3.13.12 available; local .venv present.
+- Command: .\.venv\Scripts\python.exe -m pytest -q tests/test_main_brain_authority_routes.py tests/test_pipeline_guard.py tests/test_duplicate_execution.py --disable-warnings --maxfail=1
+- Result: 21 passed, exit code 0.
+- Root contains app/, tests/, lumira_desktop/, generated/, memory/, docs/.
+- No full backend/desktop/installer/hardware/live voice acceptance was executed in this session.
+
+## Current highest-risk integration gap
+- app/services/workspace/project_terminal_service.py defines OS_SANDBOX_ENABLED=False.
+- It defaults to ContainerSandboxProvider and _os_sandbox_verified() rejects a provider that was not supplied explicitly.
+- app/routes/project_terminal.py creates ProjectTerminalService() with no sandbox argument.
+- app/services/workspace/windows_sandbox_provider.py contains an implemented WindowsSandboxProvider and status checks.
+- The November 10 historical handoff reports a successful one-off isolated guest pytest validation but explicitly states project terminal end-to-end integration remains incomplete.
+- Do NOT flip OS_SANDBOX_ENABLED alone or treat a provider smoke test as proof of terminal isolation.
+- Next task: design an explicit, permission-gated WindowsSandboxProvider integration at the project terminal construction point, with fail-closed defaults, adequate isolation and resource validation, mocked negative and positive integration tests, and a live end-to-end test only when authorized and host resources allow.
+
+## Evidence-limited completion inventory
+| Subsystem | Status at this checkpoint | Unverified acceptance |
+|---|---|---|
+| Main Brain | IN PROGRESS | Full route inventory, authorization audit, system recovery |
+| AI providers | IN PROGRESS | Cloud/optional providers and failover live checks |
+| Agent ecosystem | IN PROGRESS | Per-agent end-to-end contracts |
+| Autonomous development | BLOCKED | Fully isolated generated-code execution |
+| Memory and learning | IN PROGRESS | Comprehensive persistence/restart gates |
+| Projects/workflows | IN PROGRESS | All lifecycle and resume journeys |
+| Artifact Manager | IN PROGRESS | Complete corruption/recovery gates |
+| Unified Search | IN PROGRESS | Ranking and cross-index acceptance |
+| Voice | BLOCKED | Physical mic/speaker, Tamil and wake phrase |
+| Multimodal | BLOCKED | Configured provider coverage |
+| Electronics/hardware | BLOCKED | Physical target equipment |
+| Plugins/automation | IN PROGRESS | Permission and live adapter acceptance |
+| Desktop Electron | IN PROGRESS | Packaged installation/upgrade/restart |
+| Security/reliability | BLOCKED | Reusable isolation and comprehensive audit |
+
+This is an evidence-conservative preliminary matrix, not a claim that other implementation is absent. Prior historical inventory reported 37/99 verified; the current 99-row inventory was not independently recomputed.
+
+## Next verification commands
+- .\.venv\Scripts\python.exe -m pytest -q tests/test_terminal_feature_gate.py tests/test_windows_sandbox_provider.py tests/test_container_sandbox_provider.py --disable-warnings --maxfail=1
+- Reinspect app/routes/project_terminal.py and tests/test_terminal_feature_gate.py before any integration change.
+- Update this handoff with exact results after every implementation.
+
+## Additional live test result — 2026-12-08
+- Initial sandbox test batch: 2 passed then pytest setup error due to WinError 5 reading C:\Users\Administrator\AppData\Local\Temp\pytest-of-Administrator; this was a pytest temporary-directory access issue, not an observed application assertion failure.
+- Rerun with isolated --basetemp=E:\Hari\personal_ai_core\Lumira_pytest_terminal_20261208:
+  .\.venv\Scripts\python.exe -m pytest -q tests/test_terminal_feature_gate.py tests/test_windows_sandbox_provider.py tests/test_container_sandbox_provider.py --basetemp=E:\Hari\personal_ai_core\Lumira_pytest_terminal_20261208 --disable-warnings --maxfail=1
+- Final result: 26 passed, 1 skipped, exit code 0.
+- Total distinct completed tests this session: 47 passed, 1 skipped.
+- No source implementation edited this session; the integration gate remains closed.
+
+## Continuation increment
+- Added ProjectTerminalService.execution_readiness(), exposed it in GET terminal commands, and appended three regression tests in tests/test_terminal_feature_gate.py.
+- Default execution lock and feature activation gates remain unchanged. Windows Sandbox production execution integration remains incomplete.
+- Ran terminal feature gate and project capabilities tests with unique basetemp: 15 passed, 1 failed, stopped at first failure.
+- Failure: test_terminal_route_requires_explicit_trust_confirmation expects project_execution_disabled but route returns brain_validation_failed. Existing route calls Main Brain before terminal service; inspect authorization contract and reconcile without bypassing Main Brain or weakening safety.
+- git diff --check emitted line-ending warnings only; no whitespace errors observed.
+- No commit or push. Next task: resolve route contract regression and rerun both suites, then continue sandbox integration.
+
+## 2026-12-08 — Significant integrated terminal milestone (continuation)
+
+### Implementation
+- `app/services/workspace/terminal_runtime.py` (new): production Windows-only opt-in provider factory. The exact environment flag `LUMIRA_WINDOWS_SANDBOX_TERMINAL_ENABLED=1` selects `WindowsSandboxProvider`; default and other platforms remain locked.
+- `app/services/workspace/project_terminal_service.py`: optional per-instance explicit opt-in plus current provider verification on each execution. Existing class-level default-off behavior preserved. Reporting and failure messages updated.
+- `app/routes/project_terminal.py`: uses production factory; unavailable capability returns `project_execution_disabled` before Main Brain. Ready capability still requires authoritative Brain authorization and per-run user trust confirmation. Fixed previously failing test contract.
+- `app/services/features/feature_registry_service.py`: terminal activation for direct, transitive, and batch activation now consults verified runtime readiness. Unsafe/unavailable provider remains blocked.
+- `lumira_desktop/src/layouts/MainLayout.tsx`: correctly decodes nested `commands` payload; captures readiness; disables actions until ready; handles backend refusals and renders run history.
+- `lumira_desktop/src/components/RightPanel/RightPanel.tsx`: removes unconditional disabled button; displays real capability state and refuses action if not ready, busy, or no project/version.
+- New `tests/test_project_terminal_runtime.py` and `lumira_desktop/src/__tests__/RightPanelTerminal.test.tsx` cover positive and negative opt-in/authority/UI gates.
+- `docs/windows_sandbox_terminal.md` documents configuration, actual limits, and the remaining live-VM evidence required. Feature completion matrix terminal entry updated to IN PROGRESS rather than COMPLETE.
+
+### Actual verification
+- Backend focused pytest: `45 passed, 1 skipped` across runtime, capabilities, terminal gate, Windows provider and container provider. `TEST_EXIT=0`.
+- Desktop MainLayout Vitest: 26 tests passed in combined run; two newly authored component assertions initially failed because tests lacked cleanup. They were corrected, with component-only rerun `3 passed`, `VITEST_EXIT=0`.
+- TypeScript/Vite production build succeeded; Oxlint found 0 warnings, 0 errors.
+- `git diff --check` exited 0 (only line-ending conversion notices).
+- No physical VM run, full backend suite, installer acceptance, or packaged Electron startup test performed in this increment.
+- Existing uncommitted code changes were preserved. No reset, commit, push, dependency install, firmware or OS-setting change.
+- `git status` after tests also showed tracked `memory/activity_feed.json`, `memory/cognitive_sessions.json`, `memory/command_history.json` modified. These were **not** reverted or overwritten; review them as possible test-generated runtime state before deciding on any cleanup.
+
+### Remaining exact tasks
+1. Verify true production-route end-to-end execution in a disposable guest when host RAM and owner permission make it safe; ensure appropriate isolation, command authorization, result persistence, and guest shutdown.
+2. Add acceptance for feature enabling and desktop command invocation against a live API (not mocked providers).
+3. Run broad backend/desktop regression and release packaging/installer/restart gates.
+4. Keep all other Lumira acceptance blockers recorded as BLOCKED/IN PROGRESS until verified.
+
+## 2026-12-08 — Terminal authorization and HTTP acceptance milestone
+
+### Implementation completed in this increment
+- `app/routes/project_terminal.py` now enforces persisted feature activation for the terminal even when a verified Windows Sandbox provider is opted in. GET readiness reports `terminal_feature_not_enabled` when the sandbox itself is ready but the feature is not activated. POST refuses unactivated access before Main Brain and checks activation **again** after Main Brain authorization to prevent dispatch when deactivation occurs during authorization. A deactivation between the final check and provider dispatch remains a concurrency acceptance gap. Terminal remains fail-closed when the sandbox itself is unavailable, and per-command user trust and Main Brain authorization are preserved.
+- Added `tests/test_terminal_http_contract.py`: six real FastAPI HTTP contract scenarios (disabled-feature status, trust confirmation, Main Brain rejection, approved allowlisted command plus persisted history, feature-deactivation race, URL/body mismatch). Runs use a harmless injected sandbox, **not** a virtual machine.
+- Adapted `tests/test_project_terminal_runtime.py` and `tests/test_specialized_route_authority.py` to exercise realistic ready+activated+trusted conditions while verifying that Brain rejection prohibits terminal execution; did not bypass security.
+- Increased a single `MainLayout.test.tsx` test timeout from 5s to 15s after an otherwise healthy low-memory full desktop test run exceeded 5 seconds by ~0.3 seconds. The targeted original navigation test passed again. No production UI behavior was changed in this increment.
+- Updated `docs/windows_sandbox_terminal.md` to explicitly document the persisted feature activation and post-Brain recheck.
+
+### Actual tests and environment evidence
+- New HTTP+terminal focused run: **31 passed**, exit code 0.
+- Integrated security regression across Main Brain authorization, terminal, sandbox, pipeline, agent coordination: **120 passed, 1 skipped**, exit code 0 (unique pytest --basetemp).
+- Full desktop Vitest run: **42 passed, 1 failed**. The failed test was the existing navigation test exceeding a 5000ms limit under host load; it was not an assertion mismatch. After adjusting only its timeout, a targeted re-run passed (**1 passed, 25 deselected**). Do NOT claim a fresh 43/43 full pass until re-run.
+- Desktop TypeScript/Vite production build passed; Oxlint 0 warnings, 0 errors.
+- Live read-only WindowsSandboxProvider.status() probe: `available=False, provider=windows_sandbox, reason=windows_feature_check_failed`; host available RAM at probe ~**0.92 GiB**. No VM started because readiness failed and RAM was limited. A prior historical guest smoke test does not substitute for present route-level acceptance.
+- Other Lumira subsystem, packaged Electron, and physical hardware acceptance remain open; no 100% claim.
+- No commits or pushes. Do not reset existing uncommitted work, including tracked runtime memory files modified by earlier tests.
+
+### Next exact engineering task
+- Diagnose `windows_feature_check_failed` read-only and, with adequate RAM and verified host feature readiness, run a real production-route Windows Sandbox acceptance with explicit owner approval and guest shutdown evidence. Do not change Windows features, firmware, or resource safety to make tests pass.
+- Run final full desktop Vitest suite after the targeted timeout change; retain `--maxWorkers=1` on this 8 GB machine and avoid oversubscribing.
+- Reconcile changes into broader Lumira completion matrix only after subsystem acceptance, then advance voice/hardware/provider/installer gaps.
+
+### 2026-12-08 — Fail-closed route and recovery integrity follow-up
+- Terminal route refuses unavailable or untrusted requests directly, without calling the execution service or Main Brain. Existing `project_execution_disabled` and `trust_confirmation_required` codes preserved. Two regression cases added to `tests/test_terminal_http_contract.py`.
+- Recovery store rejects non-contiguous stage histories and malformed current-stage pointers. Six parametrized regression cases added to `tests/test_run_recovery.py`.
+- Remote file writes confirmed. Earlier pytest launch blocked because PowerShell command safety check timed out; no tests were run in that attempt. Verification remains pending unless a subsequent test result is recorded. No commits, pushes, OS changes or sandbox launch.
+
+### 2026-12-08 — Shared persistence integrity
+- Hardened `AtomicJsonStore` to reject duplicate keys, invalid UTF-8, NaN/Infinity, overflowed numeric literals and decoder recursion errors. Read/update preserves invalid original documents. Serialized temporary documents are validated before atomic replacement, preventing duplicate-key coercion from overwriting valid data.
+- Added `tests/test_atomic_json_strict.py`: 12 tests passed in an isolated Linux copy of the reviewed module and tests. This is not a Windows integration test. The first run exposed a Python-dependent recursion-depth assumption in one test; replaced it with a deterministic injected decoder failure and reran all 12 successfully.
+- Remote source and test file were reread and confirmed saved. Extra pre-replacement decoding has not been performance-benchmarked on the laptop; Windows-wide regression and real provider checks remain open. No completion percentage increased without evidence.
+
+### 2026-12-08 — Notepad concurrency and artifact integrity
+- `app/services/notepad_service.py`: initialize under the shared in-process store lock; create/update/delete now use a single validated atomic read-modify-write operation instead of separate reads and writes. This prevents in-process concurrent lost updates; it does not claim multi-process transactional locking.
+- `tests/test_notepad_service.py`: added concurrent initialization/creation (24 notes), concurrent distinct-note updates (12 notes), and invalid-update preservation regressions.
+- `app/services/artifacts/artifact_manager_service.py`: text content written as exact UTF-8 bytes so Windows newline translation cannot invalidate SHA-256; duplicate artifact IDs rejected on load, full indexes reject insertion before invalid state is persisted; index initialization under shared lock; availability/integrity reports use a single validated index snapshot, and zero limit checks no artifacts.
+- `tests/test_artifact_content_integrity.py`: added five regressions for Unicode multiline checksums, zero limit, duplicate IDs, retention boundary, and one-snapshot report behavior. Authored, not executed on target machine. Existing artifact memory-mirror failure behavior remains a known open consistency risk.
+- Fresh local evidence: reviewed copies of `AtomicJsonStore` and `NotepadService` in a temporary Linux test directory: `python -m pytest -q` -> **18 passed** (12 strict JSON tests, six non-secret notepad CRUD/integrity/concurrency tests). Notepad used an explicitly test-only MemoryService text adapter; real redaction and Windows integration are not verified by this run. Remote file edits were confirmed. Target shell remained blocked by its command safety check (PowerShell timeout), so no fresh target Git status or integration test result. No commits/pushes or OS changes.
+- Prior recovery snapshot optimization (`RunRecoveryService._describe_run` / `list_runs`) and its regression are saved, but still pending target testing.
+- Next: restore healthy authorized remote PowerShell, run focused persistence, artifact, notepad, recovery and terminal regression suites with a fresh pytest basetemp; verify memory-mirror failure recovery and full suite before updating any completion count. Provider, physical hardware, packaging and live isolation gates remain open.
+
+### 2026-12-08 — Unified search and Tamil language improvements
+- Unified search now normalizes Tamil Unicode to NFC and casefolds matching/scoring, recognizes natural-language note queries, and preserves note/device/conversation/research record references. Memory collection matches return only matching records (max 200 per collection), rather than returning unrelated records in the same category. Multi-term matches must occur within a single record.
+- Workspace, generated-project and documentation searches refuse redirected search roots (symlinks/junctions and roots outside the working directory). Bounded binary reads enforce byte limits even if files grow after their initial size check; search snippets redact before truncation. These are scoped search safeguards, not complete filesystem race-proof sandboxing.
+- Language detection recognizes more romanized Tamil command variants and distinguishes Tamil letters from standalone numerals/symbols; this remains lexicon-based, not verified semantic Tamil/English voice understanding.
+- Added ten search regression tests and two language regression tests to target repository. Fresh isolated local tests: complete reviewed language module and its six tests -> **6 passed**; copied reviewed search/memory helper excerpts -> **9 passed**. This is 15 local passing tests, not a full remote repository test run. Full search integration, target Windows behavior and provider/voice acceptance remain pending.
+- No commits/pushes or system configuration changes. Earlier remote PowerShell command safety timeout remains a blocker to running full target tests; do not attempt to bypass it. No percentage increase claimed without completion-matrix evidence.
+
+### 2026-12-13 — Windows verification restored; project lifecycle increment
+- Reconnected laptop (Desktop Commander 0.3.6). Fresh target Windows regression run across project storage, strict JSON, AI mode, model orchestration, Tamil detection, search, notepad, artifacts, recovery and terminal HTTP contract: **152 passed, 1 skipped in 53.35s**, pytest exit 0; Git diff check exit 0.
+- Implemented in-process ProjectWriter serialization, monotonic version allocation, strict preflight checks for registry/history corruption before version publication, and automatic registry entry creation on first save with existing context preserved. Registry version pointers do not move backward during delayed record updates. Project lifecycle reader now enforces actual byte and file-count budgets, validates strict JSON and version identity, excludes runtime credential files and linked files, and returns controlled errors for unreadable data.
+- Added 13 regression cases covering first-save registration, concurrent version allocation, gaps, corrupt persistence, monotonic context, exact Unicode source, credential exclusion, invalid metadata/encoding and bounded reads. Target Windows follow-up across project storage, continuation, insights, capabilities, search, persistence, memory lifecycle, session deletion and provider access: **126 passed in 45.81s**, pytest exit 0; Git diff check exit 0. Counts overlap the first batch and must not be presented as unique tests.
+- No commits/pushes, OS configuration changes, external provider spending, or untrusted generated program execution. Remaining: cross-process/cross-file transaction durability, full safe suite, real provider/voice/hardware acceptance, independently verified sandbox and packaged deployment. Do not equate regression success with 100% mission completion.
+
+
+### 2026-12-13 — Document/video regression repaired; memory evolution integration
+- Artifact index is authoritative; durable memory_sync_pending markers survive secondary mirror failure. Memory artifact upserts are idempotent; registration, archive, restore and reconciliation are serialized within the process. Voice uploads now persist SHA-256 and byte count. Mirror recovery, replay and archive-state tests pass. Cross-process durability and deletion recovery are still open.
+- Reproduced the report-generator regression: Verification rejected document/video commands because ConstraintService erroneously required a programming language and framework. Corrected only the two recognized content capabilities, retained the missing-information decision gate and downstream provider checks, and added specific registered planning steps plus three regression cases.
+- Windows target batch (generator artifacts, pipeline, verification, pipeline safety, Main Brain authority, artifact content, voice, memory): **77 passed in 25.45s**, pytest exit 0.
+- Atomic memory initialization and legacy migration now protect against stale concurrent initialization/migration writes and validate records before migration. Concurrent learning consolidation now uses one validated read-modify-write transaction. Memory corrections permit only bounded descriptive fields, preserve audit history, invalidate corrected experience verification and archive dependent lessons, and do not allow identity/ownership/verification edits. Archived and superseded content is excluded from active cognitive retrieval. Added /memory/evolve route and five regression cases.
+- Windows target batch (memory lifecycle, persistence, artifact integrity/library, search, generator, outcome learning, strict JSON): **87 passed in 28.81s**, pytest exit 0; Git diff check exit 0. The two batches overlap. Isolated local copies of AtomicJsonStore initialization tests: 2 passed, not Windows evidence.
+- Desktop MemoryCorrectionForm and real API client integration added. First targeted run: 2 passed, 1 failed due unsupported jest-dom matcher; initial TypeScript build failed for the same test-only matcher. Replaced matcher with HTMLButtonElement.disabled assertion; lint passed. Corrected targeted UI + MainLayout, build and lint rerun launched as PID 1256, pending final results.
+- Fresh PhaseZeroCapabilityService.summary before these edits: 99 total, 37 VERIFIED, 20 TESTED, 16 IN_PROGRESS, 1 NOT_STARTED, 25 BLOCKED; 37.37% recorded. Do not promote requirements solely from focused tests. The 99-entry inventory is not the exhaustive original 14-subsystem contract. No commits/pushes, OS settings changed, external provider spending, or untrusted generated code execution.
+- Corrected desktop run completed: **29/29 Vitest tests passed**, TypeScript/Vite production build passed, Oxlint 0 warnings/errors. Memory correction UI is wired to the actual route; backend route and desktop component tests passed separately. Packaged application acceptance remains open.
+
+### Dec 13 — artifact reconciliation and evidence-linked learning registry
+- Artifact statistics include pending mirror count; POST /artifacts/reconcile-memory retries bounded batches, preserves partial failures, and refreshes Artifact Library UI. Backend regression batch: 36 passed in 16s. Desktop new test initially used incorrect navigation label, fixed to Artifact Library; targeted test passed (1 passed, 26 skipped). Production build and lint passed. Full desktop rerun requested; see subsequent verification entry.
+- Learning registry now validates schema, bounded fields, references, unique skill names, and atomic writes. GET /system/learning/registry lists paginated records. POST skills/knowledge accepts optional source_experience_ids and fingerprints active verified experience content. Changed or archived evidence is not reported as current. User approval and evidence references do not establish factual correctness or executable skill capability. Missing evidence remains unverified_claim. Existing unlinked records remain readable as unverified. API errors are bounded. Focused learning, outcome learning and memory lifecycle tests: 23 passed in 12.04s. Learning registry UI, full executable skill acquisition, and independent factual validation remain open.
+- Existing feature inventory not promoted to meet a percentage target. No commits, push, OS configuration changes, paid provider use, or generated-code execution outside verified isolation.
+
+- Full desktop rerun: 46 passed, 1 failed (intermittent Windows EPERM during backend-runtime directory rename). Artifact reconciliation regression passed in that full run. Added bounded Windows-only retry (50/100/200/400/800ms) for sharing-related directory rename errors, including rollback; no removal of active runtime or workspace. Focused backendRuntime suite after repair: 3 passed; production build and lint passed. Full suite has not been rerun after this final runtime-only repair. No verified-count promotion without complete capability acceptance.
+
+
+### 2026-12-14 — research library durability and learning registry workspace
+- Remote connection restored; full Windows desktop suite after the prior runtime rename repair: 47/47 tests passed (8 files, 62.98s), exit 0.
+- Research library uses atomic initialization, UUID identifiers, validated document schema and records, strict bounded inputs, case-insensitive tag deduplication, and an explicit retention-limit refusal instead of silently removing old records. All zero-limit queries, trends, graph and exports return empty results. Invalid/corrupt documents remain unchanged; malformed legacy records require explicit repair rather than silent migration. Provider summaries remain bounded to 10,000 characters in the library; full source findings remain in the separately stored research artifact if artifact storage succeeds. Comparison validates identifiers before deduplication and rejects whitespace-normalized duplicate IDs.
+- Research library HTTP routes map storage integrity errors to a generic 503 without exposing filesystem paths. Seven new library/HTTP tests plus one comparison test cover zero bounds, concurrency, capacity, invalid inputs and corruption. Windows regression batches: 47 passed (31.41s), 27 passed (14.69s), 38 passed (19.94s); overlapping suites. Git diff check passed after the research route edits.
+- Added LearningRegistryPanel to Self-Improvement workspace and API client bindings. Paginated registry, explicit refresh, evidence status labels, skill/knowledge proposal forms, source experience IDs and clear errors. Proposals are always unapproved from the UI and cannot activate executable skills or alter permissions or policy. Four new desktop tests and all 27 MainLayout tests passed (31/31, 73.38s); production build exit 0 and lint 0 warnings/errors. Full desktop suite after this new panel is still pending; previous full 47/47 was before the panel.
+- Research trends/graph describe saved records and tags, not independently established real-world trends or facts. Live provider and complete operational acceptance remain pending; no verified-count promotion, no commits/push, no paid provider calls, no OS configuration change, no untrusted generated code execution.
+
+
+### 2026-12-14 — research dispatch repair and bounded agent collaboration
+- Research/knowledge retrieval/comparison/search capability plans now avoid irrelevant software-stack prerequisites while preserving the missing-information decision gate and provider authorization. Added explicit registered plans and regression cases. The previously failing actual research-agent dispatch test now reaches the provider boundary and reports unavailable as expected.
+- Agent collaboration validates every task through Main Brain before any dispatch; malformed results, contradictory status, exceptions, duplicate tasks and oversized/non-JSON results stop the batch. Message validation explicitly reports that messages were not delivered. Evaluation and optimization report caller-supplied outcomes and do not change allocation policy. New desktop collaboration panel submits at most three explicit sequential tasks and offers advisory outcome review; no automatic execution of prior agent output.
+- First repaired backend batch: 35 passed (29.42s). Broader agent/Brain/research/inventory regression: 85 passed (80.31s), git diff check exit 0. Fresh inventory summary: 37 VERIFIED of 99 (37.37%), 20 TESTED, 16 IN_PROGRESS, 1 NOT_STARTED, 25 BLOCKED. This remains a recorded inventory, not exhaustive contract acceptance. No percentage promotion based on focused tests alone.
+- Subsequent AgentManager result consistency checks reject nonterminal or failed states even when success is true or omitted. Added regression coverage. UI initial regression run: 30 passed, 1 failed due duplicate text between registry and selector; improved selector labels, rerun pending. Initial production build and lint passed. Latest agent backend and desktop reruns in progress at time of entry. No commits/push, paid provider calls, OS changes, or generated-code execution outside isolation.
+- Final reruns: agent backend 44/44 passed (87.61s); desktop collaboration + MainLayout 31/31 passed (52.44s), production build exit 0, Oxlint exit 0 (0 warnings/errors; npm wrapper emitted an incidental command warning). Prior focused and broader counts overlap. Full desktop suite after these new UI changes and exhaustive capability acceptance still pending; no verified-count promotion.
+
+
+### 2026-12-14 — bounded workflow optimization, integration and preview
+- Confirmed repository branch codex/w02-mediator-next, HEAD 58e087d. Workflow optimizer now orders selected dependencies (including execute before code and artifact summary after selected stages), exposes missing prerequisites, and persists the optimized ordering for new executions. No new side effects are inserted; resumed plans retain their stored order. Real execute/code stages reject missing upstream acceptance.
+- Added POST /runs/optimize-plan and WorkflowPlanPreview in Operations workspace, with no execution from preview. Added six backend cases and three desktop component cases, including actual Windows spawned-worker search-to-artifact and Main Brain /run search integration.
+- Windows regression batches: 73 passed (72.67s), 10 passed (7.91s), 50 passed (29.38s); overlapping. Desktop targeted preview + MainLayout: 30/30 passed (34.14s), production build and lint exit 0. Git diff check passed. Documentation: docs/workflow_optimization_acceptance.md.
+- The optimizer provides deterministic registered-stage dependency ordering, not measured performance optimization or universal scheduling. Broader runtime, package, provider and complete capability acceptance remain open. No commits/push, paid calls, OS settings changes, or untrusted generated-code execution.
+- Workflow optimization is now VERIFIED within its registered-stage dependency-ordering scope, supported by actual Windows worker execution, Main Brain route integration, recovery persistence, desktop tests and acceptance documentation. Final inventory + optimizer regression: 12 passed (9.82s). Fresh recorded inventory: 38/99 VERIFIED (38.38%), 19 TESTED, 16 IN_PROGRESS, 1 NOT_STARTED, 25 BLOCKED. The 60% inventory milestone requires 22 further verified capabilities. This is not a fresh exhaustive audit of the full project contract.
+
+
+### 2026-12-15 — 40% registered inventory milestone
+- Reconnected laptop; branch codex/w02-mediator-next, HEAD 58e087d.
+- Completed bounded local research-library analytics: UTC monthly counts, top tags, project/tag filters, truncation, explicit research/tag/project graph, collision-safe graph nodes, and invalid timestamp rejection. Added read-only desktop Memory workspace analytics and graph explorer. Existing persistent research library remains authoritative; no external trend prediction or semantic graph inference claimed.
+- Backend regression 55 passed (16.03s); desktop targeted 30 passed (46.39s), build/lint exit 0. Final inventory and research regression 21 passed (8.97s). Evidence in docs/research_analytics_acceptance.md. These suites overlap; desktop HTTP is mocked, actual API/persistence was tested separately on Windows.
+- Two inventory entries promoted for their documented local scope: Trend analysis and Knowledge graph. Fresh summary: 40/99 VERIFIED = 40.40%; 17 TESTED, 16 IN_PROGRESS, 1 NOT_STARTED, 25 BLOCKED. Research Engine now 6/6 recorded verified. The 40% inventory milestone is reached; this is not a fresh exhaustive full-contract or packaged Electron acceptance. No commit/push, external provider calls, production-data deletion, OS changes, or untrusted generated-code execution.
+
+
+### 2026-12-15 — 45% registered inventory milestone
+- Verified local memory evolution and personal task management: actual API persistence, correction audit history and dependent evidence revocation, strict task progress and blocker resolution, desktop controls. Evidence: docs/memory_task_acceptance.md. Backend 27 passed; desktop 37 passed, build/lint pass.
+- Added atomic local reminder and notification persistence, offset-aware scheduling, cancellation, retryable delivery with deterministic notification IDs, inbox read controls, and opt-in 30-second polling while Operations is open. No closed-app alarm or cross-process exactly-once delivery claim.
+- User-confirmed task-priority preference now persists and is used by actual task creation; users can override or reset it. No inferred preferences or policy changes. Evidence: docs/personal_assistant_acceptance.md.
+- Backend batches 15 passed and 33 passed; final targeted desktop 34 passed, build and lint exit 0. Final inventory/reminder/preference regression 13 passed (21.13s). Batches overlap. Desktop tests mock HTTP; actual API/storage tested independently on Windows.
+- Recorded inventory now 45/99 VERIFIED = 45.45%, 15 TESTED, 13 IN_PROGRESS, 1 NOT_STARTED, 25 BLOCKED. Five promoted entries: Memory evolution, Productivity and task management, Scheduling and reminders, Notifications and alerts, User preference learning (explicit preference reuse scope). Full-contract and packaged Electron acceptance still outstanding. No commits/pushes, OS changes, or live provider calls.
+
+
+### 2026-12-16 — 50% registered inventory milestone
+- Repository verified on Windows: branch codex/w02-mediator-next, HEAD 58e087d. Existing user work preserved; no commit or push.
+- Five new scoped verified entries: Calendar management, File and document management (extracted-text catalog), Security monitoring and audit logging (local audit-chain monitor), Knowledge improvement (explicit evidence-linked reviewed observations), Performance optimization (local inference gate and telemetry). Details and limitations: docs/local_capability_acceptance.md.
+- Main Brain calendar placeholder replaced by explicit read-only range retrieval. Unified Search and actual Brain knowledge retrieval include personal document metadata/redacted excerpts and eligible reviewed observations; changed evidence excludes reviewed observations. Public Brain state stays minimized. Security monitor reflects actual coordinator denial.
+- Previous Windows regression: 70 backend passed, 1 skipped; 41 desktop passed; build/lint passed; 4 Node and 3 Vite proxy tests passed. Today: 39 integration/search tests passed, 17 local acceptance tests passed including actual loopback FastAPI/Node desktop HTTP proxy and multipart upload; final inventory/integration regression 14 passed (9.03s), git diff check 0. Batches overlap; no claim of 100% test coverage or live model benchmarking.
+- Fresh inventory: 50/99 VERIFIED = 50.51%; 12 TESTED, 12 IN_PROGRESS, 1 NOT_STARTED, 24 BLOCKED. Full approved-contract audit and packaged Electron acceptance remain outstanding; local capability verification does not claim unrestricted filesystem, external calendar, OS threat monitoring, or automatic factual/model improvement.
+
+
+### 2026-12-16 — 60% registered inventory milestone
+- Fresh Windows inventory confirmed 60/99 VERIFIED = 60.61%; 9 TESTED, 9 IN_PROGRESS, 21 BLOCKED, 0 NOT_STARTED. Previous 55.56% inventory recount confirmed; its timed-out test edits were recovered.
+- Five scoped entries: English speech generation (real installed SAPI), audio generation (short synthesized WAV effects), original music generation (bounded original melodies), educational 3D model generation (OBJ solids and wireframe preview), generated-project file operations (explicit bounded text ZIP export). See docs/local_media_export_acceptance.md.
+- Main Brain exact plans, strict route inputs, provider policy, actual saved artifacts and real loopback desktop HTTP proxy verified. Windows final backend 34 passed, desktop 34 passed, final inventory 9 passed, build/lint/diff checks exit 0. Earlier proxy timeout resolved with bounded test timeout; Vite bundle-size warning remains. No claim of complete CAD, general file access, multilingual speech quality or full packaged acceptance. No commit or push.
+
+
+### 2026-12-16 — 65% registered inventory milestone
+- Fresh inventory: 65/99 VERIFIED = 65.66%; 7 TESTED, 6 IN_PROGRESS, 21 BLOCKED. Five scoped verified entries: Agent collaboration, Agent communication, Database generation and management, API generation and integration, Autonomous action policy.
+- Real two-worker collaboration and durable inert receipt mailbox, reviewed deterministic SQLite schema/index and persistent CRUD, Main Brain-gated FastAPI generation with OpenAPI-matched manifest, strict autonomous workflow flag and permission recheck before each task. Corrupt state fails closed. No production permission changes.
+- Final Windows checks: 56 focused backend tests passed, 1 real loopback HTTP proxy test passed, 10 Node tests passed (including Ollama startup), 9 desktop component tests passed, 10 inventory tests passed; production build, lint and git diff check exit 0. Vite bundle-size warning remains. Evidence: docs/local_agent_database_policy_acceptance.md.
+- This is scoped inventory verification, not a full-contract/packaged Electron acceptance. No Git commit or remote push. Reopen development Lumira to use updated code.
+
+
+### 2026-12-16 ? Personal OS v2 first three features
+- Added personal memory and explicit recall, tag knowledge graph, daily briefing and local deadline accountability; Operations panel plus global desktop check-in. All data stays under existing local storage and provider boundaries.
+- Focused backend 12 passed; final personal OS and live proxy 4 passed; desktop UI 3 passed; build and lint passed. See docs/personal_os_v2_acceptance.md.
+- Original 99-capability count is unchanged at 65/99 (65.66%); v2 improvements overlap already verified original entries. No automatic archive of all chat messages or scheduler when app is closed.
+
+
+### 2026-12-16: milestone 70.71%
+- Verified 70/99 capabilities, including five scoped local workbench capabilities. See docs/local_workbench_milestone_acceptance.md.
+- Backend 31 passed, UI 7 passed, production build and lint passed. Original Agent optimization remains TESTED (preview only). No live email, passive voice capture or arbitrary OS process control.
+- Source commit excludes runtime memory and generated personal artifacts.

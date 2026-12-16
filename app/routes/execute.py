@@ -152,7 +152,7 @@ def execute_endpoint(
     if payload.autonomous:
         try:
             authorization = AutonomyPermissionService().authorize("code.execute", autonomous=True)
-        except PersistenceIntegrityError:
+        except (PersistenceIntegrityError, OSError):
             return build_structured_response(
                 endpoint="execute",
                 status="blocked",
@@ -172,7 +172,7 @@ def execute_endpoint(
                     },
                 },
             )
-        if not authorization["allowed"]:
+        if authorization.get("allowed") is not True:
             return build_structured_response(
                 endpoint="execute",
                 status="blocked",

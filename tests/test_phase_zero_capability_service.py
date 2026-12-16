@@ -22,13 +22,13 @@ def test_phase_zero_inventory_preserves_99_capability_denominator_without_false_
     )
 
 
-def test_security_capabilities_remain_tested_until_full_acceptance():
+def test_security_capabilities_and_local_speech_preserve_scoped_verification():
     entries = PhaseZeroCapabilityService().inventory()
     by_name = {item["capability"]: item for item in entries}
 
-    assert by_name["Threat and unsafe-operation detection"]["status"] == "TESTED"
-    assert by_name["Security monitoring and audit logging"]["status"] == "TESTED"
-    assert by_name["Speech generation"]["status"] == "TESTED"
+    assert by_name["Threat and unsafe-operation detection"]["status"] == "VERIFIED"
+    assert by_name["Security monitoring and audit logging"]["status"] == "VERIFIED"
+    assert by_name["Speech generation"]["status"] == "VERIFIED"
     assert "tests/test_windows_sapi_speech_provider.py" in by_name["Speech generation"]["evidence"]
     assert "tests/test_security_audit_log.py" in by_name["Security monitoring and audit logging"]["evidence"]
 
@@ -40,16 +40,7 @@ def test_capabilities_without_complete_semantic_acceptance_are_not_overstated():
     assert "tests/test_agent_command_integration.py" in by_name["Tool selection"]["evidence"]
 
     awaiting_integration = {
-        "Memory evolution",
-        "Agent collaboration",
-        "Agent communication",
         "Agent optimization",
-        "Agent self-evaluation",
-        "Workflow optimization",
-        "Trend analysis",
-        "Knowledge graph",
-        "Skill acquisition",
-        "Knowledge improvement",
     }
     assert all(by_name[name]["status"] == "TESTED" for name in awaiting_integration)
     for name in {
@@ -59,3 +50,98 @@ def test_capabilities_without_complete_semantic_acceptance_are_not_overstated():
         "Agent self-evaluation",
     }:
         assert "tests/test_agent_collaboration.py" in by_name[name]["evidence"]
+
+
+def test_workflow_optimization_inventory_requires_runtime_and_documented_evidence():
+    entries = PhaseZeroCapabilityService().inventory()
+    entry = next(item for item in entries if item["capability"] == "Workflow optimization")
+    assert entry["status"] == "VERIFIED"
+    assert {"tests/test_workflow_optimization.py", "app/routes/run.py",
+            "lumira_desktop/src/__tests__/WorkflowPlanPreview.test.tsx",
+            "docs/workflow_optimization_acceptance.md"}.issubset(entry["evidence"])
+
+
+def test_research_analytics_inventory_has_documented_local_acceptance():
+    by_name = {item["capability"]: item for item in PhaseZeroCapabilityService().inventory()}
+    for name in ("Trend analysis", "Knowledge graph"):
+        assert by_name[name]["status"] == "VERIFIED"
+        assert {"tests/test_research_library_routes.py", "lumira_desktop/src/__tests__/ResearchAnalyticsPanel.test.tsx",
+                "docs/research_analytics_acceptance.md"}.issubset(by_name[name]["evidence"])
+
+
+def test_local_memory_and_task_acceptance_is_documented():
+    by_name = {item["capability"]: item for item in PhaseZeroCapabilityService().inventory()}
+    for name in ("Memory evolution", "Productivity and task management"):
+        assert by_name[name]["status"] == "VERIFIED"
+        assert "docs/memory_task_acceptance.md" in by_name[name]["evidence"]
+
+
+def test_local_personal_assistant_acceptance_has_runtime_and_ui_evidence():
+    by_name = {item["capability"]: item for item in PhaseZeroCapabilityService().inventory()}
+    for name in ("User preference learning", "Scheduling and reminders", "Notifications and alerts"):
+        assert by_name[name]["status"] == "VERIFIED"
+        assert "docs/personal_assistant_acceptance.md" in by_name[name]["evidence"]
+        assert any(path.startswith("tests/") for path in by_name[name]["evidence"])
+        assert any(path.startswith("lumira_desktop/src/__tests__/") for path in by_name[name]["evidence"])
+
+
+def test_five_local_capabilities_have_integrated_acceptance_evidence():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    by_name = {item["capability"]: item for item in PhaseZeroCapabilityService().inventory()}
+    for name in ("Calendar management", "File and document management", "Security monitoring and audit logging", "Knowledge improvement", "Performance optimization"):
+        entry = by_name[name]
+        assert entry["status"] == "VERIFIED"
+        assert "tests/test_local_capability_http_proxy.py" in entry["evidence"]
+        assert "docs/local_capability_acceptance.md" in entry["evidence"]
+        assert all((root / path).is_file() for path in entry["evidence"])
+
+
+def test_local_media_and_export_have_scoped_acceptance_evidence():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    by_name = {item["capability"]: item for item in PhaseZeroCapabilityService().inventory()}
+    for name in ("Speech generation", "Audio generation", "Original music generation", "3D model generation", "File operations"):
+        entry = by_name[name]
+        assert entry["status"] == "VERIFIED"
+        assert "docs/local_media_export_acceptance.md" in entry["evidence"]
+        assert "tests/test_local_capability_http_proxy.py" in entry["evidence"]
+        assert all((root / path).is_file() for path in entry["evidence"])
+    assert by_name["Multilingual speech recognition"]["status"] == "TESTED"
+
+
+def test_local_agent_database_policy_milestone_has_acceptance_evidence():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    by_name = {item["capability"]: item for item in PhaseZeroCapabilityService().inventory()}
+    for name, acceptance in {
+        "Agent collaboration": "tests/test_real_agent_collaboration.py",
+        "Agent communication": "tests/test_agent_mailbox.py",
+        "Database generation and management": "tests/test_generated_database_api_contract.py",
+        "API generation and integration": "tests/test_generated_database_api_contract.py",
+        "Autonomous action policy": "tests/test_local_agent_policy_acceptance.py",
+    }.items():
+        entry = by_name[name]
+        assert entry["status"] == "VERIFIED"
+        assert acceptance in entry["evidence"]
+        assert "docs/local_agent_database_policy_acceptance.md" in entry["evidence"]
+        assert all((root / path).is_file() for path in entry["evidence"])
+
+
+def test_milestone_70_local_workbench_scopes_have_evidence():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    service = PhaseZeroCapabilityService()
+    summary = service.summary()
+    assert summary["total"] == 99
+    assert summary["verified"] >= 70
+    by_name = {x["capability"]: x for x in service.inventory()}
+    for name in ("Skill acquisition", "Email management", "Debugging and optimization", "Process and resource management", "Voice conversation management"):
+        entry = by_name[name]
+        assert entry["status"] == "VERIFIED"
+        assert "docs/local_workbench_milestone_acceptance.md" in entry["evidence"]
+        assert "tests/test_local_workbench.py" in entry["evidence"]
+        assert "tests/test_local_capability_http_proxy.py" in entry["evidence"]
+        assert all((root / path).is_file() for path in entry["evidence"])
+    assert by_name["Agent optimization"]["status"] == "TESTED"
+    assert by_name["Multilingual speech recognition"]["status"] == "TESTED"

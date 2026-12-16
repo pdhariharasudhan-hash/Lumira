@@ -203,6 +203,8 @@ class PlannerService:
         reasoning: ReasoningState,
         state: PlannerState,
         mode: ModeState | None = None,
+        *,
+        capability_plan: str | None = None,
     ) -> PlannerState:
         """
         Convert DecisionState into a Brain execution plan.
@@ -302,7 +304,12 @@ class PlannerService:
         # Normal Planning Path
         # ----------------------------------
 
-        plan = self.create_plan(decision.selected_option)
+        if capability_plan in {"document_generation", "video_generation", "technical_research", "knowledge_retrieval", "comparison", "search",
+                               "local_sound_artifact", "local_music_artifact", "local_geometry_artifact", "local_project_export", "local_speech_artifact"}:
+            registered = self.registry.get_plan(capability_plan)
+            plan = {"success": bool(registered), "steps": registered or []}
+        else:
+            plan = self.create_plan(decision.selected_option)
         state.parallel_tasks = []
 
         # A missing or malformed plan is a blocker, not an empty successful plan.

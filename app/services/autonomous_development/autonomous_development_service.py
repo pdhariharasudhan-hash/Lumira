@@ -157,7 +157,7 @@ class AutonomousDevelopmentService:
                     "code": "autonomous_permission_state_unavailable",
                     "message": "Autonomous development is blocked because permission state is unavailable.",
                 }
-            if not authorization["allowed"]:
+            if authorization.get("allowed") is not True:
                 return {
                     "success": False,
                     "state": "blocked",

@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import tempfile
 from copy import deepcopy
@@ -17,12 +18,37 @@ class AtomicJsonStore:
     def __init__(self, path: str | Path):
         self.path = Path(path)
 
+    @staticmethod
+    def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate JSON object key")
+            result[key] = value
+        return result
+
+    @staticmethod
+    def _finite_number(value: str) -> float:
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("Non-finite JSON number")
+        return number
+
+    @classmethod
+    def _decode(cls, raw: str) -> Any:
+        return json.loads(raw, object_pairs_hook=cls._unique_object,
+                          parse_float=cls._finite_number, parse_constant=cls._finite_number)
+
     def _read_unlocked(self, default: Any) -> Any:
-        if not self.path.exists():
-            return deepcopy(default)
         try:
-            return json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+            raw = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return deepcopy(default)
+        except (OSError, UnicodeError) as exc:
+            raise PersistenceIntegrityError(f"Cannot read valid JSON from {self.path}") from exc
+        try:
+            return self._decode(raw)
+        except (ValueError, RecursionError) as exc:
             raise PersistenceIntegrityError(
                 f"Cannot read valid JSON from {self.path}"
             ) from exc
@@ -30,6 +56,14 @@ class AtomicJsonStore:
     def read(self, default: Any = None) -> Any:
         with self._lock:
             return self._read_unlocked(default)
+
+    def initialize_if_missing(self, default: Any) -> bool:
+        """Initialize once without replacing an existing document in this process."""
+        with self._lock:
+            if self.path.exists() or self.path.is_symlink():
+                return False
+            self._write_unlocked(deepcopy(default))
+            return True
 
     def write(self, value: Any) -> None:
         with self._lock:
@@ -65,6 +99,12 @@ class AtomicJsonStore:
                     raise PersistenceIntegrityError("Stored data must be finite, JSON-compatible values") from exc
                 temporary_file.flush()
                 os.fsync(temporary_file.fileno())
+            # Verify the serialized bytes before replacing the previous document.
+            # JSON key coercion can otherwise write duplicate object keys.
+            try:
+                self._decode(temporary_path.read_text(encoding="utf-8"))
+            except (ValueError, RecursionError) as exc:
+                raise PersistenceIntegrityError("Stored data must be unambiguous, finite JSON") from exc
             os.replace(temporary_path, self.path)
         finally:
             if temporary_path is not None and temporary_path.exists():

@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { installBackendRuntime, prepareWorkspace } = require('./backend-runtime.cjs');
 const { createApiProxyHandler } = require('./electron-api-proxy.cjs');
+const { ensureOllama } = require('./ollama-runtime.cjs');
 
 const API_PORT = Number(process.env.LUMIRA_API_PORT || 8000);
 const APP_PORT = Number(process.env.LUMIRA_APP_PORT || 5000);
@@ -226,8 +227,13 @@ async function launch() {
   const splash = createSplash();
   let win = null;
   try {
+    const ollama = await ensureOllama({ log });
+    log('Local Ollama startup: ' + ollama.state);
     await ensureBackend();
     await startServer();
+    if (['not_installed', 'model_missing', 'launch_failed', 'startup_timeout'].includes(ollama.state)) {
+      log('Local chat may be unavailable; Ollama readiness not confirmed.');
+    }
 
     win = new BrowserWindow({
       width: 1440, height: 900, minWidth: 1000, minHeight: 700,

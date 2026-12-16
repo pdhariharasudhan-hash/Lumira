@@ -95,7 +95,16 @@ def test_brain_agent_orchestrator_dispatches_agent_once(monkeypatch):
     class BrainResponse:
         success = True
         error = None
-        state = None
+        state = type(
+            "BrainState",
+            (),
+            {
+                "status": "completed",
+                "verification_result": {"ready_for_execution": True},
+                "execution_context": None,
+                "last_completed_stage": "learning",
+            },
+        )()
 
     class AgentManager:
         MAX_TASK_LENGTH = 10000

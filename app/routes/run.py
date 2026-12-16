@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.common import (
     GenericInput
@@ -7,9 +8,6 @@ from app.schemas.common import (
 from app.agents.workflow_engine import (
     WorkflowEngine
 )
-from app.services.brain.brain_request import BrainRequest
-from app.services.brain.brain_service import BrainService
-from app.services.brain.public_brain_view import public_brain_state, public_brain_trace
 from app.services.brain.brain_authority import run_through_main_brain
 
 router = APIRouter()
@@ -22,15 +20,13 @@ def run_pipeline(
     request: GenericInput
 ):
 
-    brain_response = BrainService().execute(
-        BrainRequest(
-            message=request.input,
-            session_id=request.session_id or "",
-            workspace=request.workspace_id,
-            project=request.project_id,
-        )
+    authority = run_through_main_brain(
+        request.input,
+        session_id=request.session_id,
+        workspace=request.workspace_id,
+        project_id=request.project_id,
     )
-    if brain_response.success is not True:
+    if authority["authorized"] is not True:
         return {
             "success": False,
             "endpoint": "run",
@@ -45,11 +41,7 @@ def run_pipeline(
                 "code": "brain_validation_failed",
                 "message": "Lumira's main brain rejected the workflow before execution.",
             },
-            "brain": {
-                "state": public_brain_state(brain_response.state),
-                "trace": public_brain_trace(brain_response.trace),
-                "error": brain_response.error,
-            },
+            "brain": authority["brain"],
         }
 
     result = (
@@ -77,6 +69,17 @@ def run_pipeline(
         "data":
         result
     }
+
+
+class WorkflowOptimizationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    steps: list[str] = Field(min_length=1, max_length=WorkflowEngine.MAX_STEPS)
+
+
+@router.post("/runs/optimize-plan")
+def optimize_workflow_plan(request: WorkflowOptimizationRequest):
+    """Preview ordering and missing dependencies without executing a stage."""
+    return {**WorkflowEngine.optimize_plan(request.steps), "mode": "preview_only"}
 
 
 @router.get("/runs")

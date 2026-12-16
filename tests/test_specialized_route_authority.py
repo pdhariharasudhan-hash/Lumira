@@ -14,10 +14,14 @@ def test_terminal_rejection_prevents_terminal_service(monkeypatch):
     rejecting_authority(monkeypatch, "app.routes.project_terminal")
 
     class UnexpectedTerminal:
+        def execution_readiness(self):
+            return {"execution_enabled": True, "reason": "ready"}
+
         def run(self, *args, **kwargs):
             raise AssertionError("terminal executed after Brain rejection")
 
     monkeypatch.setattr(route, "service", UnexpectedTerminal())
+    monkeypatch.setattr(route, "_terminal_feature_enabled", lambda: True)
     result = route.terminal_run(
         "demo",
         "v1",
@@ -25,6 +29,7 @@ def test_terminal_rejection_prevents_terminal_service(monkeypatch):
             project="demo",
             version="v1",
             command_id="pytest",
+            trusted_project=True,
         ),
     )
 
@@ -90,3 +95,27 @@ def test_device_rejection_prevents_transport(monkeypatch):
         assert exc.detail["code"] == "brain_validation_failed"
     else:
         raise AssertionError("device route did not reject")
+
+
+def test_voice_pipeline_rejection_prevents_transcription_and_memory(monkeypatch):
+    import app.routes.voice_capture as route
+    from fastapi import HTTPException
+
+    rejecting_authority(monkeypatch, "app.routes.voice_capture")
+
+    class UnexpectedPipeline:
+        def process(self, *args, **kwargs):
+            raise AssertionError("voice pipeline executed after Brain rejection")
+
+    monkeypatch.setattr(
+        "app.services.voice.voice_idea_pipeline_service.VoiceIdeaPipelineService",
+        UnexpectedPipeline,
+    )
+
+    try:
+        route.process_voice_idea_pipeline(route.ArtifactRequest(artifact_id="audio-1"))
+    except HTTPException as error:
+        assert error.status_code == 409
+        assert error.detail["code"] == "brain_validation_failed"
+    else:
+        raise AssertionError("voice pipeline did not reject")

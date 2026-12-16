@@ -65,6 +65,8 @@ from app.routes.system_status import router as system_status_router
 from app.routes.core_features import router as core_features_router
 from app.routes.core_runtime import router as core_runtime_router
 from app.routes.reminders import router as reminders_router
+from app.routes.calendar import router as calendar_router
+from app.routes.personal_budget import router as budget_router
 from app.routes.notifications import router as notifications_router
 from app.routes.quick_tasks import router as quick_tasks_router
 from app.routes.background_tasks import router as background_tasks_router
@@ -108,6 +110,9 @@ from app.routes.data_backup import router as data_backup_router
 from app.routes.security import router as security_router
 from app.routes.mediator import router as mediator_router
 from app.routes.plugins import router as plugins_router
+from app.routes.personal_os import router as personal_os_router
+from app.routes.local_operations import router as local_operations_router
+from app.routes.local_workbench import router as local_workbench_router
 
 
 ROUTERS = [
@@ -131,7 +136,7 @@ ROUTERS = [
     (image_understanding_router, ["Image Understanding"]), (image_generation_router, ["Image Generation"]),
     (research_library_router, ["Research Library"]), (research_compare_router, ["Research"]), (recovery_checkpoints_router, ["Recovery Checkpoints"]),
     (personal_context_router, ["Personal Context"]), (knowledge_router, None), (personal_library_router, ["Personal Library"]), (electronics_assistant_router, ["Electronics Assistant"]), (circuit_planning_router, ["Circuit Planning"]), (microcontroller_projects_router, ["Microcontroller Projects"]), (project_documentation_router, ["Project Documentation"]), (personal_todos_router, ["Personal To-Do"]), (system_status_router, None),
-    (core_features_router, None), (core_runtime_router, None), (reminders_router, ["Reminders"]),
+    (core_features_router, None), (core_runtime_router, None), (reminders_router, ["Reminders"]), (calendar_router, ["Calendar"]), (budget_router, ["Personal Budget"]),
     (notifications_router, ["Notifications"]), (quick_tasks_router, ["Quick Tasks"]), (background_tasks_router, ["Background Tasks"]),
     (task_insights_router, ["Task Insights"]), (core_events_router, ["Core Events"]),
     (system_health_router, ["System Health"]), (core_diagnostics_router, ["Core Diagnostics"]),
@@ -157,6 +162,9 @@ ROUTERS = [
     (creator_router, ["Creator OS"]),
     (mediator_router, ["Mediator"]),
     (plugins_router, ["Plugins"]),
+    (personal_os_router, ["Personal OS"]),
+    (local_operations_router, ["Local Operations"]),
+    (local_workbench_router, ["Local Workbench"]),
 ]
 
 

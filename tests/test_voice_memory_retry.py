@@ -20,6 +20,11 @@ def test_retry_voice_memory_restores_memory_from_saved_artifacts(tmp_path, monke
             saved.update(kwargs); return {"experience_id": "experience-1"}
     monkeypatch.setattr("app.services.artifacts.artifact_manager_service.ArtifactManagerService", FakeArtifacts)
     monkeypatch.setattr(voice_capture, "MemoryService", FakeMemory)
+    monkeypatch.setattr(
+        voice_capture,
+        "run_through_main_brain",
+        lambda *args, **kwargs: {"authorized": True, "brain": {}},
+    )
     result = voice_capture.retry_voice_memory(voice_capture.VoiceMemoryRetryRequest(audio_artifact_id=audio_id, transcript_artifact_id=transcript_id, summary_artifact_id=summary_id))
     assert result["success"] is True and result["state"] == "saved"
     assert result["experience_id"] == "experience-1"

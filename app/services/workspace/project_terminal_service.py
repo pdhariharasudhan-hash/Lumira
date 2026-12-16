@@ -17,10 +17,17 @@ class ProjectTerminalService:
     # and independently verified. Setting this true alone never proves isolation.
     OS_SANDBOX_ENABLED = False
 
-    def __init__(self, root: str | Path = "memory/project_terminal_runs.json", sandbox=None):
+    def __init__(
+        self,
+        root: str | Path = "memory/project_terminal_runs.json",
+        sandbox=None,
+        *,
+        execution_opt_in: bool = False,
+    ):
         self.store = AtomicJsonStore(root)
         self._sandbox_explicit = sandbox is not None
-        self.sandbox = sandbox or ContainerSandboxProvider()
+        self._execution_opt_in = execution_opt_in is True
+        self.sandbox = sandbox if sandbox is not None else ContainerSandboxProvider()
 
     def _os_sandbox_verified(self) -> bool:
         """Execution is enabled only when a concrete isolation provider verifies itself."""
@@ -51,6 +58,17 @@ class ProjectTerminalService:
     def list_commands(self) -> dict[str, list[str]]:
         return {name: list(command) for name, command in self.COMMANDS.items()}
 
+    def execution_readiness(self) -> dict[str, Any]:
+        """Report the actual execution gate without launching a command."""
+        enabled = self.OS_SANDBOX_ENABLED is True or self._execution_opt_in
+        verified = enabled and self._os_sandbox_verified()
+        return {
+            "execution_enabled": verified,
+            "reason": "ready" if verified else (
+                "execution_disabled" if not enabled else "sandbox_unverified"
+            ),
+        }
+
     def run(
         self,
         project: str,
@@ -59,7 +77,7 @@ class ProjectTerminalService:
         *,
         trusted_project: bool = False,
     ) -> dict[str, Any]:
-        if not self.OS_SANDBOX_ENABLED or not self._os_sandbox_verified():
+        if not (self.OS_SANDBOX_ENABLED is True or self._execution_opt_in) or not self._os_sandbox_verified():
             try:
                 sandbox_reason = self.sandbox.status().reason
             except Exception:
@@ -70,9 +88,8 @@ class ProjectTerminalService:
                 "sandbox_reason": sandbox_reason,
                 "message": (
                     "Project command execution is disabled because no OS-level sandbox "
-                    "is configured. Environment flags and UI confirmation cannot provide "
-                    "process isolation. This feature will remain disabled until a real "
-                    "sandbox is implemented and verified."
+                    "is enabled and verified. Environment flags and UI confirmation "
+                    "alone cannot provide process isolation."
                 ),
             }
         if trusted_project is not True:
@@ -81,7 +98,7 @@ class ProjectTerminalService:
                 "code": "trust_confirmation_required",
                 "message": (
                     "Execution requires explicit confirmation that this generated "
-                    "project is trusted. The allowlisted runner is not an OS sandbox."
+                    "project is trusted. Execution is permitted only through the verified sandbox."
                 ),
             }
 

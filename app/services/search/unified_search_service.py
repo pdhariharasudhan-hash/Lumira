@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +40,7 @@ class UnifiedSearchService:
         """Normalize a bounded query into a small set of searchable terms."""
         if not isinstance(query, str) or not query.strip():
             return []
-        bounded_query = query[:4000].lower()
+        bounded_query = unicodedata.normalize("NFC", query[:4000]).casefold()
         terms = [term for term in re.findall(r"[a-z0-9_+\-]+|[\u0B80-\u0BFF]+", bounded_query)
                  if len(term) > 1 and term not in cls.STOP_WORDS]
         # Avoid repeated work on huge or repetitive user-supplied search strings.
@@ -48,7 +49,7 @@ class UnifiedSearchService:
     @classmethod
     def _matches(cls, searchable: str, query: str) -> bool:
         terms = cls._terms(query)
-        lowered = searchable.lower()
+        lowered = unicodedata.normalize("NFC", searchable).casefold()
         return bool(terms) and all(term in lowered for term in terms)
 
     @staticmethod
@@ -56,20 +57,42 @@ class UnifiedSearchService:
         try:
             if not path.is_file() or path.stat().st_size > max_bytes:
                 return None
-            return path.read_text(encoding="utf-8")
+            with path.open("rb") as stream:
+                content = stream.read(max_bytes + 1)
+            if len(content) > max_bytes:
+                return None
+            return content.decode("utf-8")
         except (OSError, UnicodeDecodeError):
             return None
 
     @staticmethod
     def _safe_snippet(text: str, limit: int = 500) -> str:
-        return MemoryService._safe_text(text[:limit])
+        return MemoryService._safe_text(text)[:limit]
+
+    @staticmethod
+    def _local_search_root(root: Path) -> bool:
+        """Only inspect ordinary directories inside the current workspace."""
+        try:
+            workspace = Path.cwd().resolve()
+            current = workspace
+            for component in root.parts:
+                current = current / component
+                if current.is_symlink() or (hasattr(current, "is_junction") and current.is_junction()):
+                    return False
+            return root.is_dir() and workspace in root.resolve().parents
+        except (OSError, ValueError, RuntimeError):
+            return False
 
     def search_projects(self, query: str) -> list[dict]:
+        if not self._local_search_root(Path("generated")):
+            return []
         return [project for project in self.projects.get_projects()
                 if self._matches(json.dumps(project, ensure_ascii=False), query)]
 
     def search_project_versions(self, query: str) -> list[dict]:
         results = []
+        if not self._local_search_root(Path("generated")):
+            return results
         for project in self.projects.get_projects():
             for version in self.projects.get_versions(project["project"]):
                 if self._matches(json.dumps(version, ensure_ascii=False), query):
@@ -80,10 +103,10 @@ class UnifiedSearchService:
 
     def search_project_files(self, query: str) -> list[dict]:
         root = Path("generated")
-        resolved_root = root.resolve()
         results = []
-        if not root.exists():
+        if not self._local_search_root(root):
             return results
+        resolved_root = root.resolve()
         try:
             for path in root.glob("*/v*/*"):
                 if len(results) >= 200:
@@ -123,7 +146,7 @@ class UnifiedSearchService:
         results: list[dict] = []
         scanned = 0
         for root in allowed_roots:
-            if not root.is_dir():
+            if not self._local_search_root(root):
                 continue
             resolved_root = root.resolve()
             for path in root.rglob("*"):
@@ -162,14 +185,15 @@ class UnifiedSearchService:
                     "timestamp": None,
                     "reference": relative,
                     "snippet": self._safe_snippet(content),
-                    "relevance": sum(1 for term in self._terms(query) if term in searchable.lower()),
+                    "relevance": sum(1 for term in self._terms(query)
+                                     if term in unicodedata.normalize("NFC", searchable).casefold()),
                 })
         return results
 
     def search_documentation(self, query: str) -> list[dict]:
         root = Path("docs")
         results = []
-        if not root.exists():
+        if not self._local_search_root(root):
             return results
         resolved_root = root.resolve()
         for path in root.rglob("*.md"):
@@ -221,10 +245,22 @@ class UnifiedSearchService:
     def _filter_memory(cls, memory: dict[str, Any], query: str) -> dict[str, Any]:
         if not cls._terms(query):
             return {}
-        return {
-            key: value for key, value in memory.items()
-            if cls._matches(json.dumps(value, ensure_ascii=False), query)
-        }
+        results = {}
+        for key, value in memory.items():
+            if isinstance(value, list):
+                # A match in one record must not expose every unrelated record
+                # in the same memory category.
+                matches = []
+                for record in value:
+                    if cls._matches(json.dumps(record, ensure_ascii=False), query):
+                        matches.append(record)
+                        if len(matches) >= 200:
+                            break
+                if matches:
+                    results[key] = matches
+            elif cls._matches(json.dumps(value, ensure_ascii=False), query):
+                results[key] = value
+        return results
 
     def search_pipeline_history(self, query: str) -> list[dict]:
         return self._search_records(self.pipeline_history.get_history(), query)
@@ -240,11 +276,13 @@ class UnifiedSearchService:
                 if cls._matches(json.dumps(record, ensure_ascii=False), query)][:200]
 
     def search_notes(self, query: str) -> list[dict]:
-        if not self._terms(query):
+        terms = self._terms(query)
+        if not terms:
             return []
         try:
             from app.services.notepad_service import NotepadService
-            return NotepadService().search_notes(query, limit=100)
+            return [note for note in NotepadService().list_notes()
+                    if self._matches(note["title"] + " " + note["content"], query)][:100]
         except (ValueError, OSError):
             return []
 
@@ -266,7 +304,7 @@ class UnifiedSearchService:
                     "project": workflow.get("project_id"),
                     "relevance": sum(
                         1 for term in self._terms(query)
-                        if term in searchable.lower()
+                        if term in unicodedata.normalize("NFC", searchable).casefold()
                     ),
                 })
             if len(results) >= 200:
@@ -302,13 +340,14 @@ class UnifiedSearchService:
                     payload = record
                 else:
                     payload = {"value": record}
-                searchable = json.dumps(payload, ensure_ascii=False).lower()
+                searchable = unicodedata.normalize("NFC", json.dumps(payload, ensure_ascii=False)).casefold()
                 score = sum(1 for term in terms if term in searchable)
                 identifier = next((
                     payload.get(key) for key in (
                         "reference", "artifact_id", "workflow_id", "goal_id",
                         "session_id", "project_id", "version_id", "experience_id",
-                        "decision_id", "learning_id", "id", "path"
+                        "decision_id", "learning_id", "note_id", "device_id",
+                        "conversation_id", "research_id", "item_id", "update_id", "id", "path"
                     ) if payload.get(key) is not None
                 ), None)
                 title = next((
@@ -380,13 +419,46 @@ class UnifiedSearchService:
         except (ValueError, OSError):
             return []
 
+    def search_personal_documents(self, query: str) -> list[dict]:
+        from app.services.knowledge.personal_library_service import PersonalLibraryService
+        # Search stored text only, return bounded metadata and a redacted excerpt.
+        terms = self._terms(query)
+        if not terms:
+            return []
+        service = PersonalLibraryService()
+        matches = service.search(terms[0], limit=200, item_type="document")
+        return [
+            {"item_id": item["item_id"], "title": item["title"],
+             "snippet": self._safe_snippet(item["content"]),
+             "source": "personal_document_catalog", "created_at": item["created_at"],
+             "project_id": item.get("project_id")}
+            for item in matches if self._matches(item["title"] + "\n" + item["content"], query)
+        ][:20]
+
+    def search_reviewed_observations(self, query: str) -> list[dict]:
+        from app.services.learning.learning_evolution_service import LearningEvolutionService
+        terms = self._terms(query)
+        if not terms:
+            return []
+        result = LearningEvolutionService().search_reviewed_knowledge(terms[0], limit=50)
+        return [
+            {"update_id": item["update_id"], "title": item["topic"],
+             "observation": self._safe_snippet(item["observation"], 2000),
+             "source": "reviewed_local_observation",
+             "source_experience_ids": item["source_experience_ids"],
+             "evidence_status": item["evidence_status"],
+             "created_at": item["created_at"],
+             "basis": "user-approved observation; not independently verified fact"}
+            for item in result["items"] if self._matches(item["topic"] + "\n" + item["observation"], query)
+        ][:20]
+
     def search_all(self, query: str) -> dict[str, Any]:
         if not self._terms(query):
             return {key: [] for key in (
                 "projects", "project_versions", "files", "source_files", "code", "documentation",
                 "voice_ideas", "images", "artifacts", "memory", "feature_history",
                 "pipeline_history", "sessions", "conversations", "goals", "decisions",
-                "experiences", "learning", "memory_links", "notes", "workflows", "research", "devices", "items",
+                "experiences", "learning", "memory_links", "notes", "workflows", "research", "devices", "personal_documents", "reviewed_observations", "items",
             )}
         memory = self.memory.get_all()
         artifacts = self.search_artifacts(query)
@@ -418,6 +490,8 @@ class UnifiedSearchService:
             "notes": self.search_notes(query),
             "workflows": self.search_workflows(query),
             "research": self.search_research(query),
+            "personal_documents": self.search_personal_documents(query),
+            "reviewed_observations": self.search_reviewed_observations(query),
             "devices": self.search_devices(query),
         }
         grouped["items"] = self._build_unified_items(grouped, query)

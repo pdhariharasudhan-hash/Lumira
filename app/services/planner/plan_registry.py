@@ -24,6 +24,21 @@ class PlanRegistry:
                 "summarize"
             ],
 
+            "document_generation": [
+                "validate_document_request", "generate_document_outline", "save_artifact"
+            ],
+            "video_generation": [
+                "validate_video_request", "authorize_provider", "generate_video", "validate_media", "save_artifact"
+            ],
+            "local_sound_artifact": ["validate_bounded_sound_parameters", "render_local_wave", "save_artifact"],
+            "local_music_artifact": ["validate_bounded_melody_parameters", "render_original_notes", "save_artifact"],
+            "local_geometry_artifact": ["validate_educational_solid", "generate_mesh", "save_artifact"],
+            "local_project_export": ["validate_selected_project_version", "select_eligible_text_files", "save_zip_artifact"],
+            "local_voice_turn": ["validate_session_and_artifact_lineage", "save_voice_turn"],
+            "local_speech_artifact": ["validate_speech_request", "authorize_provider", "synthesize_audio", "save_artifact"],
+            "technical_research": ["validate_research_request", "authorize_provider", "retrieve_sources", "validate_evidence"],
+            "knowledge_retrieval": ["validate_research_request", "retrieve_saved_knowledge", "validate_evidence"],
+            "comparison": ["validate_research_request", "retrieve_sources", "compare_evidence"],
             "search": [
                 "search"
             ]

@@ -136,9 +136,13 @@ class MemoryService:
             data = self.cognitive_store.read(self._default_cognitive_memory())
         except PersistenceIntegrityError as exc:
             raise MemoryValidationError(str(exc)) from exc
+        return self._validate_cognitive_document(data)
+
+    @staticmethod
+    def _validate_cognitive_document(data: dict) -> dict:
         if not isinstance(data, dict):
             raise MemoryValidationError("Cognitive memory root must be an object")
-        if data.get("schema_version") != 1:
+        if type(data.get("schema_version")) is not int or data.get("schema_version") != 1:
             raise MemoryValidationError(
                 f"Unsupported cognitive memory schema version: {data.get('schema_version')!r}"
             )
@@ -318,9 +322,7 @@ class MemoryService:
         return value
 
     def _ensure_file(self) -> None:
-        self.file_path.parent.mkdir(parents=True, exist_ok=True)
-        if not self.file_path.exists():
-            self._write_memory(self._default_memory())
+        self.store.initialize_if_missing(self._default_memory())
 
     def _read_memory(self) -> Dict[str, Any]:
         self._ensure_file()
@@ -332,13 +334,25 @@ class MemoryService:
                 raise PersistenceIntegrityError("Memory store root must be an object")
 
             schema_version = data.get("schema_version", 0)
+            if type(schema_version) is not int or schema_version not in {0, 1}:
+                raise PersistenceIntegrityError("Unsupported memory schema version")
             if schema_version == 0:
-                data = self._migrate_memory_v0_to_v1(data)
-                self._write_memory(data)
-            elif schema_version != 1:
-                raise PersistenceIntegrityError(
-                    f"Unsupported memory schema version: {schema_version!r}"
-                )
+                # Re-read under the atomic store lock before migration so a
+                # concurrent writer cannot lose records from a stale snapshot.
+                def migrate(current):
+                    if not isinstance(current, dict):
+                        raise PersistenceIntegrityError("Memory store root must be an object")
+                    version = current.get("schema_version", 0)
+                    if type(version) is not int or version not in {0, 1}:
+                        raise PersistenceIntegrityError("Unsupported memory schema version")
+                    candidate = self._migrate_memory_v0_to_v1(current) if version == 0 else dict(current)
+                    self._validate_legacy_collections(candidate)
+                    current.clear()
+                    current.update(candidate)
+                    return deepcopy(current)
+
+                data = self.store.update(migrate, self._default_memory())
+            self._validate_legacy_collections(data)
 
             data.setdefault("project_name", "Personal AI Core")
 
@@ -377,6 +391,20 @@ class MemoryService:
 
         except (json.JSONDecodeError, PersistenceIntegrityError) as exc:
             raise MemoryValidationError(str(exc)) from exc
+
+    def _validate_legacy_collections(self, data: dict) -> None:
+        for key in ("artifacts", "feature_history", "goals", "decisions", "experiences", "learning_records", "pipeline_runs"):
+            records = data.get(key, [])
+            if not isinstance(records, list):
+                raise MemoryValidationError(f"{key} must be a list")
+            if any(not isinstance(record, dict) for record in records):
+                raise MemoryValidationError(f"{key} contains an invalid record")
+        for run in data.get("pipeline_runs", []):
+            self._validate_pipeline_run(self._normalize_pipeline_run(run))
+        latest = data.get("latest_pipeline_run")
+        if latest is not None and not isinstance(latest, dict):
+            raise MemoryValidationError("latest_pipeline_run must be an object or null")
+        self._validate_pipeline_run(self._normalize_pipeline_run(latest))
 
     @staticmethod
     def _migrate_memory_v0_to_v1(data: dict) -> dict:
@@ -463,8 +491,8 @@ class MemoryService:
             if not isinstance(memory, dict):
                 raise MemoryValidationError("memory root must be an object")
             version = memory.get("schema_version", 0)
-            if version not in {0, 1}:
-                raise MemoryValidationError(f"unsupported memory schema version: {version!r}")
+            if type(version) is not int or version not in {0, 1}:
+                raise MemoryValidationError("unsupported memory schema version")
             memory.setdefault("schema_version", 1)
             records = memory.setdefault(collection, [])
             if not isinstance(records, list):
@@ -779,45 +807,48 @@ class MemoryService:
         if not isinstance(experience_id, str) or not experience_id:
             return None
 
-        cognitive_memory = self._read_cognitive_memory()
-        persisted = next(
-            (
-                record
-                for record in cognitive_memory.get("experiences", [])
-                if isinstance(record, dict) and record.get("experience_id") == experience_id
-            ),
-            None,
-        )
-        if not isinstance(persisted, dict) or persisted.get("verified") is not True:
-            return None
+        def consolidate(memory):
+            self._validate_cognitive_document(memory)
+            persisted = next(
+                (record for record in memory["experiences"]
+                 if record.get("experience_id") == experience_id),
+                None,
+            )
+            if persisted is None or persisted.get("verified") is not True or persisted.get("archived"):
+                return None
 
-        lessons = [
-            self._safe_text(lesson.strip())
-            for lesson in persisted.get("lessons", [])
-            if isinstance(lesson, str) and len(lesson.strip()) >= 20
-        ]
-        if not lessons or persisted.get("type") not in {"success", "failure"}:
-            return None
-        existing_learning = next(
-            (
-                record
-                for record in cognitive_memory.get("learning_records", [])
-                if isinstance(record, dict) and record.get("source_experience") == experience_id
-            ),
-            None,
-        )
-        if existing_learning is not None:
-            return deepcopy(existing_learning)
-        return self._append_record("learning_records", self._record(
-            "learning", source_experience=experience_id,
-            source_run=persisted.get("source_run"),
-            source_project=persisted.get("project_id"),
-            pattern=persisted.get("type"),
-            observation=persisted.get("summary", ""),
-            outcome=persisted.get("outcome", ""), lesson=lessons[0],
-            confidence=0.75,
-            applicability="same_project_or_matching_workflow",
-        ))
+            lessons = [
+                self._safe_text(lesson.strip())
+                for lesson in persisted.get("lessons", [])
+                if isinstance(lesson, str) and len(lesson.strip()) >= 20
+            ]
+            if not lessons or persisted.get("type") not in {"success", "failure"}:
+                return None
+            matches = [record for record in memory["learning_records"]
+                       if record.get("source_experience") == experience_id]
+            existing = next((record for record in matches if not record.get("archived")), None)
+            if existing is not None:
+                return deepcopy(existing)
+            # Explicit archival of a lesson must not be undone by a retry.
+            if any(record.get("evolution_reason") != "source_experience_changed" for record in matches):
+                return None
+            record = self._record(
+                "learning", source_experience=experience_id,
+                source_run=persisted.get("source_run"),
+                source_project=persisted.get("project_id"),
+                pattern=persisted.get("type"),
+                observation=persisted.get("summary", ""),
+                outcome=persisted.get("outcome", ""), lesson=lessons[0],
+                confidence=0.75,
+                applicability="same_project_or_matching_workflow",
+            )
+            memory["learning_records"].append(record)
+            return deepcopy(record)
+
+        try:
+            return self.cognitive_store.update(consolidate, self._default_cognitive_memory())
+        except PersistenceIntegrityError as exc:
+            raise MemoryValidationError(str(exc)) from exc
 
     def retrieve_relevant(self, query: str = "", project_id: str | None = None, goal_id: str | None = None, limit: int = 20) -> dict:
         memory = self._read_cognitive_memory()
@@ -826,12 +857,17 @@ class MemoryService:
         for collection in ("goals", "decisions", "experiences", "learning_records"):
             ranked = []
             for record in memory.get(collection, []):
+                if record.get("archived"):
+                    continue
                 record_project = record.get("project_id", record.get("source_project"))
                 if record_project and record_project != project_id:
                     continue
                 if goal_id and record.get("goal_id") not in {None, goal_id}:
                     continue
-                searchable = json.dumps(record, ensure_ascii=False).lower()
+                # Historical corrections remain accessible in the audit record,
+                # but must not be fed back into active reasoning/search.
+                active = {key: value for key, value in record.items() if key != "superseded_record"}
+                searchable = json.dumps(active, ensure_ascii=False).lower()
                 score = sum(1 for token in tokens if token in searchable)
                 if project_id and record_project == project_id:
                     score += 100
@@ -839,7 +875,7 @@ class MemoryService:
                     score += 100
                 if score:
                     record_id = next((value for key, value in record.items() if key.endswith("_id") and key != "source_run"), "")
-                    ranked.append((score, record.get("created_at", ""), record_id, record))
+                    ranked.append((score, record.get("created_at", ""), record_id, active))
             ranked.sort(key=lambda row: (-row[0], row[1], row[2]))
             result[collection] = [deepcopy(row[3]) for row in ranked[:max(0, limit)]]
         return result
@@ -906,11 +942,18 @@ class MemoryService:
         }[collection]
 
         def apply(memory):
+            if collection != "artifacts":
+                self._validate_cognitive_document(memory)
+            else:
+                self._validate_legacy_collections(memory)
             records = memory.setdefault(collection, [])
             for record in records:
                 if isinstance(record, dict) and record.get(id_key) == record_id:
+                    now = datetime.now(UTC).isoformat()
                     record["archived"] = True
-                    record["archived_at"] = datetime.now(UTC).isoformat()
+                    record["archived_at"] = record.get("archived_at") or now
+                    if collection == "experiences":
+                        self._archive_dependent_learning(memory, record_id, now)
                     return True
             return False
 
@@ -928,6 +971,37 @@ class MemoryService:
             return bool(target_store.update(apply, default_document))
         except PersistenceIntegrityError as exc:
             raise MemoryValidationError(str(exc)) from exc
+
+    def _validate_evolution_correction(self, collection: str, correction: dict) -> dict:
+        # Corrections are descriptive changes, not authority to change record
+        # identity, ownership, approval, verification or provenance.
+        fields = {
+            "goals": {"title": 500, "objective": 2000},
+            "decisions": {"decision": 2000, "reason": 5000},
+            "experiences": {"summary": 4000, "outcome": 5000},
+            "learning_records": {"observation": 4000, "outcome": 5000, "lesson": 2000},
+        }[collection]
+        list_fields = {"lessons": (50, 2000)} if collection == "experiences" else {}
+        if set(correction) - (set(fields) | set(list_fields)):
+            raise MemoryValidationError("correction contains protected or unsupported fields")
+        normalized = {}
+        for key, value in correction.items():
+            if key in fields:
+                normalized[key] = self._safe_text(self._bounded_text(value, key, fields[key]))
+            else:
+                count, length = list_fields[key]
+                if value is None:
+                    raise MemoryValidationError(f"{key} must be a list")
+                normalized[key] = [self._safe_text(item) for item in self._bounded_string_list(value, key, count, length)]
+        return normalized
+
+    @staticmethod
+    def _archive_dependent_learning(memory: dict, experience_id: str, now: str) -> None:
+        for learning in memory["learning_records"]:
+            if learning.get("source_experience") == experience_id and not learning.get("archived"):
+                learning["archived"] = True
+                learning["archived_at"] = now
+                learning["evolution_reason"] = "source_experience_changed"
 
     def evolve(
         self,
@@ -958,33 +1032,48 @@ class MemoryService:
             raise MemoryValidationError("forget must be boolean")
         if correction is not None and (not isinstance(correction, dict) or not correction):
             raise MemoryValidationError("correction must be a non-empty object")
-        if correction and set(correction) & {"created_at", "updated_at", "archived", "superseded_record"}:
-            raise MemoryValidationError("correction contains protected fields")
-        reason = self._safe_text(reason.strip())
-        if len(reason) > 500:
+        if forget and correction is not None:
+            raise MemoryValidationError("correction and archival are mutually exclusive")
+        if correction is not None:
+            correction = self._validate_evolution_correction(collection, correction)
+        if not isinstance(reason, str) or len(reason) > 500:
             raise MemoryValidationError("reason must be at most 500 characters")
+        reason = self._safe_text(reason.strip())
 
         id_key = id_keys[collection]
         now = datetime.now(UTC).isoformat()
 
         def apply(memory):
-            records = memory.setdefault(collection, [])
-            for record in records:
-                if isinstance(record, dict) and record.get(id_key) == record_id:
+            self._validate_cognitive_document(memory)
+            for record in memory[collection]:
+                if record.get(id_key) == record_id:
                     if record.get("archived") and correction:
                         raise MemoryValidationError("archived records cannot be corrected")
                     if forget:
                         record["archived"] = True
-                        record["archived_at"] = now
+                        record["archived_at"] = record.get("archived_at") or now
                         record["evolution_reason"] = reason or "controlled_forgetting"
                     elif correction:
                         original = deepcopy(record)
-                        record.update(self._redact_nested(correction))
+                        record.update(correction)
                         record["superseded_record"] = original
                         record["updated_at"] = now
                         record["evolution_reason"] = reason or "user_correction"
+                        if collection == "experiences":
+                            record["verified"] = False
+                            record.pop("verified_at", None)
+                        if collection == "learning_records":
+                            record["archived"] = True
+                            record["archived_at"] = now
+                        try:
+                            if len(json.dumps(record, ensure_ascii=False, allow_nan=False)) > 1_000_000:
+                                raise MemoryValidationError("correction exceeds memory history retention limit")
+                        except (ValueError, TypeError, RecursionError) as exc:
+                            raise MemoryValidationError("correction must preserve valid bounded memory history") from exc
                     else:
                         raise MemoryValidationError("provide correction or set forget=true")
+                    if collection == "experiences":
+                        self._archive_dependent_learning(memory, record_id, now)
                     return deepcopy(record)
             raise KeyError("memory record not found")
 
@@ -1085,9 +1174,32 @@ class MemoryService:
         artifact_record: dict
     ):
 
-        self._append_record("artifacts", artifact_record)
+        if not isinstance(artifact_record, dict):
+            raise MemoryValidationError("artifact record must be an object")
+        artifact_id = artifact_record.get("artifact_id")
+        if not isinstance(artifact_id, str) or not artifact_id.strip() or len(artifact_id) > 128:
+            raise MemoryValidationError("artifact_id is invalid")
+        record = deepcopy(artifact_record)
+        record.pop("memory_sync_pending", None)
 
-        return artifact_record
+        def upsert(memory):
+            if not isinstance(memory, dict):
+                raise MemoryValidationError("memory root must be an object")
+            version = memory.get("schema_version", 0)
+            if type(version) is not int or version not in {0, 1}:
+                raise MemoryValidationError("unsupported memory schema version")
+            memory.setdefault("schema_version", 1)
+            records = memory.setdefault("artifacts", [])
+            if not isinstance(records, list) or any(not isinstance(item, dict) for item in records):
+                raise MemoryValidationError("artifacts must contain valid records")
+            records[:] = [item for item in records if item.get("artifact_id") != artifact_id]
+            records.append(record)
+            return deepcopy(record)
+
+        try:
+            return self.store.update(upsert, self._default_memory())
+        except PersistenceIntegrityError as exc:
+            raise MemoryValidationError(str(exc)) from exc
 
     def get_artifacts(
         self

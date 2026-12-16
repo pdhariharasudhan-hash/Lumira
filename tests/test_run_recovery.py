@@ -11,23 +11,24 @@ from app.services.resources.resource_budget_service import ResourceBudgetService
 
 
 def test_run_route_requires_main_brain_success(monkeypatch):
-    from app.routes.run import run_pipeline
+    from app.routes import run as route
     from app.schemas.common import GenericInput
-    from app.services.brain.brain_response import BrainResponse
-
-    class RejectingBrain:
-        def execute(self, request):
-            return BrainResponse(success=False, error="Verification rejected execution")
-
-    monkeypatch.setattr("app.routes.run.BrainService", lambda: RejectingBrain())
 
     class UnexpectedEngine:
         def execute(self, *args, **kwargs):
             raise AssertionError("workflow engine must not run after Brain rejection")
 
-    monkeypatch.setattr("app.routes.run.WorkflowEngine", UnexpectedEngine)
+    monkeypatch.setattr(
+        route,
+        "run_through_main_brain",
+        lambda *args, **kwargs: {
+            "authorized": False,
+            "brain": {"error": "Verification rejected execution"},
+        },
+    )
+    monkeypatch.setattr(route, "WorkflowEngine", UnexpectedEngine)
 
-    result = run_pipeline(GenericInput(input="Build a project"))
+    result = route.run_pipeline(GenericInput(input="Build a project"))
 
     assert result["success"] is False
     assert result["status"] == "failed"
@@ -847,3 +848,49 @@ def test_workflow_status_failure_without_success_flag_is_not_marked_completed(tm
     persisted = recovery.get_run(result["run_id"])
     assert persisted["status"] == "failed"
     assert persisted["stage_records"][0]["status"] == "failed"
+
+
+@pytest.mark.parametrize('recorded_stage', ['builder', 'save_project'])
+def test_recovery_rejects_history_that_skips_first_stage(tmp_path, recorded_stage):
+    recovery = RunRecoveryService(tmp_path / 'workflow_runs.json')
+    run = recovery.create_run('Reject missing checkpoint history', {'steps': ['search', 'builder', 'save_project']})
+    def corrupt(document):
+        record = document['runs'][0]
+        record['stage_records'] = [{'stage': recorded_stage, 'status': 'completed', 'attempts': 1, 'updated_at': record['updated_at'], 'result': {'success': True}}]
+        record['last_completed_stage'] = recorded_stage
+        return document
+    recovery.store.update(corrupt)
+    with pytest.raises(PersistenceIntegrityError, match='gap in the plan'):
+        recovery.get_run(run['run_id'])
+
+
+@pytest.mark.parametrize('invalid_pointer', [[], {}, 3, True])
+def test_recovery_rejects_malformed_current_pointer(tmp_path, invalid_pointer):
+    recovery = RunRecoveryService(tmp_path / 'workflow_runs.json')
+    run = recovery.create_run('Reject malformed checkpoint', {'steps': ['search']})
+    def corrupt(document):
+        document['runs'][0]['current_stage'] = invalid_pointer
+        return document
+    recovery.store.update(corrupt)
+    with pytest.raises(PersistenceIntegrityError, match='invalid current_stage'):
+        recovery.get_run(run['run_id'])
+
+
+def test_recovery_list_uses_one_consistent_validated_snapshot(tmp_path, monkeypatch):
+    recovery = RunRecoveryService(tmp_path / 'workflow_runs.json')
+    first = recovery.create_run('First run', {'steps': ['search']})
+    second = recovery.create_run('Second run', {'steps': ['search']})
+    recovery.update(second['run_id'], 'start_stage', stage='search')
+    original_read = recovery.store.read
+    calls = []
+    def tracked_read(*args, **kwargs):
+        calls.append(1)
+        return original_read(*args, **kwargs)
+    monkeypatch.setattr(recovery.store, 'read', tracked_read)
+    result = recovery.list_runs(limit=2)
+    assert [item['run_id'] for item in result] == [second['run_id'], first['run_id']]
+    assert result[0]['recovery_state'] == 'interrupted_or_in_progress'
+    assert result[1]['recovery_state'] == 'running'
+    assert len(calls) == 1
+    result[0]['stage_records'].clear()
+    assert recovery.get_run(second['run_id'])['stage_records'][0]['stage'] == 'search'

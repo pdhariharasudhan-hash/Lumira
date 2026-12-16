@@ -14,6 +14,7 @@ from app.services.brain.brain_module import (
 from app.services.brain.brain_state import (
     BrainState,
 )
+from app.services.command_parser_service import CommandParserService
 
 from app.services.planner.planner_service import (
     PlannerService,
@@ -45,6 +46,8 @@ class PlannerModule(
         state: BrainState,
     ) -> BrainState:
 
+        parsed = CommandParserService().parse(state.user_input)
+        capability = parsed.get("capability") if parsed.get("success") is True else None
         state.planner = (
             self.service.analyze(
 
@@ -55,6 +58,7 @@ class PlannerModule(
                 state=state.planner,
 
                 mode=state.mode,
+                capability_plan=capability,
             )
         )
 

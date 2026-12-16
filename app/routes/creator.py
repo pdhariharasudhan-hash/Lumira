@@ -21,7 +21,7 @@ class CreatorRequest(BaseModel):
 @router.get("/status")
 def creator_status():
     return {"success": True, "capabilities": sorted(service.KINDS),
-            "outputs": ["SVG poster/logo concepts", "HTML presentations", "JSON storyboards", "Markdown documents and scripts", "provider-backed MP3 narration", "provider-backed MP4/WebM video when configured"],
+            "outputs": ["SVG poster/logo concepts", "HTML presentations", "JSON storyboards", "Markdown documents and scripts", "provider-backed WAV or MP3 narration", "provider-backed MP4/WebM video when configured"],
             "provider_media_rendering": "separate configured image/video providers are required for raster/video rendering"}
 
 
@@ -35,14 +35,14 @@ class CreatorAudioRequest(BaseModel):
 @router.post("/audio")
 def create_creator_audio(request: CreatorAudioRequest):
     authority = run_through_main_brain(
-        request.text,
+        "Create a narrated audio artifact",
         session_id=request.session_id,
         metadata={"operation": "creator.audio"},
     )
     if authority["authorized"] is not True:
         raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     try:
-        result = service.synthesize_audio(**request.model_dump())
+        result = service.synthesize_audio(text=request.text, language=request.language)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if result.get("code") == "speech_provider_unavailable":
@@ -99,8 +99,60 @@ def create_creator_artifact(request: CreatorRequest):
     if authority["authorized"] is not True:
         raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     try:
-        return service.create(**request.model_dump())
+        return service.create(**request.model_dump(exclude={"session_id", "project_id"}))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Creator artifact could not be stored") from exc
+
+
+class LocalSoundRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    style: str = Field(pattern="^(soft_chime|gentle_bell|page_turn)$")
+    duration_seconds: int = Field(ge=1, le=3)
+
+
+class LocalMusicRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    style: str = Field(pattern="^(bright|gentle|curious)$")
+    tempo: int = Field(ge=60, le=140)
+    repeats: int = Field(ge=1, le=3)
+
+
+class LocalModelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    shape: str = Field(pattern="^(cube|pyramid|triangular_prism)$")
+    size: int = Field(ge=1, le=10)
+
+
+def _local_media(action, request):
+    from app.services.creator.local_media_service import LocalMediaService
+    from app.services.persistence.atomic_json_store import PersistenceIntegrityError
+    from app.routes.artifacts import _public_artifact
+    authority = run_through_main_brain("Create a local educational " + action + " artifact",
+        metadata={"operation": "creator.local_media", "kind": action})
+    if authority.get("authorized") is not True:
+        raise HTTPException(409, "Main Brain did not authorize media creation")
+    try:
+        result = getattr(LocalMediaService(), action)(**request.model_dump())
+        result["artifact"] = _public_artifact(result["artifact"])
+        return result
+    except (PersistenceIntegrityError, OSError) as exc:
+        raise HTTPException(503, "Local media storage unavailable") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/local-sound")
+def local_sound(request: LocalSoundRequest):
+    return _local_media("sound", request)
+
+
+@router.post("/local-music")
+def local_music(request: LocalMusicRequest):
+    return _local_media("music", request)
+
+
+@router.post("/local-model")
+def local_model(request: LocalModelRequest):
+    return _local_media("model", request)

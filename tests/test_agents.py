@@ -232,3 +232,26 @@ def test_agent_dispatch_rejects_unmatched_requests_with_available_agents():
     assert result["success"] is False
     assert result["code"] == "no_matching_agent"
     assert result["available_agents"]
+
+
+class InconsistentStateAgent:
+    name = "inconsistent_state_agent"
+    capabilities = ["test"]
+    def execute(self, task):
+        return {"success": True, "status": "running"}
+
+
+class FailedWithoutFlagAgent:
+    name = "failed_without_flag_agent"
+    capabilities = ["test"]
+    def execute(self, task):
+        return {"status": "failed"}
+
+
+def test_agent_manager_does_not_promote_incomplete_or_failed_state(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    manager = AgentManager(timeout_seconds=60)
+    for agent in (InconsistentStateAgent(), FailedWithoutFlagAgent()):
+        manager.register(agent)
+        result = manager.run(agent.name, "bounded test")
+        assert result["success"] is False

@@ -94,17 +94,44 @@ def test_workflow_route_rejection_prevents_ready_tasks(monkeypatch):
 
 def test_run_route_accepts_missing_optional_session(monkeypatch):
     import app.routes.run as route
-    from app.services.brain.brain_response import BrainResponse
 
-    class RejectingBrain:
-        def execute(self, request):
-            assert request.session_id == ""
-            return BrainResponse(success=False, error="rejected")
+    def reject(message, **kwargs):
+        assert kwargs["session_id"] is None
+        return {"authorized": False, "brain": {"error": "rejected"}}
 
-    monkeypatch.setattr(route, "BrainService", lambda: RejectingBrain())
+    monkeypatch.setattr(route, "run_through_main_brain", reject)
     result = route.run_pipeline(GenericInput(input="Build it"))
 
     assert result["data"]["final_status"] == "rejected"
+
+
+def test_run_route_uses_one_main_brain_pass_before_workflow_execution(monkeypatch):
+    import app.routes.run as route
+
+    calls = {"brain": 0, "workflow": 0}
+
+    def authorize(message, **kwargs):
+        calls["brain"] += 1
+        assert message == "Build a bounded feature"
+        assert kwargs["session_id"] == "session-1"
+        return {"authorized": True, "brain": {}}
+
+    class Workflow:
+        def execute(self, goal, session_id=None):
+            calls["workflow"] += 1
+            assert goal == "Build a bounded feature"
+            assert session_id == "session-1"
+            return {"success": True, "state": "completed"}
+
+    monkeypatch.setattr(route, "run_through_main_brain", authorize)
+    monkeypatch.setattr(route, "WorkflowEngine", Workflow)
+    result = route.run_pipeline(GenericInput(
+        input="Build a bounded feature",
+        session_id="session-1",
+    ))
+
+    assert result["success"] is True
+    assert calls == {"brain": 1, "workflow": 1}
 
 
 def test_lumira_core_public_run_rejects_before_builder(monkeypatch):
@@ -168,6 +195,7 @@ def test_lumira_core_rejects_malformed_brain_authority_results():
 def test_shared_authority_preserves_success_context(monkeypatch):
     import app.services.brain.brain_authority as authority
     from app.services.brain.brain_response import BrainResponse
+    from app.services.brain.brain_state import BrainState
 
     class AcceptedBrain:
         def execute(self, request):
@@ -175,7 +203,11 @@ def test_shared_authority_preserves_success_context(monkeypatch):
             assert request.project == "demo"
             assert request.workspace == "desktop"
             assert request.metadata["operation"] == "image.generate"
-            return BrainResponse(success=True)
+            assert request.metadata["require_execution_ready"] is True
+            state = BrainState()
+            state.status = "completed"
+            state.verification_result = {"ready_for_execution": True}
+            return BrainResponse(success=True, state=state)
 
     monkeypatch.setattr(authority, "BrainService", lambda: AcceptedBrain())
 
@@ -188,3 +220,49 @@ def test_shared_authority_preserves_success_context(monkeypatch):
     )
 
     assert result["authorized"] is True
+
+
+def test_shared_authority_rejects_malformed_brain_responses(monkeypatch):
+    import app.services.brain.brain_authority as authority
+    from app.services.brain.brain_response import BrainResponse
+    from app.services.brain.brain_state import BrainState
+
+    malformed = [
+        None,
+        {"success": True},
+        BrainResponse(success="true", state=BrainState()),
+        BrainResponse(success=True),
+    ]
+    not_ready = BrainState()
+    not_ready.status = "completed"
+    not_ready.verification_result = {"ready_for_execution": "true"}
+    malformed.append(BrainResponse(success=True, state=not_ready))
+    for response in malformed:
+        monkeypatch.setattr(
+            authority,
+            "BrainService",
+            lambda response=response: type(
+                "Service",
+                (),
+                {"execute": lambda self, request: response},
+            )(),
+        )
+        result = authority.run_through_main_brain("perform a protected action")
+        assert result["authorized"] is False
+        assert result["brain"]["code"] == "main_brain_validation_failed"
+
+
+def test_shared_authority_fails_closed_when_brain_raises(monkeypatch):
+    import app.services.brain.brain_authority as authority
+
+    class BrokenBrain:
+        def execute(self, request):
+            raise RuntimeError("private Brain internals")
+
+    monkeypatch.setattr(authority, "BrainService", lambda: BrokenBrain())
+    result = authority.run_through_main_brain("perform a protected action")
+
+    assert result["authorized"] is False
+    assert result["brain"]["code"] == "main_brain_unavailable"
+    assert result["brain"]["error_type"] == "RuntimeError"
+    assert "private Brain internals" not in str(result)

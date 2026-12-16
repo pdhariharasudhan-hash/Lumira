@@ -73,6 +73,11 @@ def test_autonomous_workflow_is_denied_before_task_mutation(monkeypatch, tmp_pat
     )
     permission_service = AutonomyPermissionService(tmp_path / "permissions.json")
     monkeypatch.setattr(workflow_route, "AutonomyPermissionService", lambda: permission_service)
+    monkeypatch.setattr(
+        workflow_route,
+        "run_through_main_brain",
+        lambda *args, **kwargs: {"authorized": True, "brain_response": object(), "brain": {}},
+    )
 
     result = workflow_route.run_ready_workflow_tasks(
         workflow["workflow_id"],
@@ -83,3 +88,24 @@ def test_autonomous_workflow_is_denied_before_task_mutation(monkeypatch, tmp_pat
     assert result["stop_reason"] == "autonomous_permission_required"
     assert result["executed_count"] == 0
     assert WorkItemService().get_workflow(workflow["workflow_id"])["tasks"][0]["status"] == "pending"
+
+
+def test_revoke_all_disables_persisted_permissions_and_blocks_future_dispatch(tmp_path, monkeypatch):
+    from app.routes import autonomy as route
+    from app.services.autonomy.autonomy_permission_service import AUTONOMY_OPERATIONS
+    monkeypatch.chdir(tmp_path)
+    service = AutonomyPermissionService()
+    monkeypatch.setattr(route, "service", service)
+    # Disposable fixture only: pre-existing permission records, no protected action executes.
+    fixture = service.store.read()
+    fixture["permissions"] = {name: {"enabled": True} for name in AUTONOMY_OPERATIONS}
+    service.store.write(fixture)
+    client = TestClient(app)
+    assert client.post("/autonomy/permissions/revoke-all").json()["success"] is True
+    status = client.get("/autonomy/permissions").json()
+    assert all(not record["enabled"] for record in status["permissions"].values())
+    for operation in AUTONOMY_OPERATIONS:
+        assert AutonomyPermissionService().authorize(operation, autonomous=True)["allowed"] is False
+    result = BrainAgentOrchestrator().execute("Plan a study schedule", autonomous=True)
+    assert result["success"] is False
+    assert result["code"] == "autonomous_permission_required"

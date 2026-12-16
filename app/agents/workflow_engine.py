@@ -62,9 +62,11 @@ class WorkflowEngine:
         prerequisites = {
             "builder": ("validate",),
             "execute": ("builder",),
-            "code": ("builder",),
+            "code": ("builder", "execute"),
             "save_project": ("code",),
-            "save_artifact": ("generate_image",),
+            # Artifact summaries must follow every other selected stage, not
+            # merely image generation. No extra stages are inserted.
+            "save_artifact": tuple(step for step in steps if step != "save_artifact"),
         }
         ordered = []
         remaining = list(steps)
@@ -77,7 +79,17 @@ class WorkflowEngine:
                 return {"success": False, "code": "unresolvable_dependencies"}
             ordered.append(ready)
             remaining.remove(ready)
-        return {"success": True, "steps": ordered, "max_steps": cls.MAX_STEPS}
+        missing = {
+            step: [dep for dep in prerequisites.get(step, ()) if dep not in steps]
+            for step in ordered
+            if step != "save_artifact" and any(dep not in steps for dep in prerequisites.get(step, ()))
+        }
+        return {
+            "success": True, "steps": ordered, "max_steps": cls.MAX_STEPS,
+            "reordered": ordered != steps,
+            "missing_prerequisites": missing,
+            "dependency_ready": not missing,
+        }
 
     @classmethod
     def cancel(cls, run_id: str) -> bool:
@@ -126,6 +138,12 @@ class WorkflowEngine:
                 "message": "Workflow plans cannot contain duplicate stages.",
                 "plan": redact_sensitive_value(plan),
             }
+        optimization = self.optimize_plan(steps)
+        if optimization.get("success") is not True:
+            return {"success": False, "state": "rejected", "code": "plan_optimization_failed"}
+        # Reorder only the already-selected stages; never insert new side effects.
+        # The real stage router also checks its required upstream results.
+        plan = {**plan, "steps": optimization["steps"], "optimization": optimization}
         run = self.recovery.create_run(goal, plan, session_id)
         return self._continue(run, plan, {"core_context": core_context}, [])
 

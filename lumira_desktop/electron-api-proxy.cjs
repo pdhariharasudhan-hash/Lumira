@@ -9,11 +9,71 @@ const API_ROOTS = new Set([
   'devices', 'providers', 'resources', 'openapi.json',
 ]);
 
+// The new local-library, calendar, audit and learning controls use narrowly
+// scoped paths instead of forwarding every route under broad namespaces.
+const LOCAL_PATHS = [
+  [/^\/local-operations\/(?:resources|skills)$/, ['GET']],
+  [/^\/local-operations\/(?:resources|python-review|agent-plan)$/, ['POST']],
+  [/^\/local-operations\/skills\/[A-Za-z0-9_-]+\/review$/, ['POST']],
+  [/^\/local-workbench\/(?:mail|skills|voice)$/, ['GET']],
+  [/^\/local-workbench\/(?:diagnostics|skills|mail\/(?:draft|import))$/, ['POST']],
+  [/^\/local-workbench\/diagnostics\/[0-9a-f-]{36}$/, ['GET']],
+  [/^\/local-workbench\/diagnostics\/[0-9a-f-]{36}\/cancel$/, ['POST']],
+  [/^\/local-workbench\/mail\/[0-9a-f-]{36}$/, ['PATCH']],
+  [/^\/local-workbench\/mail\/[0-9a-f-]{36}\/archive$/, ['POST']],
+  [/^\/local-workbench\/mail\/[0-9a-f-]{36}\/export$/, ['GET']],
+  [/^\/local-workbench\/skills\/[0-9a-f-]{36}\/(?:reuse|revoke)$/, ['POST']],
+  [/^\/local-workbench\/voice\/[A-Za-z0-9_-]+\/(?:resume|pause)$/, ['POST']],
+  [/^\/personal-os\/(?:briefing|graph|memory)$/, ['GET']],
+  [/^\/personal-os\/(?:memory|check-in)$/, ['POST']],
+  [/^\/personal-os\/memory\/[0-9a-f-]{36}\/remove$/, ['POST']],
+  [/^\/todos\/[A-Za-z0-9_-]+\/deadline$/, ['PATCH']],
+  [/^\/creator\/(?:local-sound|local-music|local-model|audio)$/, ['POST']],
+  [/^\/autonomy\/permissions$/, ['GET']],
+  [/^\/autonomy\/permissions\/revoke-all$/, ['POST']],
+  [/^\/agents\/(?:outcome-review|summary)$/, ['GET']],
+  [/^\/agents$/, ['GET']],
+  [/^\/agents\/(?:collaborate|evaluate|optimize|dispatch|mailbox)$/, ['POST']],
+  [/^\/agents\/mailbox\/(?:planner_agent|research_agent|code_agent)$/, ['GET']],
+  [/^\/agents\/mailbox\/(?:planner_agent|research_agent|code_agent)\/[0-9a-f-]{36}\/acknowledge$/, ['POST']],
+  [/^\/security\/preflight$/, ['POST']],
+  [/^\/personal-budget$/, ['GET', 'POST']],
+  [/^\/personal-budget\/[A-Za-z0-9_-]+\/void$/, ['POST']],
+  [/^\/calendar$/, ['GET', 'POST']],
+  [/^\/calendar\/[A-Za-z0-9_-]+$/, ['PATCH']],
+  [/^\/calendar\/[A-Za-z0-9_-]+\/cancel$/, ['POST']],
+  [/^\/knowledge\/documents$/, ['POST']],
+  [/^\/personal-library(?:\/search)?$/, ['GET']],
+  [/^\/personal-library\/[A-Za-z0-9_-]+$/, ['GET', 'PATCH']],
+  [/^\/security\/audit\/summary$/, ['GET']],
+  [/^\/system\/learning\/(?:registry|patterns|recommendation|guidance|policy|failure-guard|status)$/, ['GET']],
+  [/^\/system\/learning\/(?:skills|knowledge)$/, ['POST']],
+  [/^\/system\/learning\/knowledge\/reviewed$/, ['GET']],
+  [/^\/system\/learning\/knowledge\/[A-Za-z0-9_-]+\/review$/, ['POST']],
+  [/^\/research-library\/(?:trends|graph)$/, ['GET']],
+  [/^\/todos$/, ['GET', 'POST']],
+  [/^\/todos\/[A-Za-z0-9_-]+\/progress$/, ['PATCH']],
+  [/^\/todos\/[A-Za-z0-9_-]+\/resolve-blocker$/, ['POST']],
+  [/^\/personal-preferences$/, ['PUT']],
+  [/^\/personal-preferences\/task-priority$/, ['GET']],
+  [/^\/personal-preferences\/personal_task_default_priority$/, ['DELETE']],
+  [/^\/reminders$/, ['GET', 'POST']],
+  [/^\/reminders\/check-due$/, ['POST']],
+  [/^\/reminders\/[A-Za-z0-9_-]+\/cancel$/, ['POST']],
+  [/^\/notifications$/, ['GET']],
+  [/^\/notifications\/read-all$/, ['POST']],
+  [/^\/notifications\/[A-Za-z0-9_-]+\/read$/, ['POST']],
+];
+
+function isApiRequest(pathname, method) {
+  const first = pathname.split('/').filter(Boolean)[0] || '';
+  return API_ROOTS.has(first) || LOCAL_PATHS.some(([pattern, methods]) => methods.includes(method) && pattern.test(pathname));
+}
+
 function createApiProxyHandler(apiPort) {
   return function proxyApiRequest(req, res) {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
-    const first = url.pathname.split('/').filter(Boolean)[0] || '';
-    if (!API_ROOTS.has(first)) return false;
+    if (!isApiRequest(url.pathname, req.method || 'GET')) return false;
 
     const upstream = http.request({
       host: '127.0.0.1',
@@ -36,4 +96,4 @@ function createApiProxyHandler(apiPort) {
   };
 }
 
-module.exports = { API_ROOTS, createApiProxyHandler };
+module.exports = { API_ROOTS, isApiRequest, createApiProxyHandler };

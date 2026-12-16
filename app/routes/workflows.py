@@ -1,7 +1,7 @@
 import json
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.services.brain.brain_agent_orchestrator import BrainAgentOrchestrator
 from app.services.artifacts.artifact_manager_service import ArtifactManagerService
@@ -217,7 +217,7 @@ class WorkflowAgentRunRequest(BaseModel):
     max_tasks: int = Field(default=1, ge=1, le=3)
     stop_on_failure: bool = True
     agent_mode: str = Field(default="auto", pattern="^(auto|planner_agent|research_agent|code_agent)$")
-    autonomous: bool = False
+    autonomous: StrictBool = False
 
 
 @router.post("/workflows/{workflow_id}/run-ready")
@@ -250,12 +250,12 @@ def run_ready_workflow_tasks(workflow_id: str, request: WorkflowAgentRunRequest)
             "retry_count": 0,
             "brain": authority["brain"],
         }
-    autonomy = AutonomyPermissionService()
     try:
+        autonomy = AutonomyPermissionService()
         authorization = autonomy.authorize("workflow.run", autonomous=request.autonomous)
-    except (ValueError, PersistenceIntegrityError) as exc:
+    except (ValueError, OSError) as exc:
         raise HTTPException(status_code=503, detail="Autonomy permission state is unavailable") from exc
-    if not authorization["allowed"]:
+    if authorization.get("allowed") is not True:
         return {
             "success": False,
             "workflow_id": workflow_id,
@@ -278,6 +278,15 @@ def run_ready_workflow_tasks(workflow_id: str, request: WorkflowAgentRunRequest)
     orchestrator = BrainAgentOrchestrator()
 
     while executed_count < request.max_tasks:
+        if request.autonomous:
+            try:
+                current = autonomy.authorize("workflow.run", autonomous=True)
+            except (ValueError, OSError):
+                stop_reason = "autonomous_permission_state_unavailable"
+                break
+            if current.get("allowed") is not True:
+                stop_reason = "autonomous_permission_required"
+                break
         # Re-read durable state after every task so dependency checks use the
         # authoritative persisted statuses rather than a stale in-memory copy.
         try:
@@ -392,10 +401,15 @@ def run_ready_workflow_tasks(workflow_id: str, request: WorkflowAgentRunRequest)
         progress = service.get_workflow_progress(workflow_id)
     except (KeyError, WorkItemValidationError, PersistenceIntegrityError) as exc:
         raise HTTPException(status_code=503, detail="Workflow progress could not be retrieved") from exc
+    policy_blocked = stop_reason in {"autonomous_permission_required", "autonomous_permission_state_unavailable"}
     if request.autonomous:
-        autonomy.record_state("workflow.run", "completed" if all(item.get("success") for item in outcomes) else "failed", run_id=run_id, detail=stop_reason)
+        try:
+            autonomy.record_state("workflow.run", "blocked" if policy_blocked else "completed" if outcomes and all(item.get("success") for item in outcomes) else "failed", run_id=run_id, detail=stop_reason)
+        except (ValueError, OSError):
+            policy_blocked = True
+            stop_reason = "autonomous_permission_state_unavailable"
     return {
-        "success": bool(outcomes) and all(item.get("success") is True for item in outcomes),
+        "success": not policy_blocked and bool(outcomes) and all(item.get("success") is True for item in outcomes),
         "workflow_id": workflow_id,
         "executed_count": len(outcomes),
         "requested_max_tasks": request.max_tasks,

@@ -15,7 +15,7 @@ async def ingest_document(
         content = await file.read(DocumentIngestionService.MAX_BYTES + 1)
         result = document_ingestion.ingest(file.filename or "", content, project_id=project_id)
         if not result["success"]:
-            status = 413 if result["code"] == "document_too_large" else 422
+            status = 413 if result["code"] == "document_too_large" else 503 if result["code"] == "document_storage_failed" else 422
             raise HTTPException(status_code=status, detail=result)
         return result
     except HTTPException:

@@ -1,0 +1,152 @@
+// Acceptance probe: use the actual desktop proxy and a disposable local backend.
+'use strict';
+const http = require('node:http');
+const assert = require('node:assert/strict');
+const {createApiProxyHandler} = require('./electron-api-proxy.cjs');
+
+async function main() {
+  const backendPort = Number(process.argv[2]);
+  assert.ok(Number.isInteger(backendPort) && backendPort > 0);
+  const handler = createApiProxyHandler(backendPort);
+  const server = http.createServer((req, res) => {
+    if (!handler(req, res)) {res.writeHead(404); res.end();}
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  async function call(path, method = 'GET', value) {
+    const init = {method, signal: AbortSignal.timeout(45000)};
+    if (value instanceof FormData) init.body = value;
+    else if (value !== undefined) {
+      init.headers = {'Content-Type': 'application/json'};
+      init.body = JSON.stringify(value);
+    }
+    const response = await fetch(base + path, init).catch(error => {throw new Error(path + ": " + error.message);});
+    assert.ok(response.ok, path + ': HTTP ' + response.status);
+    return response.json();
+  }
+  try {
+    const event = await call('/calendar', 'POST', {title: 'HTTP study event', start_at: '2026-12-16T10:00:00Z', end_at: '2026-12-16T11:00:00Z'});
+    assert.equal(event.success, true);
+    const list = await call('/calendar?start_at=2026-12-16T00%3A00%3A00Z&end_at=2026-12-17T00%3A00%3A00Z');
+    assert.ok(list.events.some(row => row.event_id === event.event.event_id));
+    const form = new FormData();
+    form.append('file', new Blob(['probeanchor stored document'], {type: 'text/plain'}), 'probe.txt');
+    const document = await call('/knowledge/documents', 'POST', form);
+    assert.equal(document.success, true);
+    const results = await call('/personal-library/search?item_type=document&q=probeanchor');
+    assert.equal(results.items[0].item_id, document.document.item_id);
+    const renamed = await call('/personal-library/' + encodeURIComponent(document.document.item_id), 'PATCH', {title: 'Imported study note'});
+    assert.equal(renamed.item.title, 'Imported study note');
+    const audit = await call('/security/audit/summary?limit=10');
+    assert.equal(audit.integrity_valid, true);
+    assert.ok(audit.events.some(row => row.event_type === 'acceptance_probe'));
+    const reviewed = await call('/system/learning/knowledge/reviewed?q=probeanchor');
+    assert.equal(reviewed.items[0].evidence_status, 'verified_memory_sources');
+    const runtime = await call('/resources/runtime');
+    assert.equal(runtime.memory.available, true);
+    assert.ok(Number.isInteger(runtime.local_inference.sample_count));
+    const budget = await call('/personal-budget', 'POST', {kind:'expense',amount_minor:1205,category:'education',day:'2026-12-16',note:'Study supplies'});
+    assert.equal(budget.success,true);
+    const totals = await call('/personal-budget?month=2026-12');
+    assert.equal(totals.budget.expense_minor,1205);
+    await call('/personal-budget/' + budget.entry.entry_id + '/void','POST');
+    assert.equal((await call('/personal-budget?month=2026-12')).budget.expense_minor,0);
+    const preflight = await call('/security/preflight','POST',{instruction:'Create a read-only study report'});
+    assert.equal(preflight.allowed,true);
+    const mail = await call('/agents/mailbox','POST',{messages:[{sender:'planner_agent',recipient:'research_agent',content:'Review local notes'}]});
+    assert.equal(mail.delivery_status,'stored_in_recipient_inbox');
+    assert.equal(mail.executed,false);
+    const mailId = mail.messages[0].id;
+    assert.equal((await call('/agents/mailbox/research_agent')).messages[0].id,mailId);
+    assert.ok((await call('/agents/mailbox/research_agent/'+mailId+'/acknowledge','POST')).message.acknowledged_at);
+    const remembered = await call('/personal-os/memory','POST',{kind:'study',title:'Algebra test memory',text:'Practice quadratic equations',tags:['algebra'],recall:true});
+    assert.ok(remembered.item.id);
+    const mem = await call('/personal-os/memory?q=algebra');
+    assert.ok(mem.items.some(x=>x.id===remembered.item.id));
+    const graph = await call('/personal-os/graph');
+    assert.ok(graph.edges.some(x=>x.source==='memory:'+remembered.item.id && x.target==='tag:algebra'));
+    const task=await call('/todos','POST',{title:'Probe overdue notes'});
+    await call('/todos/'+task.task.task_id+'/deadline','PATCH',{due_at:'2020-01-01'});
+    const brief=await call('/personal-os/briefing?offset_minutes=330');
+    assert.ok(brief.overdue.some(x=>x.id===task.task.task_id));
+    assert.ok(brief.study.some(x=>x.topic==='Algebra test memory'));
+    const check=await call('/personal-os/check-in','POST',{offset_minutes:330,hour:0});
+    assert.equal(check.success,true);
+    await call('/personal-os/check-in','POST',{offset_minutes:330,hour:0});
+    const inbox=await call('/notifications');
+    assert.equal(inbox.notifications.filter(x=>x.id.startsWith('due-personal-os-briefing-')).length,1);
+    assert.equal(inbox.notifications.filter(x=>x.id.startsWith('due-personal-os-recovery-')).length,1);
+    await call('/personal-os/memory/'+remembered.item.id+'/remove','POST',{confirmed:true});
+    assert.ok(!(await call('/personal-os/memory?q=algebra')).items.some(x=>x.id===remembered.item.id));
+    const diagnostic=await call('/local-workbench/diagnostics','POST',{source:'import math\nimport math\n'});
+    let job=diagnostic.job;
+    const until=Date.now()+20000;
+    while(job.state==='running' && Date.now()<until){
+      await new Promise(resolve=>setTimeout(resolve,100));
+      job=(await call('/local-workbench/diagnostics/'+job.id)).job;
+    }
+    assert.equal(job.state,'completed');
+    assert.equal(job.result.executed,false);
+    assert.equal(job.result.proposed_source,'import math\n');
+    const resource=await call('/local-operations/resources');
+    assert.ok(resource.pid>0);
+    assert.equal((await call('/local-operations/resources','POST',{paused:true})).paused,true);
+    assert.equal((await call('/local-operations/resources')).paused,true);
+    await call('/local-operations/resources','POST',{paused:false});
+    const draft=await call('/local-workbench/mail/draft','POST',{recipient:'study@example.invalid',subject:'Probe draft',body:'Local review'});
+    assert.equal(draft.item.state,'draft');
+    const found=await call('/local-workbench/mail?q=Probe%20draft');
+    assert.ok(found.items.some(x=>x.id===draft.item.id));
+    assert.ok((await call('/local-workbench/mail/'+draft.item.id+'/export')).eml.includes('Subject: Probe draft'));
+    assert.equal((await call('/local-workbench/mail/'+draft.item.id+'/archive','POST',{confirmed:true})).item.state,'archived');
+    const sourceId=process.argv.find(x=>x.startsWith('--workbench-workflow=')).split('=')[1];
+    const skill=await call('/local-workbench/skills','POST',{workflow_id:sourceId,title:'Probe checklist',confirmed:true});
+    const reuse=await call('/local-workbench/skills/'+skill.item.id+'/reuse','POST',{confirmed:true});
+    assert.equal(reuse.executed,false);
+    assert.ok(reuse.workflow.tasks.every(t=>t.status==='pending'));
+    const voiceId=process.argv.find(x=>x.startsWith('--workbench-session=')).split('=')[1];
+    const voices=await call('/local-workbench/voice');
+    assert.ok(voices.items.some(x=>x.id===voiceId&&x.turns[0].audio_available===true));
+    await call('/local-workbench/voice/'+voiceId+'/pause','POST',{confirmed:true});
+    const resumed=await call('/local-workbench/voice/'+voiceId+'/resume','POST',{confirmed:true});
+    assert.equal(resumed.recording_started,false);
+    assert.equal(resumed.session.status,'active');
+    const outcomes = await call('/agents/outcome-review');
+    assert.equal(outcomes.policy_changed,false);
+    assert.ok(Array.isArray(outcomes.recommendations));
+    const permissions = await call('/autonomy/permissions');
+    assert.equal(permissions.success,true);
+    const revoked = await call('/autonomy/permissions/revoke-all','POST');
+    assert.equal(revoked.success,true);
+    const refreshed = await call('/autonomy/permissions');
+    assert.ok(Object.values(refreshed.permissions).every(record => record.enabled === false));
+    assert.ok(outcomes.total > 0);
+    assert.ok(outcomes.recent.some(row => row.agent === 'planner_agent'));
+    const sound = await call('/creator/local-sound','POST',{style:'soft_chime',duration_seconds:1});
+    assert.equal(sound.format,'wav');
+    const melody = await call('/creator/local-music','POST',{style:'bright',tempo:120,repeats:1});
+    assert.equal(melody.notes.length,8);
+    const mesh = await call('/creator/local-model','POST',{shape:'cube',size:2});
+    assert.equal(mesh.vertices.length,8);
+    const obj = await fetch(base+'/artifacts/'+mesh.artifact.artifact_id+'/content');
+    assert.ok(obj.ok && (await obj.text()).includes('v 2 2 2'));
+    const archive = await call('/projects/probe-study/v1/export-text','POST');
+    assert.deepEqual(archive.files,['README.md']);
+    const zip = await fetch(base+'/artifacts/'+archive.artifact.artifact_id+'/content');
+    assert.ok(zip.ok && Buffer.from(await zip.arrayBuffer()).subarray(0,2).toString()==='PK');
+    if (process.argv.includes('--speech')) {
+      const speech=await call('/voice/playback','POST',{text:'Welcome to the study planner.',language:'en'});
+      assert.equal(speech.artifact.extension,'wav');
+      const audio=await fetch(base+'/artifacts/'+speech.artifact.artifact_id+'/content');
+      assert.ok(audio.ok && Buffer.from(await audio.arrayBuffer()).subarray(0,4).toString()==='RIFF');
+    }
+    console.log('LOCAL_CAPABILITY_HTTP_PROBE_OK');
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+main().catch(error => {console.error(error.message); process.exitCode = 1;});

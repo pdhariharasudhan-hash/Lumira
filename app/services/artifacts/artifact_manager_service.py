@@ -5,6 +5,7 @@ import os
 import re
 import uuid
 import hashlib
+from threading import RLock
 
 from app.services.memory.memory_service import (
     MemoryService
@@ -32,6 +33,7 @@ SUPPORTED_ARTIFACT_TYPES = {
 
 class ArtifactManagerService:
 
+    _lifecycle_lock = RLock()
     MAX_CONTENT_LENGTH = 1_000_000
     MAX_BINARY_CONTENT_BYTES = 25_000_000
     MAX_ARTIFACTS = 10_000
@@ -106,7 +108,8 @@ class ArtifactManagerService:
         )
 
         if not self.index_path.exists():
-            self.store.write({"artifacts": []})
+            # Initialize under the same in-process lock as registration.
+            self.store.update(self._validate_index, {"artifacts": []})
 
     def _load_index(self):
         return self._validate_index(self.store.read({"artifacts": []}))
@@ -117,6 +120,7 @@ class ArtifactManagerService:
         if len(data["artifacts"]) > ArtifactManagerService.MAX_ARTIFACTS:
             raise PersistenceIntegrityError("Artifact index exceeds the configured retention limit")
         required = {"artifact_id", "type", "source", "file", "timestamp"}
+        seen_ids = set()
         for record in data["artifacts"]:
             if not isinstance(record, dict) or not required.issubset(record):
                 raise PersistenceIntegrityError("Artifact index contains an incomplete record")
@@ -137,9 +141,14 @@ class ArtifactManagerService:
                 or len(record["timestamp"]) > 40
             ):
                 raise PersistenceIntegrityError("Artifact index record fields exceed their limits")
+            if record["artifact_id"] in seen_ids:
+                raise PersistenceIntegrityError("Artifact index contains duplicate identifiers")
+            seen_ids.add(record["artifact_id"])
             owner_id = record.get("owner_id", "local")
             if not isinstance(owner_id, str) or not owner_id or len(owner_id) > 128:
                 raise PersistenceIntegrityError("Artifact owner identifier is invalid")
+            if "memory_sync_pending" in record and type(record["memory_sync_pending"]) is not bool:
+                raise PersistenceIntegrityError("Artifact memory sync state must be a boolean")
             if "archived" in record and not isinstance(record["archived"], bool):
                 raise PersistenceIntegrityError("Artifact archive state must be a boolean")
             if "content_sha256" in record and (
@@ -210,7 +219,8 @@ class ArtifactManagerService:
         )
 
         temporary_path = artifact_path.with_name(f".{artifact_path.name}.tmp")
-        temporary_path.write_text(content, encoding="utf-8")
+        # Write the exact bytes used for checksum calculation on all platforms.
+        temporary_path.write_bytes(content.encode("utf-8"))
         os.replace(temporary_path, artifact_path)
 
         record = {
@@ -239,14 +249,16 @@ class ArtifactManagerService:
         }
 
         try:
-            self.register_artifact(record)
+            return self.register_artifact(record)
         except Exception:
             artifact_path.unlink(missing_ok=True)
             raise
 
-        return record
-
     def register_artifact(self, record: dict) -> dict:
+        with self._lifecycle_lock:
+            return self._register_artifact(record)
+
+    def _register_artifact(self, record: dict) -> dict:
         record = dict(record)
         record.setdefault("owner_id", "local")
         record["source"] = self.memory._safe_text(record.get("source", ""))
@@ -262,11 +274,42 @@ class ArtifactManagerService:
             self._validate_index(index)
             if any(item["artifact_id"] == record["artifact_id"] for item in index["artifacts"]):
                 raise PersistenceIntegrityError("Artifact identifier already exists")
+            if len(index["artifacts"]) >= self.MAX_ARTIFACTS:
+                raise PersistenceIntegrityError("Artifact index has reached its retention limit")
             index["artifacts"].append(record)
 
+        # The index is authoritative. Keep a durable recovery marker until
+        # the secondary memory write succeeds.
+        record["memory_sync_pending"] = True
         self.store.update(append_record, {"artifacts": []})
-        self.memory.add_artifact(record)
-        return record
+        return self._sync_memory_record(record)
+
+    def _sync_memory_record(self, record: dict) -> dict:
+        clean = dict(record)
+        clean.pop("memory_sync_pending", None)
+        try:
+            self.memory.add_artifact(clean)
+
+            def clear_marker(index):
+                self._validate_index(index)
+                for item in index["artifacts"]:
+                    if item["artifact_id"] == record["artifact_id"]:
+                        item.pop("memory_sync_pending", None)
+                        return
+
+            self.store.update(clear_marker, {"artifacts": []})
+            return clean
+        except Exception:
+            return {**record, "memory_sync_pending": True}
+
+    def reconcile_pending_memory(self, limit: int = 100) -> dict:
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._lifecycle_lock:
+            pending = [record for record in self.get_all_artifacts() if record.get("memory_sync_pending") is True]
+            attempted = pending[:limit]
+            synced = sum(self._sync_memory_record(record).get("memory_sync_pending") is not True for record in attempted)
+            return {"attempted": len(attempted), "synced": synced, "remaining": len(pending) - synced}
 
     def create_binary_artifact(
         self,
@@ -306,11 +349,10 @@ class ArtifactManagerService:
             "content_bytes": len(content),
         }
         try:
-            self.register_artifact(record)
+            return self.register_artifact(record)
         except Exception:
             artifact_path.unlink(missing_ok=True)
             raise
-        return record
 
     def get_artifact(
         self,
@@ -346,6 +388,9 @@ class ArtifactManagerService:
         if artifact is None:
             return None
 
+        return self._path_for_record(artifact)
+
+    def _path_for_record(self, artifact: dict) -> Path:
         path = Path(artifact["file"]).resolve()
         base = self.base_path.resolve()
         if path == base or base not in path.parents:
@@ -397,6 +442,10 @@ class ArtifactManagerService:
         }
 
     def archive_artifact(self, artifact_id: str) -> bool:
+        with self._lifecycle_lock:
+            return self._archive_artifact(artifact_id)
+
+    def _archive_artifact(self, artifact_id: str) -> bool:
         """Mark an indexed artifact archived without deleting its file or index record."""
         now = datetime.now(timezone.utc).isoformat()
         archived = {"value": False, "at": None}
@@ -411,40 +460,46 @@ class ArtifactManagerService:
                 artifact["archived_at"] = now
             if not isinstance(artifact.get("archived_at"), str):
                 artifact["archived_at"] = now
-            archived["at"] = artifact["archived_at"]
+            artifact["memory_sync_pending"] = True
+            archived["record"] = dict(artifact)
             archived["value"] = True
             return True
 
         self.store.update(mark, {"artifacts": []})
         if archived["value"]:
-            self.memory.update_artifact(artifact_id, {"archived": True, "archived_at": archived["at"]})
+            self._sync_memory_record(archived["record"])
         return archived["value"]
 
     def restore_artifact(self, artifact_id: str) -> bool:
         """Restore an archived artifact without changing its stored content."""
-        now = datetime.now(timezone.utc).isoformat()
-        restored = {"value": False, "at": None}
+        with self._lifecycle_lock:
+            now = datetime.now(timezone.utc).isoformat()
+            restored = {}
 
-        def mark(index):
-            self._validate_index(index)
-            artifact = next((item for item in index["artifacts"] if item.get("artifact_id") == artifact_id), None)
-            if artifact is None:
-                return False
-            if artifact.get("archived", False):
-                artifact["archived"] = False
-                artifact["restored_at"] = now
-            if not isinstance(artifact.get("restored_at"), str):
-                artifact["restored_at"] = now
-            restored["at"] = artifact["restored_at"]
-            restored["value"] = True
-            return True
+            def mark(index):
+                self._validate_index(index)
+                artifact = next((item for item in index["artifacts"] if item.get("artifact_id") == artifact_id), None)
+                if artifact is None:
+                    return False
+                if artifact.get("archived", False):
+                    artifact["archived"] = False
+                    artifact["restored_at"] = now
+                if not isinstance(artifact.get("restored_at"), str):
+                    artifact["restored_at"] = now
+                artifact["memory_sync_pending"] = True
+                restored["record"] = dict(artifact)
+                return True
 
-        self.store.update(mark, {"artifacts": []})
-        if restored["value"]:
-            self.memory.update_artifact(artifact_id, {"archived": False})
-        return restored["value"]
+            found = self.store.update(mark, {"artifacts": []})
+            if found:
+                self._sync_memory_record(restored["record"])
+            return found
 
     def delete_artifact(self, artifact_id: str) -> bool:
+        with self._lifecycle_lock:
+            return self._delete_artifact(artifact_id)
+
+    def _delete_artifact(self, artifact_id: str) -> bool:
         removed = {}
 
         def remove_record(index):
@@ -479,8 +534,8 @@ class ArtifactManagerService:
         for item in self.get_all_artifacts():
             total += 1
             try:
-                path = self.get_artifact_path(item["artifact_id"])
-                if path is not None and path.is_file():
+                path = self._path_for_record(item)
+                if path.is_file():
                     available += 1
             except (ValueError, KeyError):
                 continue
@@ -492,12 +547,13 @@ class ArtifactManagerService:
         checked = 0
         missing = []
         invalid_paths = []
-        for item in self.get_all_artifacts()[-limit:]:
+        records = self.get_all_artifacts()
+        for item in (records[-limit:] if limit else []):
             checked += 1
             artifact_id = item.get("artifact_id", "")
             try:
-                path = self.get_artifact_path(artifact_id)
-                if path is None or not path.is_file():
+                path = self._path_for_record(item)
+                if not path.is_file():
                     missing.append(artifact_id)
             except (ValueError, KeyError):
                 invalid_paths.append(artifact_id)
@@ -542,6 +598,7 @@ class ArtifactManagerService:
             "archived": archived,
             "by_type": counts,
             "active_by_type": active_counts,
+            "memory_sync_pending": sum(item.get("memory_sync_pending") is True for item in artifacts),
         }
 
     def search(

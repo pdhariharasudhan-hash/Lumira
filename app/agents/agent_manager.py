@@ -41,6 +41,19 @@ class AgentManager:
         self.registry.register(agent)
 
     def run(self, agent_name: str, task: str):
+        result = self._run(agent_name, task)
+        # Record runtime metadata only, never the prompt, generated output or
+        # credential values. Storage failure cannot promote a task to success.
+        from app.agents.agent_outcome_review_service import AgentOutcomeReviewService
+        if isinstance(agent_name, str) and agent_name in AgentOutcomeReviewService.AGENTS and isinstance(result, dict):
+            try:
+                result["outcome_review_id"] = AgentOutcomeReviewService().record(agent_name, result)
+                result["outcome_review_storage"] = "stored"
+            except (ValueError, OSError, TypeError):
+                result["outcome_review_storage"] = "unavailable"
+        return result
+
+    def _run(self, agent_name: str, task: str):
         if not isinstance(task, str) or not task.strip():
             return {"success": False, "state": "rejected", "code": "invalid_task", "message": "Task must be a non-empty string."}
         if len(task) > self.MAX_TASK_LENGTH:
@@ -152,8 +165,18 @@ class AgentManager:
         # Keep the legacy default for structured results that omit success,
         # but reject truthy non-boolean values such as 1 or "false".
         succeeded = result.get("success", True) is True
-        state = result.get("status", "completed" if succeeded else "failed")
-        if not succeeded and state == "completed":
+        state = result.get("status", result.get("state", "completed" if succeeded else "failed"))
+        success_states = {"completed", "planned", "accept", "accepted", "success"}
+        # Child processes must not report success for pending, rejected or
+        # malformed state values, even when the success flag is literal True.
+        for key in ("status", "state", "final_status"):
+            if key in result:
+                reported = result[key]
+                if not isinstance(reported, str) or reported.strip().casefold() not in success_states:
+                    succeeded = False
+        if not isinstance(state, str) or not state.strip():
+            state = "failed"
+        elif not succeeded and state.strip().casefold() in success_states:
             state = "failed"
         return {
             "success": succeeded,

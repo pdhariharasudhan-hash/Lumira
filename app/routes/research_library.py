@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.research.research_library_service import ResearchLibraryService
+from app.services.persistence.atomic_json_store import PersistenceIntegrityError
 
 router = APIRouter(prefix="/research-library")
 
@@ -19,6 +20,8 @@ class ResearchCreateRequest(BaseModel):
 def add_research(request: ResearchCreateRequest):
     try:
         item = ResearchLibraryService().add(**request.model_dump())
+    except (PersistenceIntegrityError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="Research library is unavailable") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"success": True, "research": item}
@@ -46,7 +49,7 @@ def recent_research(limit: int = Query(default=20, ge=0, le=100)):
 def research_tags():
     try:
         return {"success": True, "tags": ResearchLibraryService().tag_counts()}
-    except OSError as exc:
+    except (PersistenceIntegrityError, OSError) as exc:
         raise HTTPException(status_code=503, detail="Research library is unavailable") from exc
 
 
@@ -54,22 +57,30 @@ def research_tags():
 def research_summary():
     try:
         return {"success": True, "summary": ResearchLibraryService().summary()}
-    except OSError as exc:
+    except (PersistenceIntegrityError, OSError) as exc:
         raise HTTPException(status_code=503, detail="Research library is unavailable") from exc
 
 
 @router.get("/trends")
-def research_trends(limit: int = Query(default=1000, ge=0, le=1000)):
+def research_trends(
+    limit: int = Query(default=1000, ge=0, le=1000),
+    tag: str | None = Query(default=None, min_length=1, max_length=64),
+    project_id: str | None = Query(default=None, min_length=1, max_length=200),
+):
     try:
-        return {"success": True, "trends": ResearchLibraryService().trend_analysis(limit)}
+        return {"success": True, "trends": ResearchLibraryService().trend_analysis(limit, tag=tag, project_id=project_id)}
     except (ValueError, OSError) as exc:
         raise HTTPException(status_code=503, detail="Research library is unavailable") from exc
 
 
 @router.get("/graph")
-def research_graph(limit: int = Query(default=1000, ge=0, le=1000)):
+def research_graph(
+    limit: int = Query(default=1000, ge=0, le=1000),
+    tag: str | None = Query(default=None, min_length=1, max_length=64),
+    project_id: str | None = Query(default=None, min_length=1, max_length=200),
+):
     try:
-        return {"success": True, "graph": ResearchLibraryService().knowledge_graph(limit)}
+        return {"success": True, "graph": ResearchLibraryService().knowledge_graph(limit, tag=tag, project_id=project_id)}
     except (ValueError, OSError) as exc:
         raise HTTPException(status_code=503, detail="Research library is unavailable") from exc
 
@@ -78,6 +89,8 @@ def research_graph(limit: int = Query(default=1000, ge=0, le=1000)):
 def get_research(research_id: str):
     try:
         item = ResearchLibraryService().get(research_id)
+    except (PersistenceIntegrityError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="Research library is unavailable") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if item is None:
@@ -100,6 +113,8 @@ def update_research(research_id: str, request: ResearchUpdateRequest):
         item = ResearchLibraryService().update(research_id, **request.model_dump(exclude_unset=True))
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="research item not found") from exc
+    except (PersistenceIntegrityError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="Research library is unavailable") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"success": True, "research": item}
@@ -109,13 +124,10 @@ def update_research(research_id: str, request: ResearchUpdateRequest):
 def delete_research(research_id: str):
     try:
         deleted = ResearchLibraryService().remove(research_id)
+    except (PersistenceIntegrityError, OSError) as exc:
+        raise HTTPException(status_code=503, detail="Research library is unavailable") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not deleted:
         raise HTTPException(status_code=404, detail="research item not found")
     return {"success": True, "deleted": True, "research_id": research_id}
-
-
-
-
-

@@ -12,6 +12,7 @@ Handoff 11 - Constraint Analysis
 
 from app.services.brain.brain_module import BrainModule
 from app.services.brain.brain_state import BrainState
+from app.services.command_parser_service import CommandParserService
 
 from app.services.constraints.constraint_service import (
     ConstraintService,
@@ -46,12 +47,19 @@ class ConstraintModule(BrainModule):
         Execute the Constraint Analysis stage.
         """
 
+        parsed = CommandParserService().parse(state.user_input)
+        # Research, search and content tasks do not require a programming
+        # language/framework. Provider and execution authorization checks
+        # remain mandatory and unchanged.
+        capability = parsed.get("capability") if parsed.get("success") is True else None
         state.constraints = self.service.analyze(
             conversation=state.conversation,
             goal=state.goal,
             objective=state.objective,
             context=state.context,
             state=state.constraints,
+            requires_software_stack=capability not in {"document_generation", "video_generation", "technical_research", "knowledge_retrieval", "comparison", "search",
+                "local_sound_artifact", "local_music_artifact", "local_geometry_artifact", "local_project_export", "local_speech_artifact", "local_voice_turn"},
         )
 
         return state
