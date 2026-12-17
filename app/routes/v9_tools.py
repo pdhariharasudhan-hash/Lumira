@@ -361,3 +361,29 @@ def code_lesson(body:StaticSource):
     from app.services.personal.v9_visual_learning import code_lesson
     require(body)
     return perform(lambda:code_lesson(body.source,body.language))
+
+
+class WorkspaceSettings(Strict):
+    width:StrictInt=Field(ge=60,le=100)
+    lightweight:StrictBool
+    swipe:StrictBool
+    swipe_threshold:StrictInt=Field(ge=60,le=160)
+class WorkspacePreview(Strict):
+    settings:WorkspaceSettings|None=None
+    restore:StrictInt|None=Field(default=None,ge=1,le=40)
+class WorkspaceApply(WorkspacePreview):
+    confirmed:StrictBool
+    preview_token:str=Field(pattern=r"^[a-f0-9]{64}$")
+@router.get("/workspace-improvements")
+def workspace_improvements():
+    from app.services.personal.v9_workspace_improvements import WorkspaceImprovements
+    return perform(lambda:WorkspaceImprovements().review())
+@router.post("/workspace-improvements/preview")
+def workspace_preview(body:WorkspacePreview):
+    from app.services.personal.v9_workspace_improvements import WorkspaceImprovements
+    return perform(lambda:WorkspaceImprovements().preview(body.settings.model_dump() if body.settings else None,body.restore))
+@router.post("/workspace-improvements/apply")
+def workspace_apply(body:WorkspaceApply):
+    from app.services.personal.v9_workspace_improvements import WorkspaceImprovements
+    require(body)
+    return perform(lambda:WorkspaceImprovements().apply(body.settings.model_dump() if body.settings else None,body.restore,body.preview_token))

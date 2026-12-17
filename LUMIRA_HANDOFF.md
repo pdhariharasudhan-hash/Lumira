@@ -357,3 +357,7 @@ Fixed-loopback selected conversation model, default restore, optional synthetic 
 ## V9 educational vision and specialist checkpoint
 
 Selected PNG count Q&A with numbered evidence, visual study questions, static coding study checklist, reviewed deterministic role handoffs. 35 backend / 4 UI passed; build/lint passed. Scoped estimate 89.02%. See docs/v9_visual_learning_acceptance.md. General live vision and independent LLM agents remain unverified.
+
+## V9 workspace improvement checkpoint
+
+Reviewed workspace preferences, revision rollback, opt-in pointer swipe pad and backup integration. 28 backend / 5 UI passed, build/lint passed. Scoped estimate 90.24%. Gesture control and safe self-improvement remain partial; no camera, source patching or external control introduced.

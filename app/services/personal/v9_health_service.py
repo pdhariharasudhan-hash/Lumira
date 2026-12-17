@@ -20,6 +20,7 @@ from app.services.providers.provider_registry import ProviderRegistry,PROVIDER_S
 from app.services.personal.v9_model_selection import Selection
 from app.services.personal.v9_usage_history import Usage
 from app.services.personal.v9_routines import Routines
+from app.services.personal.v9_workspace_improvements import WorkspaceImprovements
 
 # Only these exact top-level store names have known application schemas.
 SCHEMAS={
@@ -35,6 +36,7 @@ SCHEMAS={
  "v9_local_model_selection.json":Selection.validate,
  "v9_probe_usage.json":Usage.validate,
  "v9_routines.json":Routines.validate,
+ "v9_workspace_improvements.json":WorkspaceImprovements.validate,
 }
 
 def store_health(root=Path("memory")):

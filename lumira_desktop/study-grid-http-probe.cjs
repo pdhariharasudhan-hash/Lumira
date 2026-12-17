@@ -113,7 +113,7 @@ async function main(){
    assert.equal(ideas.ideas.length,6);
    const health=await fetch(base+'/v9-assurance/diagnostics');
    assert.equal(health.status,200);
-   assert.equal((await health.json()).stores.length,12);
+   assert.equal((await health.json()).stores.length,13);
    const resources=await fetch(base+'/v9-assurance/resource-review');
    assert.equal(resources.status,200);
    assert.equal((await resources.json()).api_spending.status,'unavailable');
@@ -183,6 +183,14 @@ async function main(){
    const codeLesson=await contextPost('/v9-tools/code-lesson',{source:'return 1',language:'python',confirmed:true});
    assert.equal(codeLesson.complete,true);
    assert.equal(codeLesson.diagnostic.executed,false);
+   const workspaceBody={settings:{width:75,lightweight:true,swipe:false,swipe_threshold:80}};
+   const workspacePreview=await contextPost('/v9-tools/workspace-improvements/preview',workspaceBody);
+   assert.equal(workspacePreview.can_apply,true);
+   const workspaceApply=await contextPost('/v9-tools/workspace-improvements/apply',{...workspaceBody,preview_token:workspacePreview.preview_token,confirmed:true});
+   assert.equal(workspaceApply.current.settings.width,75);
+   const workspaceRollback=await contextPost('/v9-tools/workspace-improvements/preview',{restore:1});
+   const workspaceRestored=await contextPost('/v9-tools/workspace-improvements/apply',{restore:1,preview_token:workspaceRollback.preview_token,confirmed:true});
+   assert.equal(workspaceRestored.current.settings.width,100);
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

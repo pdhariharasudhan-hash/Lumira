@@ -50,7 +50,7 @@ def check_run(identifier:str,body:Confirm):
 
 
 class SelectedBackup(Confirm):
-    stores:list[str]=Field(min_length=1,max_length=12)
+    stores:list[str]=Field(min_length=1,max_length=13)
 @router.get("/selected-backup")
 def backup_catalog():
     from app.services.personal.v9_selected_backup import catalog

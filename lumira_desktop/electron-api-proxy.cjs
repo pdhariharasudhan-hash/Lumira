@@ -14,6 +14,8 @@ const API_ROOTS = new Set([
 const LOCAL_PATHS = [
   [/^\/v9-tools\/rank-approaches$/, ['POST']],
   [/^\/v9-tools\/privacy-controls$/, ['GET']],
+  [/^\/v9-tools\/workspace-improvements$/, ['GET']],
+  [/^\/v9-tools\/workspace-improvements\/(preview|apply)$/, ['POST']],
   [/^\/v9-tools\/(action-level|routines|model-selection)$/, ['GET','POST']],
   [/^\/v9-tools\/probe-usage$/, ['GET']],
   [/^\/v9-tools\/(model-selection|probe-usage)\/clear$/, ['POST']],
