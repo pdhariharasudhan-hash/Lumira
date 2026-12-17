@@ -13,7 +13,9 @@ const API_ROOTS = new Set([
 // scoped paths instead of forwarding every route under broad namespaces.
 const LOCAL_PATHS = [
   [/^\/v9-tools\/rank-approaches$/, ['POST']],
-  [/^\/v9-tools\/(goal-review|approach-handoff|static-review|model-readiness|call-reminder|approach-check|call-alert|approach-check-plan)$/, ['POST']],
+  [/^\/v9-tools\/privacy-controls$/, ['GET']],
+  [/^\/v9-tools\/privacy-controls\/(restrict|revoke-autonomy)$/, ['POST']],
+  [/^\/v9-tools\/(goal-review|approach-handoff|static-review|model-readiness|call-reminder|approach-check|call-alert|approach-check-plan|model-probe|review-team)$/, ['POST']],
   [/^\/v9-assurance\/selected-backup$/, ['GET','POST']],
   [/^\/v9-tools\/(?:memory-review|privacy-inventory)$/, ['GET']],
   [/^\/v9-tools\/recall-revoke$/, ['GET','POST']],

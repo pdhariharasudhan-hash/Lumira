@@ -153,6 +153,12 @@ async function main(){
    const syntax=await contextPost('/v9-tools/static-review',{language:'json',source:'{"x":1}',confirmed:true});
    assert.equal(syntax.syntax_valid,true);
    assert.equal(syntax.executed,false);
+   const privacyResponse=await fetch(base+'/v9-tools/privacy-controls');
+   assert.equal(privacyResponse.status,200);
+   const reviewedPrivacy=await privacyResponse.json();
+   assert.equal(typeof reviewedPrivacy.mode.cloud_enabled,'boolean');
+   const team=await contextPost('/v9-tools/review-team',{roles:['engineering'],confirmed:true});
+   assert.equal(team.all_passed,true);
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

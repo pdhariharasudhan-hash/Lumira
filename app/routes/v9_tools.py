@@ -218,3 +218,33 @@ def approach_check_plan(body:FixedCheckPlan):
     require(body)
     require(body.comparison)
     return perform(lambda:run_fixed_plan(body.comparison.model_dump(exclude={"confirmed"}),body.selected,[r.model_dump() for r in body.milestones],body.check_ids))
+
+
+class PrivacyRestrict(Confirm):
+    review_token:str=Field(pattern=r"^[a-f0-9]{64}$")
+class ReviewTeam(Confirm):
+    roles:list[str]=Field(min_length=1,max_length=3)
+@router.get("/privacy-controls")
+def privacy_controls():
+    from app.services.personal.v9_privacy_controls import privacy_snapshot
+    return perform(privacy_snapshot)
+@router.post("/privacy-controls/restrict")
+def privacy_restrict(body:PrivacyRestrict):
+    from app.services.personal.v9_privacy_controls import restrict_cloud
+    require(body)
+    return perform(lambda:restrict_cloud(body.review_token))
+@router.post("/privacy-controls/revoke-autonomy")
+def privacy_revoke_autonomy(body:Confirm):
+    from app.services.personal.v9_privacy_controls import revoke_autonomy
+    require(body)
+    return perform(revoke_autonomy)
+@router.post("/model-probe")
+def model_probe(body:ModelReadiness):
+    from app.services.personal.v9_model_probe import probe
+    require(body)
+    return perform(lambda:probe(body.provider,body.expected))
+@router.post("/review-team")
+def review_team(body:ReviewTeam):
+    from app.services.personal.v9_review_team import review_team
+    require(body)
+    return perform(lambda:review_team(body.roles))

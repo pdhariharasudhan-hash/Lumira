@@ -341,3 +341,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 ## V9 reviewed execution checkpoint
 
 Goal review, selected fixed diagnostic plans, source-only Python/JSON checks, lazy workspace UI and width, local call calendar/inbox alerts, localhost model list probes. 34 backend + 9 UI tests passed; build/lint passed; main bundle 610.50 kB. Scoped V9 score 80.49% (27/12/1/1); see docs/v9_reviewed_execution_acceptance.md. Remaining external integrations, live inference, hardware, broader agent and policy coverage are not accepted. Preserve runtime data; stage explicit paths only.
+
+## V9 privacy review milestone
+
+Privacy policy and autonomy revocation controls, gated synthetic model probe and fixed role diagnostics. 38 backend / 5 UI tests passed, build and lint passed. Scoped estimate 81.71%; live inference, independent agents and global usage accounting still partial. See docs/v9_review_controls_acceptance.md.
