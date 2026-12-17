@@ -29,7 +29,11 @@ def remove(identifier:str,body:Confirm):
 @router.post("/{identifier}/run")
 def run(identifier:str,body:Run):
     require(body)
-    return perform(lambda:LocalSkills().execute(identifier,body.inputs))
+    from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
+    def execute():
+        AutonomyPermissionService().require_local_level(3)
+        return LocalSkills().execute(identifier,body.inputs)
+    return perform(execute)
 @router.get("/project-spaces")
 def spaces():return perform(lambda:{"success":True,"projects":memory_spaces()})
 @router.post("/project-search")

@@ -48,8 +48,15 @@ def run_fixed_plan(comparison,selected,milestones,check_ids):
     start=monotonic()
     limit=comparison["max_minutes"]*60
     results=[]
+    stopped_reason=None
+    from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
     for identifier in check_ids:
-        if monotonic()-start>=limit:break
+        if monotonic()-start>=limit:
+            stopped_reason="time_limit";break
+        try:
+            AutonomyPermissionService().require_local_level(4 if len(check_ids)>1 else 3)
+        except ValueError:
+            stopped_reason="action_level_restricted";break
         result=run_check(identifier)
         results.append(result)
         if result["status"]!="passed":break
@@ -57,5 +64,5 @@ def run_fixed_plan(comparison,selected,milestones,check_ids):
     passed=len(results)==len(check_ids) and all(r["status"]=="passed" for r in results)
     return {"draft":draft,"checks":results,"requested_checks":check_ids,
             "remaining_checks":check_ids[len(results):],"duration_ms":elapsed,
-            "all_checks_passed":passed,"duration_within_limit":elapsed<=limit*1000,
+            "all_checks_passed":passed,"duration_within_limit":elapsed<=limit*1000,"stopped_reason":stopped_reason,
             "scope":"Only the explicitly chosen built-in diagnostic plan is executed. No arbitrary method text, spending, or independent objective verification. Time limit checked between checks; no mid-check interruption."}

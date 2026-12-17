@@ -48,6 +48,7 @@ const V9ModelReadinessPanel = lazy(() => import("../components/Common/V9LocalRea
 const V9CallReminderPanel = lazy(() => import("../components/Common/V9LocalReadinessPanel").then(m => ({default:m.V9CallReminderPanel})));
 const V9PrivacyControlsPanel = lazy(() => import("../components/Common/V9ReviewControlsPanel").then(m => ({default:m.V9PrivacyControlsPanel})));
 const V9ReviewTeamPanel = lazy(() => import("../components/Common/V9ReviewControlsPanel").then(m => ({default:m.V9ReviewTeamPanel})));
+const V9RoutinePanel = lazy(() => import("../components/Common/V9RoutinePanel").then(m => ({default:m.V9RoutinePanel})));
 const V9GeometryPanel = lazy(() => import("../components/Common/V9GeometryPanel").then(m => ({default:m.V9GeometryPanel})));
 const V9SkillsPanel = lazy(() => import("../components/Common/V9SkillsPanel").then(m => ({default:m.V9SkillsPanel})));
 import { AdaptiveStudyPanel, ProductivityInsightPanel, WorkflowFeedbackPanel, EvidenceTypePanel, ProjectIdeaPanel } from "../components/Common/V9InsightsPanel";
@@ -2188,7 +2189,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 			{(workflowTaskHistory || workflowTaskResult) && <section className="memory-results"><div className="workspace-page-heading"><div><h3>{workflowTaskHistory ? "Task history" : "Task result"}</h3><p>Persisted workflow task details</p></div><div className="entity-actions"><button className="secondary-action" type="button" onClick={async () => { try { await navigator.clipboard.writeText(JSON.stringify(safeDisplay(workflowTaskHistory ?? workflowTaskResult), null, 2)); setActionNotice("Task details copied to clipboard."); } catch (error) { setPageError(formatError(error).message); } }}>Copy details</button><button className="secondary-action" type="button" onClick={() => { setWorkflowTaskHistory(null); setWorkflowTaskResult(null); }}>Close details</button></div></div><pre>{JSON.stringify(safeDisplay(workflowTaskHistory ?? workflowTaskResult), null, 2)}</pre></section>}
 			<WorkflowPlanPreview />
 			<V9Workspaces sections={[
-                {name:"Productivity",content:<><CommandCenterPanel /><V9GoalReviewPanel /><V9ReviewTeamPanel /><PersonalOSPanel /><V9AssurancePanel /><V9HealthPanel /><V9ModelReadinessPanel /><V9CallReminderPanel /><V9SelectedBackupPanel /><V9CheckSuitePanel /><V9TracePanel /><ProductivityInsightPanel /><V9PortfolioPanel /></>},
+                {name:"Productivity",content:<><CommandCenterPanel /><V9GoalReviewPanel /><V9ReviewTeamPanel /><V9RoutinePanel /><PersonalOSPanel /><V9AssurancePanel /><V9HealthPanel /><V9ModelReadinessPanel /><V9CallReminderPanel /><V9SelectedBackupPanel /><V9CheckSuitePanel /><V9TracePanel /><ProductivityInsightPanel /><V9PortfolioPanel /></>},
                 {name:"Coding",content:<><LocalWorkbenchPanel /><V9StaticReviewPanel /><V9SkillsPanel /><WorkflowFeedbackPanel /></>},
                 {name:"Electronics",content:<><ProjectWorkshopPanel /><V9ApproachRankPanel /><IdeaStockPanel /><ProjectIdeaPanel /></>},
                 {name:"CAD",content:<V9GeometryPanel />},

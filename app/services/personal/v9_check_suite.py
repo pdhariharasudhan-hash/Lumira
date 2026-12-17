@@ -78,6 +78,8 @@ def catalog():
 
 def run_check(identifier):
     if identifier not in CHECKS:raise KeyError("Unknown fixed check")
+    from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
+    AutonomyPermissionService().require_local_level(3)
     if not _lock.acquire(False):raise ValueError("A local check is already running")
     start=monotonic()
     title,kind,fn=CHECKS[identifier]

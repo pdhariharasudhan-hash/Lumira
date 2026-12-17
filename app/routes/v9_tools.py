@@ -196,6 +196,8 @@ def approach_check(body:ReviewedCheck):
     require(body)
     require(body.comparison)
     def run():
+        from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
+        AutonomyPermissionService().require_local_level(3)
         draft=handoff(body.comparison.model_dump(exclude={"confirmed"}),body.selected,[r.model_dump() for r in body.milestones])
         result=run_check(body.check_id)
         return {"draft":draft,"check":result,"execution_scope":"Explicit built-in check only; goal and other milestones remain unverified.","duration_within_limit":result["duration_ms"]<=body.comparison.max_minutes*60000}
@@ -217,7 +219,11 @@ def approach_check_plan(body:FixedCheckPlan):
     from app.services.personal.v9_goal_review import run_fixed_plan
     require(body)
     require(body.comparison)
-    return perform(lambda:run_fixed_plan(body.comparison.model_dump(exclude={"confirmed"}),body.selected,[r.model_dump() for r in body.milestones],body.check_ids))
+    from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
+    def run():
+        AutonomyPermissionService().require_local_level(4 if len(body.check_ids)>1 else 3)
+        return run_fixed_plan(body.comparison.model_dump(exclude={"confirmed"}),body.selected,[r.model_dump() for r in body.milestones],body.check_ids)
+    return perform(run)
 
 
 class PrivacyRestrict(Confirm):
@@ -242,9 +248,53 @@ def privacy_revoke_autonomy(body:Confirm):
 def model_probe(body:ModelReadiness):
     from app.services.personal.v9_model_probe import probe
     require(body)
-    return perform(lambda:probe(body.provider,body.expected))
+    from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
+    def run():
+        AutonomyPermissionService().require_local_level(3)
+        return probe(body.provider,body.expected)
+    return perform(run)
 @router.post("/review-team")
 def review_team(body:ReviewTeam):
-    from app.services.personal.v9_review_team import review_team
+    from app.services.personal.v9_review_team import review_team,ROLES
     require(body)
-    return perform(lambda:review_team(body.roles))
+    from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
+    def run():
+        if any(r not in ROLES for r in body.roles):raise ValueError("Unknown review role")
+        AutonomyPermissionService().require_local_level(4 if sum(len(ROLES[r]) for r in body.roles)>1 else 3)
+        return review_team(body.roles)
+    return perform(run)
+
+
+class ActionLevel(Confirm):
+    level:StrictInt=Field(ge=1,le=5)
+    expected:StrictInt|None=Field(default=None,ge=1,le=5)
+class RoutineCreate(Confirm):
+    title:str=Field(min_length=1,max_length=160)
+    due_at:str=Field(min_length=1,max_length=40)
+    checks:list[str]=Field(min_length=1,max_length=6)
+class RoutineAction(Confirm):
+    revision:StrictInt=Field(ge=1)
+    action:str=Field(pattern="^(pause|resume|cancel|recover|run-next)$")
+@router.get("/action-level")
+def action_level():
+    from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
+    return perform(lambda:AutonomyPermissionService().action_level())
+@router.post("/action-level")
+def set_action_level(body:ActionLevel):
+    from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
+    require(body)
+    return perform(lambda:AutonomyPermissionService().set_action_level(body.level,body.expected))
+@router.get("/routines")
+def list_routines():
+    from app.services.personal.v9_routines import Routines
+    return perform(lambda:Routines().list())
+@router.post("/routines")
+def create_routine(body:RoutineCreate):
+    from app.services.personal.v9_routines import Routines
+    require(body)
+    return perform(lambda:{"item":Routines().create(body.title,body.due_at,body.checks)})
+@router.post("/routines/{identifier}")
+def routine_action(identifier:str,body:RoutineAction):
+    from app.services.personal.v9_routines import Routines
+    require(body)
+    return perform(lambda:{"item":Routines().run_next(identifier,body.revision) if body.action=="run-next" else Routines().change(identifier,body.revision,body.action)})

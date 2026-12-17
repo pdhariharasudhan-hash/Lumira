@@ -14,6 +14,8 @@ const API_ROOTS = new Set([
 const LOCAL_PATHS = [
   [/^\/v9-tools\/rank-approaches$/, ['POST']],
   [/^\/v9-tools\/privacy-controls$/, ['GET']],
+  [/^\/v9-tools\/(action-level|routines)$/, ['GET','POST']],
+  [/^\/v9-tools\/routines\/[a-f0-9-]{36}$/, ['POST']],
   [/^\/v9-tools\/privacy-controls\/(restrict|revoke-autonomy)$/, ['POST']],
   [/^\/v9-tools\/(goal-review|approach-handoff|static-review|model-readiness|call-reminder|approach-check|call-alert|approach-check-plan|model-probe|review-team)$/, ['POST']],
   [/^\/v9-assurance\/selected-backup$/, ['GET','POST']],

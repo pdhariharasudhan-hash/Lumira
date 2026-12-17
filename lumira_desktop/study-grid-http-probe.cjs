@@ -159,6 +159,13 @@ async function main(){
    assert.equal(typeof reviewedPrivacy.mode.cloud_enabled,'boolean');
    const team=await contextPost('/v9-tools/review-team',{roles:['engineering'],confirmed:true});
    assert.equal(team.all_passed,true);
+   const levelState=await fetch(base+'/v9-tools/action-level');
+   assert.equal(levelState.status,200);
+   const levelResult=await contextPost('/v9-tools/action-level',{level:3,expected:null,confirmed:true});
+   assert.equal(levelResult.selected,3);
+   const routineResult=await contextPost('/v9-tools/routines',{title:'Proxy geometry review',due_at:'2020-01-01T00:00:00Z',checks:['geometry'],confirmed:true});
+   const routine=await contextPost('/v9-tools/routines/'+routineResult.item.id,{revision:routineResult.item.revision,action:'run-next',confirmed:true});
+   assert.equal(routine.item.state,'completed');
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

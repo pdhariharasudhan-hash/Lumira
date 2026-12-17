@@ -45,6 +45,9 @@ class AutonomyPermissionService:
             or len(document["events"]) > MAX_EVENTS
         ):
             raise PersistenceIntegrityError("Autonomy permission store is invalid")
+        level = document.get("action_level")
+        if level is not None and (type(level) is not int or not 1 <= level <= 5):
+            raise PersistenceIntegrityError("Invalid action level")
         for operation, record in document["permissions"].items():
             if operation not in AUTONOMY_OPERATIONS or not isinstance(record, dict) or type(record.get("enabled")) is not bool:
                 raise PersistenceIntegrityError("Invalid autonomy permission")
@@ -84,6 +87,8 @@ class AutonomyPermissionService:
 
         def mutate(document):
             self._validate(document)
+            if enabled and document.get("action_level") is not None and document["action_level"] < 5:
+                raise ValueError("Selected action level does not allow advanced permission grants")
             document["permissions"][operation] = {
                 "enabled": enabled,
                 "updated_at": timestamp,
@@ -102,6 +107,10 @@ class AutonomyPermissionService:
         if autonomous is not True:
             return {"allowed": True, "operation": operation, "mode": "interactive"}
         document = self._read()
+        if document.get("action_level") is not None and document["action_level"] < 5:
+            return {"allowed": False, "operation": operation, "mode": "autonomous",
+                    "code": "action_level_restricted",
+                    "message": "The selected action level does not permit advanced autonomous dispatch."}
         record = document["permissions"].get(operation)
         if not isinstance(record, dict) or record.get("enabled") is not True:
             return {
@@ -117,6 +126,36 @@ class AutonomyPermissionService:
             "mode": "autonomous",
             "permission_updated_at": record.get("updated_at"),
         }
+
+    def action_level(self):
+        selected = self._read().get("action_level")
+        return {"selected": selected, "new_routine_level": selected if selected is not None else 2,
+                "advanced_autonomy_requires_existing_permissions": True,
+                "scope": "New diagnostic routines and existing autonomous dispatch gates only; no permission grants."}
+
+    def set_action_level(self, level, expected):
+        if type(level) is not int or not 1 <= level <= 5:
+            raise ValueError("Choose an action level from 1 to 5")
+        def mutate(document):
+            self._validate(document)
+            if document.get("action_level") != expected:
+                raise ValueError("Action level changed; review again")
+            document["action_level"] = level
+            # Lower levels revoke existing autonomous grants, never silently
+            # re-enable them on a subsequent level change.
+            if level < 5:
+                for operation, record in document["permissions"].items():
+                    if record["enabled"] is True:
+                        record.update(enabled=False, updated_at=self._now(), reason="User selected restrictive action level")
+                        self._append_event(document, operation, "permission_revoked")
+            return {"selected": level, "new_routine_level": level, "permission_grants_added": False}
+        return self.store.update(mutate, {"schema_version": AUTONOMY_SCHEMA_VERSION, "permissions": {}, "events": []})
+
+    def require_local_level(self, minimum, *, new_routine=False):
+        selected = self._read().get("action_level")
+        effective = selected if selected is not None else (2 if new_routine else 5)
+        if effective < minimum:
+            raise ValueError("Selected action level does not permit this diagnostic action")
 
     def record_state(self, operation: str, state: str, *, run_id: str | None = None, detail: str | None = None) -> dict:
         operation = self._operation(operation)

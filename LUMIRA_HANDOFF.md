@@ -345,3 +345,7 @@ Goal review, selected fixed diagnostic plans, source-only Python/JSON checks, la
 ## V9 privacy review milestone
 
 Privacy policy and autonomy revocation controls, gated synthetic model probe and fixed role diagnostics. 38 backend / 5 UI tests passed, build and lint passed. Scoped estimate 81.71%; live inference, independent agents and global usage accounting still partial. See docs/v9_review_controls_acceptance.md.
+
+## V9 routine and action-policy checkpoint
+
+Due-dated fixed routines, confirmed per-step execution, pause/resume/cancel/recovery and restrictive five-level action policy. 37 backend / 5 UI pass, build/lint pass. Scoped 84.15%; no background execution or expanded privileges. See docs/v9_routines_acceptance.md.

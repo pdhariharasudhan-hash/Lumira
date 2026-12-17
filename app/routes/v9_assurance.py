@@ -12,7 +12,11 @@ def review(offset_minutes:int=Query(330,ge=-840,le=840)):
 @router.post("/self-check")
 def self_check(body:Confirm):
     if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
-    return local_self_checks()
+    from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
+    def run():
+        AutonomyPermissionService().require_local_level(3)
+        return local_self_checks()
+    return perform(run)
 @router.post("/backup-rehearsal")
 async def backup(file:UploadFile=File(...),confirmed:bool=Form(...)):
     if confirmed is not True:raise HTTPException(409,"Explicit confirmation required")

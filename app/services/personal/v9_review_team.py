@@ -9,13 +9,17 @@ def review_team(roles):
     start=monotonic()
     reports=[]
     failed=False
+    minimum=4 if sum(len(ROLES[r]) for r in roles)>1 else 3
+    from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
     for role in roles:
         if failed:
             reports.append({"role":role,"status":"not_started","checks":[]})
             continue
         checks=[]
         for identifier in ROLES[role]:
-            try:result=run_check(identifier)
+            try:
+                AutonomyPermissionService().require_local_level(minimum)
+                result=run_check(identifier)
             except (ValueError,OSError):
                 result={"id":identifier,"status":"unavailable","cases":[]}
             checks.append(result)
