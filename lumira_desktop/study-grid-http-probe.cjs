@@ -126,6 +126,9 @@ async function main(){
    const portfolio=await fetch(base+'/v9-portfolio?project=Proxy%20study%20project');
    assert.equal(portfolio.status,200);
    assert.equal((await portfolio.json()).milestones[0].id,milestone.item.id);
+   const studyPlan=await fetch(base+'/v9-insights/study-plan?days=3&cards_per_day=2');
+   assert.equal(studyPlan.status,200);
+   assert.equal((await studyPlan.json()).days.length,3);
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

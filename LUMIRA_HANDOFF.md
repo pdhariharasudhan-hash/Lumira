@@ -313,3 +313,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### V9 portfolio milestone: 63.41% scoped estimate
 - Project boards and selected document comparison. 22 backend and two desktop tests passed, build/lint passed. See docs/v9_portfolio_acceptance.md.
+
+
+### V9 study planning and lightweight workspace: 64.63% scoped estimate
+- Capacity-bounded review planning, new deterministic exercises, first-visit mounting and optional lightweight visuals. 24 backend and 11 desktop tests passed; build/lint passed. See docs/v9_study_plan_acceptance.md.

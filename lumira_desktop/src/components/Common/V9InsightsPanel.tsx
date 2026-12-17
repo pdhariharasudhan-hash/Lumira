@@ -12,8 +12,8 @@ export function AdaptiveStudyPanel(){
  const {busy,error,run}=useReview();
  const [topic,setTopic]=useState(""),[review,setReview]=useState<JsonObject|null>(null),[revealed,setRevealed]=useState(false),[message,setMessage]=useState("");
  const exercise=obj(review?.exercise);
- return <section className="goal-decomposition"><h3>Personalized mathematics practice</h3><p>Uses only your saved practice-card results or your selected topic. Exact text matches are not a mastery score.</p><fieldset disabled={busy}>
- <label>Practice topic<select value={topic} onChange={e=>{setTopic(e.target.value);setReview(null);setRevealed(false);}}><option value="">Suggest from recorded practice</option>{["arithmetic","fractions","linear equations"].map(t=><option key={t}>{t}</option>)}</select></label>
+ return <section className="goal-decomposition"><h3>Personalized mathematics and science practice</h3><p>Uses only your saved practice-card results or your selected topic. Exact text matches are not a mastery score.</p><fieldset disabled={busy}>
+ <label>Practice topic<select value={topic} onChange={e=>{setTopic(e.target.value);setReview(null);setRevealed(false);}}><option value="">Suggest from recorded practice</option>{["arithmetic","fractions","linear equations","quadratic equations","physics: average speed","chemistry: atomic numbers"].map(t=><option key={t}>{t}</option>)}</select></label>
  <button onClick={()=>void run(async()=>{setReview(await api.v9Insights("/study"+(topic?"?topic="+encodeURIComponent(topic):"")));setRevealed(false);setMessage("");})}>Generate reviewed practice</button>
  {review&&<><p>Suggested topic: {String(review.suggested_topic)}</p>{arr(review.areas).map(r=><p key={String(r.subject)}>{String(r.subject)}: {String(r.completed_attempts)} recorded attempts, {String(r.repeated_nonmatches)} cards with repeated nonmatches, {String(r.due)} due.</p>)}<p>{String(exercise.question)}</p>
  <button onClick={()=>setRevealed(v=>!v)}>{revealed?"Hide explanation":"Reveal answer and explanation"}</button>

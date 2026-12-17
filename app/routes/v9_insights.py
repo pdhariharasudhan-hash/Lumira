@@ -53,3 +53,9 @@ def ideas(body:Ideas):
 def sources(kind:str=Query(max_length=40)):
     from app.services.personal.v9_insight_service import evidence_sources
     return perform(lambda:evidence_sources(kind))
+
+
+@router.get("/study-plan")
+def plan(days:int=Query(7,ge=1,le=14),cards_per_day:int=Query(5,ge=1,le=12),offset_minutes:int=Query(330,ge=-840,le=840)):
+    from app.services.personal.v9_study_plan import study_plan
+    return perform(lambda:study_plan(days,cards_per_day,offset_minutes))

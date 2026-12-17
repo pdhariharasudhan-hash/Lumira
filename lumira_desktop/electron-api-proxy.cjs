@@ -16,7 +16,7 @@ const LOCAL_PATHS = [
   [/^\/v9-portfolio\/(?:milestones|research)$/, ['POST']],
   [/^\/v9-portfolio\/milestones\/[0-9a-f-]{36}\/(?:update|remove)$/, ['POST']],
   [/^\/v9-trace(?:\/(?:workflow|skill)\/[a-zA-Z0-9_-]{1,128})?$/, ['GET']],
-  [/^\/v9-insights\/(?:study|productivity|sources)$/, ['GET']],
+  [/^\/v9-insights\/(?:study|productivity|sources|study-plan)$/, ['GET']],
   [/^\/v9-insights\/feedback$/, ['GET','POST']],
   [/^\/v9-insights\/(?:ideas|evidence)$/, ['POST']],
   [/^\/v9-insights\/feedback\/[0-9a-f-]{36}\/remove$/, ['POST']],

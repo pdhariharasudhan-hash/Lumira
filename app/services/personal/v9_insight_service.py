@@ -16,7 +16,7 @@ from app.services.sessions.session_manager_service import redact_sensitive_value
 def text(value,limit):
     return PersonalMemory.clean(value,limit)
 
-TOPICS=("arithmetic","fractions","linear equations")
+TOPICS=("arithmetic","fractions","linear equations","quadratic equations","physics: average speed","chemistry: atomic numbers")
 def study_insights(topic=None):
     if topic is not None and topic not in TOPICS:raise ValueError("Unsupported practice topic")
     review=StudyReview().list()
@@ -47,6 +47,20 @@ def study_insights(topic=None):
         q=f"1/{a+1} + 1/{b+1} (simplest fraction)"
         answer=str(result)
         explanation=f"Use a common denominator {(a+1)*(b+1)}: numerator {(a+1)+(b+1)}. Simplify to {result}."
+    elif chosen=="physics: average speed":
+        speed=n+1
+        duration=5 if advanced else 3
+        distance=speed*duration
+        q=f"A toy model travels {distance} abstract distance units in {duration} time units. Find the average speed (number only)."
+        answer=str(speed);explanation=f"Average speed is total distance divided by total time: {distance}/{duration} = {speed} distance units per time unit."
+    elif chosen=="chemistry: atomic numbers":
+        symbol,number=("Ne",10) if advanced else ("O",8)
+        q=f"An atom of {symbol} has {number} protons. What is its atomic number?"
+        answer=str(number);explanation="Atomic number is the number of protons in an atom's nucleus."
+    elif chosen=="quadratic equations":
+        root=n+1
+        q=f"Find the positive solution of x squared = {root*root}."
+        answer=str(root);explanation=f"The two roots are {root} and -{root}. Only {root} is positive."
     else:
         a,b=(n+3,n+4) if advanced else (2,n)
         x=n+1;c=a*x+b
