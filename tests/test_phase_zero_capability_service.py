@@ -158,5 +158,20 @@ def test_milestone_75_has_five_new_scoped_verified_capabilities():
         assert entry["status"] == "VERIFIED"
         assert {"tests/test_milestone_75_acceptance.py", "tests/test_local_capability_http_proxy.py", "lumira_desktop/src/__tests__/MilestoneStudioPanel.test.tsx", "docs/milestone_75_acceptance.md"}.issubset(entry["evidence"])
         assert all((root / path).is_file() for path in entry["evidence"])
-    for name in ("Wake-word detection", "Continuous voice interaction", "Speaker recognition", "Windows application control"):
+    for name in ("Wake-word detection", "Continuous voice interaction", "Speaker recognition"):
         assert by_name[name]["status"] == "BLOCKED"
+
+
+def test_milestone_80_scoped_desktop_and_local_release_acceptance():
+    from pathlib import Path
+    root=Path(__file__).resolve().parents[1]
+    service=PhaseZeroCapabilityService()
+    summary=service.summary()
+    assert summary["total"]==99 and summary["verified"]>=80
+    by_name={x["capability"]:x for x in service.inventory()}
+    for name in ("Windows application control","Application interaction","Desktop observation and understanding","Desktop automation","Git, build, testing, and deployment management"):
+        entry=by_name[name]
+        assert entry["status"]=="VERIFIED"
+        assert {"tests/test_milestone_80_acceptance.py","tests/test_local_capability_http_proxy.py","lumira_desktop/src/__tests__/DesktopToolsPanel.test.tsx","docs/milestone_80_acceptance.md"}.issubset(entry["evidence"])
+        assert all((root/path).is_file() for path in entry["evidence"])
+    assert by_name["Autonomous software development"]["status"]=="TESTED"

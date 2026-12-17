@@ -241,3 +241,8 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 ### 2026-12-17: milestone 75.76%
 - 75/99 verified capabilities. See docs/milestone_75_acceptance.md for exact local scope.
 - 40 backend tests, 8 UI tests, production build and lint passed. Packaged installer remains pending.
+
+
+### 2026-12-17: milestone 80.81%
+- 80/99 verified capabilities. Native owned Windows notes companion, reviewed desktop sequences and local static Git release pipeline. See docs/milestone_80_acceptance.md for scope.
+- 20 backend, 11 UI tests, production build and lint passed. Packaged installer remains pending.

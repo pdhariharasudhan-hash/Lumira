@@ -105,7 +105,11 @@ _MILESTONE_EVIDENCE = {
     "Application generation": ("VERIFIED", ["tests/test_generation.py"]),
     "Website generation": ("VERIFIED", ["tests/test_generation.py"]),
     "Automated debugging and optimization": ("VERIFIED", ["tests/test_autonomous_development.py"]),
-    "Git, build, testing, and deployment management": ("TESTED", ["tests/test_autonomous_development.py", "tests/test_development_backlog.py"]),
+    'Windows application control': ('VERIFIED', ['tests/test_milestone_80_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/DesktopToolsPanel.test.tsx', 'docs/milestone_80_acceptance.md', 'app/routes/desktop_tools.py', 'app/services/desktop/companion_service.py', 'app/services/desktop/companion_worker.py']),
+    'Application interaction': ('VERIFIED', ['tests/test_milestone_80_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/DesktopToolsPanel.test.tsx', 'docs/milestone_80_acceptance.md', 'app/routes/desktop_tools.py', 'app/services/desktop/companion_service.py', 'app/services/desktop/companion_worker.py']),
+    'Desktop observation and understanding': ('VERIFIED', ['tests/test_milestone_80_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/DesktopToolsPanel.test.tsx', 'docs/milestone_80_acceptance.md', 'app/routes/desktop_tools.py', 'app/services/desktop/companion_service.py', 'app/services/desktop/companion_worker.py']),
+    'Desktop automation': ('VERIFIED', ['tests/test_milestone_80_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/DesktopToolsPanel.test.tsx', 'docs/milestone_80_acceptance.md', 'app/routes/desktop_tools.py', 'app/services/desktop/companion_service.py']),
+    'Git, build, testing, and deployment management': ('VERIFIED', ['tests/test_milestone_80_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/DesktopToolsPanel.test.tsx', 'docs/milestone_80_acceptance.md', 'app/routes/desktop_tools.py', 'app/services/desktop/local_release_service.py', 'tests/test_autonomous_development.py', 'tests/test_development_backlog.py']),
     "Experience-based learning": ("VERIFIED", ["tests/test_memory_lifecycle.py", "tests/test_outcome_learning_features.py"]),
     "Adaptive workflow improvement": ("VERIFIED", ["tests/test_outcome_learning_features.py", "tests/test_intelligence_batch.py"]),
     # Local user-confirmed task preference reuse; no implicit inference.

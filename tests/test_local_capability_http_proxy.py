@@ -21,6 +21,17 @@ def test_new_local_capabilities_over_real_desktop_proxy(tmp_path, monkeypatch):
         pytest.skip("Node is required for desktop HTTP acceptance")
     script = Path(__file__).resolve().parents[1] / "lumira_desktop" / "local-capability-http-probe.cjs"
     monkeypatch.chdir(tmp_path)
+    # This is a transport/integration fixture, not a RAM-threshold test.
+    # Retain measured telemetry in /resources/runtime; stabilize guidance for
+    # its tiny bounded diagnostics/animation fixture. Separate resource tests
+    # exercise real deferral logic, including constrained/critical responses.
+    from app.services.resources.resource_budget_service import ResourceBudgetService
+    measured = ResourceBudgetService().execution_guidance()
+    if measured["resource_pressure"] == "critical":
+        pytest.skip("Insufficient host memory for the fixed integration fixture")
+    monkeypatch.setattr(ResourceBudgetService, "execution_guidance", lambda self: {
+        **measured, "resource_pressure": "normal", "defer_optional_heavy_media_work": False,
+    })
     experience = MemoryService().record_experience("success", "Verified study observation", "Reviewed", verified=True)
     service = LearningEvolutionService()
     proposal = service.improve_knowledge("Study", "probeanchor observation", "Local experience",

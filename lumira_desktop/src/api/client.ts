@@ -54,6 +54,7 @@ function json(method: string, body: unknown): RequestInit {
 }
 
 export const api = {
+    desktopTools: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/desktop-tools"+path,data===undefined?{method}:json(method,data)),
     milestoneStudio: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/milestone-studio"+path,data===undefined?{method}:json(method,data)),
     voiceActivity: (file:File) => {const form=new FormData();form.append("audio",file);return request<JsonObject>("/milestone-studio/voice-activity",{method:"POST",body:form});},
     agentPlan: (data:JsonObject,execute=false) => request<JsonObject>("/local-operations/agent-plan"+(execute?"/execute":""),json("POST",data)),

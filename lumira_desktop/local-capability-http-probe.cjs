@@ -24,7 +24,7 @@ async function main() {
       init.body = JSON.stringify(value);
     }
     const response = await fetch(base + path, init).catch(error => {throw new Error(path + ": " + error.message);});
-    assert.ok(response.ok, path + ': HTTP ' + response.status);
+    if (!response.ok) throw new Error(path + ': HTTP ' + response.status + ' ' + (await response.text()).slice(0,300));
     return response.json();
   }
   try {
@@ -165,6 +165,25 @@ async function main() {
     assert.equal(checked.job.result.executed,false);
     const proposal=await call('/local-operations/agent-plan','POST',{independent:true,tasks:[{agent:'planner_agent',task:'Plan a study project'}]});
     assert.equal(proposal.executed,false);
+    if(process.platform==='win32'){
+      const opened=await call('/desktop-tools/companion','POST',{confirmed:true});
+      const owned='/desktop-tools/companion/'+opened.session_id;
+      try{
+        assert.ok(opened.view.visible && opened.pid>0);
+        assert.equal((await call('/desktop-tools/companion')).session_id,opened.session_id);
+        const result=await call(owned+'/automate','POST',{confirmed:true,steps:[{action:'set',text:'Read'},{action:'append',text:' and recall'},{action:'count'},{action:'assert_word_count',expected:3}]});
+        assert.ok(result.success);
+        assert.equal(result.view.displayed_status,'Words: 3');
+        const observed=await call(owned);
+        assert.ok(observed.view.widgets.some(x=>x.role==='editable_text'&&x.visible));
+      }finally{assert.equal((await call(owned+'/close','POST',{confirmed:true})).closed,true);}
+    }
+    const localRelease=await call('/desktop-tools/release','POST',{confirmed:true,title:'Study release',notes:'Review equations'});
+    assert.equal(localRelease.tests_passed,4);
+    const released=await fetch(base+'/artifacts/'+localRelease.artifact.artifact_id+'/content');
+    assert.ok(released.ok&&Buffer.from(await released.arrayBuffer()).subarray(0,2).toString()==='PK');
+    const preview=await fetch(base+'/desktop-tools/release/'+localRelease.artifact.artifact_id+'/preview');
+    assert.ok(preview.ok&&preview.headers.get('content-security-policy').includes('sandbox')&&(await preview.text()).includes('Review equations'));
     console.log('LOCAL_CAPABILITY_HTTP_PROBE_OK');
   } finally {
     server.closeAllConnections();
