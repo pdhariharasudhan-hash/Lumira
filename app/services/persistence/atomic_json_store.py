@@ -2,6 +2,7 @@ import json
 import math
 import os
 import tempfile
+import time
 from copy import deepcopy
 from pathlib import Path
 from threading import RLock
@@ -105,7 +106,17 @@ class AtomicJsonStore:
                 self._decode(temporary_path.read_text(encoding="utf-8"))
             except (ValueError, RecursionError) as exc:
                 raise PersistenceIntegrityError("Stored data must be unambiguous, finite JSON") from exc
-            os.replace(temporary_path, self.path)
+            # Windows scanners can briefly retain a sharing lock on a file.
+            # Retry only explicit sharing/lock violations, never access-denied
+            # or an arbitrary write failure. The old document remains intact.
+            for attempt in range(5):
+                try:
+                    os.replace(temporary_path, self.path)
+                    break
+                except OSError as exc:
+                    if getattr(exc, "winerror", None) not in (32, 33) or attempt == 4:
+                        raise
+                    time.sleep(0.025 * (2 ** attempt))
         finally:
             if temporary_path is not None and temporary_path.exists():
                 temporary_path.unlink()

@@ -255,3 +255,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### 2026-12-17: grid puzzle lab
 - Added educational board-state inspection and puzzle solver with turn playback, wall avoidance and two-token coordination. Five simulation scopes are separately recorded; physical verification remains 85/99. See docs/study_grid_acceptance.md.
+
+
+### 2026-12-17: checkpoint persistence hardening
+- Bounded retry on Windows sharing violations and cancellation of orphan diagnostic jobs. 15 persistence tests and isolated recovery regression passed. Intermittent 503 root cause remains unconfirmed. Docker daemon unavailable; verified inventory remains 85/99.

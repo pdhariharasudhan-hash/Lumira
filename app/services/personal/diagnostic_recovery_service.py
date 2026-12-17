@@ -53,6 +53,7 @@ class DiagnosticRecovery:
         return self.store.update(update,[])
     def run(self,identifier,source):
         digest=self.digest(source)
+        launched=[]
         def update(data):
             row=next((r for r in self.validate(data) if r["id"]==identifier),None)
             if row is None: raise KeyError("Checkpoint not found")
@@ -61,9 +62,20 @@ class DiagnosticRecovery:
             if row["state"] not in {"pending","interrupted","failed","cancelled","timed_out"} or row["attempts"]>=3:
                 raise ValueError("Checkpoint cannot be retried")
             job=DiagnosticJobs.start(source)
+            launched.append(job["id"])
             row.update(job_id=job["id"],state="running",attempts=row["attempts"]+1)
             return {"checkpoint":dict(row),"job":job}
-        return self.store.update(update,[])
+        try:
+            return self.store.update(update,[])
+        except (OSError, PersistenceIntegrityError):
+            # A failed checkpoint commit must not leave a newly started job
+            # detached from its durable checkpoint. Cancel only that job.
+            for job_id in launched:
+                try:
+                    DiagnosticJobs.cancel(job_id)
+                except KeyError:
+                    pass
+            raise
     def status(self,identifier):
         def update(data):
             row=next((r for r in self.validate(data) if r["id"]==identifier),None)
