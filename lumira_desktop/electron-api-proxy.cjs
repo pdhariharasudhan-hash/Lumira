@@ -12,6 +12,10 @@ const API_ROOTS = new Set([
 // The new local-library, calendar, audit and learning controls use narrowly
 // scoped paths instead of forwarding every route under broad namespaces.
 const LOCAL_PATHS = [
+  [/^\/local-operations\/agent-plan\/execute$/, ['POST']],
+  [/^\/milestone-studio\/(?:image|video|voice-activity|checkpoints)$/, ['POST']],
+  [/^\/milestone-studio\/checkpoints(?:\/[0-9a-f-]{36})?$/, ['GET']],
+  [/^\/milestone-studio\/checkpoints\/[0-9a-f-]{36}\/run$/, ['POST']],
   [/^\/local-operations\/(?:resources|skills)$/, ['GET']],
   [/^\/local-operations\/(?:resources|python-review|agent-plan)$/, ['POST']],
   [/^\/local-operations\/skills\/[A-Za-z0-9_-]+\/review$/, ['POST']],

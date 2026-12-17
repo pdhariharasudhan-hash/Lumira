@@ -54,6 +54,9 @@ function json(method: string, body: unknown): RequestInit {
 }
 
 export const api = {
+    milestoneStudio: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/milestone-studio"+path,data===undefined?{method}:json(method,data)),
+    voiceActivity: (file:File) => {const form=new FormData();form.append("audio",file);return request<JsonObject>("/milestone-studio/voice-activity",{method:"POST",body:form});},
+    agentPlan: (data:JsonObject,execute=false) => request<JsonObject>("/local-operations/agent-plan"+(execute?"/execute":""),json("POST",data)),
     localWorkbench: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/local-workbench"+path,data===undefined?{method}:json(method,data)),
     personalDailyBriefing: (offset: number) => request<JsonObject>("/personal-os/briefing?offset_minutes="+offset),
     personalCheckIn: (offset: number) => request<JsonObject>("/personal-os/check-in",json("POST",{offset_minutes:offset,hour:7})),

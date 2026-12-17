@@ -113,6 +113,7 @@ from app.routes.plugins import router as plugins_router
 from app.routes.personal_os import router as personal_os_router
 from app.routes.local_operations import router as local_operations_router
 from app.routes.local_workbench import router as local_workbench_router
+from app.routes.milestone_studio import router as milestone_studio_router
 
 
 ROUTERS = [
@@ -165,6 +166,7 @@ ROUTERS = [
     (personal_os_router, ["Personal OS"]),
     (local_operations_router, ["Local Operations"]),
     (local_workbench_router, ["Local Workbench"]),
+    (milestone_studio_router, ["Milestone Studio"]),
 ]
 
 

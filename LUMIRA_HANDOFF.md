@@ -236,3 +236,8 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 - Verified 70/99 capabilities, including five scoped local workbench capabilities. See docs/local_workbench_milestone_acceptance.md.
 - Backend 31 passed, UI 7 passed, production build and lint passed. Original Agent optimization remains TESTED (preview only). No live email, passive voice capture or arbitrary OS process control.
 - Source commit excludes runtime memory and generated personal artifacts.
+
+
+### 2026-12-17: milestone 75.76%
+- 75/99 verified capabilities. See docs/milestone_75_acceptance.md for exact local scope.
+- 40 backend tests, 8 UI tests, production build and lint passed. Packaged installer remains pending.

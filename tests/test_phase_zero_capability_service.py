@@ -39,10 +39,8 @@ def test_capabilities_without_complete_semantic_acceptance_are_not_overstated():
     assert by_name["Tool selection"]["status"] == "VERIFIED"
     assert "tests/test_agent_command_integration.py" in by_name["Tool selection"]["evidence"]
 
-    awaiting_integration = {
-        "Agent optimization",
-    }
-    assert all(by_name[name]["status"] == "TESTED" for name in awaiting_integration)
+    assert by_name["Multilingual speech recognition"]["status"] == "TESTED"
+    assert by_name["Autonomous software development"]["status"] == "TESTED"
     for name in {
         "Agent collaboration",
         "Agent communication",
@@ -143,5 +141,22 @@ def test_milestone_70_local_workbench_scopes_have_evidence():
         assert "tests/test_local_workbench.py" in entry["evidence"]
         assert "tests/test_local_capability_http_proxy.py" in entry["evidence"]
         assert all((root / path).is_file() for path in entry["evidence"])
-    assert by_name["Agent optimization"]["status"] == "TESTED"
+    assert by_name["Agent optimization"]["status"] == "VERIFIED"
     assert by_name["Multilingual speech recognition"]["status"] == "TESTED"
+
+
+def test_milestone_75_has_five_new_scoped_verified_capabilities():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    service = PhaseZeroCapabilityService()
+    summary = service.summary()
+    assert summary["total"] == 99
+    assert summary["verified"] >= 75
+    by_name = {x["capability"]: x for x in service.inventory()}
+    for name in ("Agent optimization", "Image generation", "Video generation", "Voice activity detection", "Desktop task execution and recovery"):
+        entry = by_name[name]
+        assert entry["status"] == "VERIFIED"
+        assert {"tests/test_milestone_75_acceptance.py", "tests/test_local_capability_http_proxy.py", "lumira_desktop/src/__tests__/MilestoneStudioPanel.test.tsx", "docs/milestone_75_acceptance.md"}.issubset(entry["evidence"])
+        assert all((root / path).is_file() for path in entry["evidence"])
+    for name in ("Wake-word detection", "Continuous voice interaction", "Speaker recognition", "Windows application control"):
+        assert by_name[name]["status"] == "BLOCKED"

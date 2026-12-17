@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from app.services.personal.local_operations_service import LocalResourceControl, inspect_python, optimize_independent_tasks
 from app.services.persistence.atomic_json_store import PersistenceIntegrityError
 
@@ -49,6 +49,22 @@ def agent_plan(request:IndependentTasks):
     if request.independent is not True:
         raise HTTPException(409,"Only independent tasks may be reordered")
     return perform(lambda:optimize_independent_tasks(request.tasks))
+
+class ExecuteIndependent(IndependentTasks):
+    confirmed: StrictBool
+    order: list[StrictInt] = Field(min_length=1,max_length=3)
+
+@router.post("/agent-plan/execute")
+def execute_agent_plan(request:ExecuteIndependent):
+    if request.confirmed is not True or request.independent is not True:
+        raise HTTPException(409,"Explicit confirmation of independent tasks required")
+    plan=perform(lambda:optimize_independent_tasks(request.tasks))
+    if plan["state"]!="preview" or plan["order"]!=request.order:
+        raise HTTPException(409,"Plan unavailable or changed; preview again")
+    from app.routes.agents import collaborate_agents, CollaborationRequest
+    result=collaborate_agents(CollaborationRequest(tasks=[request.tasks[i] for i in plan["order"]]))
+    return {**result,"applied_order":plan["order"],"plan":plan,"policy_changed":False,
+            "executed":bool(result.get("results"))}
 
 @router.get("/skills")
 def skills(q:str=""):

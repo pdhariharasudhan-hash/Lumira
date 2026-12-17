@@ -7,3 +7,5 @@ python-multipart==0.0.32
 pypdf==5.4.0
 requests==2.32.3
 uvicorn==0.34.0
+imageio-ffmpeg==0.6.0
+webrtcvad-wheels==2.0.14

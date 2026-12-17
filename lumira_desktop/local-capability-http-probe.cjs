@@ -143,6 +143,28 @@ async function main() {
       const audio=await fetch(base+'/artifacts/'+speech.artifact.artifact_id+'/content');
       assert.ok(audio.ok && Buffer.from(await audio.arrayBuffer()).subarray(0,4).toString()==='RIFF');
     }
+    const visual=await call('/milestone-studio/image','POST',{scene:'waves',palette:'forest'});
+    assert.equal(visual.format,'png');
+    const png=await fetch(base+'/artifacts/'+visual.artifact.artifact_id+'/content');
+    assert.ok(png.ok&&Buffer.from(await png.arrayBuffer()).subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));
+    const movie=await call('/milestone-studio/video','POST',{scene:'orbit',palette:'ocean',seconds:1});
+    const mp4=await fetch(base+'/artifacts/'+movie.artifact.artifact_id+'/content');
+    assert.ok(mp4.ok&&Buffer.from(await mp4.arrayBuffer()).subarray(4,8).toString()==='ftyp');
+    const wav=Buffer.alloc(32044);wav.write('RIFF',0);wav.writeUInt32LE(32036,4);wav.write('WAVEfmt ',8);
+    wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(32000,40);
+    const recording=new FormData();recording.append('audio',new Blob([wav],{type:'audio/wav'}),'silence.wav');
+    assert.equal((await call('/milestone-studio/voice-activity','POST',recording)).speech_candidate_ms,0);
+    const cpSource='x=1';
+    const cp=(await call('/milestone-studio/checkpoints','POST',{source:cpSource})).checkpoint;
+    assert.equal(cp.state,'pending');
+    const cpUrl='/milestone-studio/checkpoints/'+cp.id;
+    let checked=await call(cpUrl+'/run','POST',{source:cpSource,confirmed:true});
+    const cpDeadline=Date.now()+20000;
+    while(checked.checkpoint.state==='running'&&Date.now()<cpDeadline){await new Promise(r=>setTimeout(r,100));checked=await call(cpUrl);}
+    assert.equal(checked.checkpoint.state,'completed');
+    assert.equal(checked.job.result.executed,false);
+    const proposal=await call('/local-operations/agent-plan','POST',{independent:true,tasks:[{agent:'planner_agent',task:'Plan a study project'}]});
+    assert.equal(proposal.executed,false);
     console.log('LOCAL_CAPABILITY_HTTP_PROBE_OK');
   } finally {
     server.closeAllConnections();
