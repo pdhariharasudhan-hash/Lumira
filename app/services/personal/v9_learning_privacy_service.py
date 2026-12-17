@@ -68,14 +68,18 @@ class StudyReview:
             row=next((r for r in rows if r["id"]==identifier),None)
             if row is None:raise KeyError("Card not found")
             if type(revision) is not int or revision!=row["revision"]:raise ValueError("Card changed")
-            correct=normalize(response)==normalize(row["answer"])
-            row["attempts"]+=1;row["correct"]+=int(correct);row["streak"]=row["streak"]+1 if correct else 0
-            row["revision"]+=1
-            row["due_at"]=(datetime.now(UTC)+timedelta(days=min(14,2**min(row["streak"]-1,4))) if correct else datetime.now(UTC)).isoformat()
+            result=self.grade_row(row,response)
             self.validate(data)
-            return {"success":True,"matched":correct,"reference_answer":row["answer"],"card":self.public(row),
-                    "feedback":"Text matched the saved answer." if correct else "Compare your response with the saved answer. Equivalent wording may also be correct."}
+            return result
         return self.store.update(mutate,self.default())
+    @classmethod
+    def grade_row(cls,row,response):
+        correct=normalize(response)==normalize(row["answer"])
+        row["attempts"]+=1;row["correct"]+=int(correct);row["streak"]=row["streak"]+1 if correct else 0
+        row["revision"]+=1
+        row["due_at"]=(datetime.now(UTC)+timedelta(days=min(14,2**min(row["streak"]-1,4))) if correct else datetime.now(UTC)).isoformat()
+        return {"success":True,"matched":correct,"reference_answer":row["answer"],"card":cls.public(row),
+                "feedback":"Text matched the saved answer." if correct else "Compare your response with the saved answer. Equivalent wording may also be correct."}
     def remove(self,identifier,revision):
         def mutate(data):
             rows=self.validate(data)

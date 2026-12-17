@@ -38,6 +38,7 @@ import { V9TracePanel } from "../components/Common/V9TracePanel";
 import { V9PortfolioPanel, V9ResearchComparePanel } from "../components/Common/V9PortfolioPanel";
 import { V9StudyPlanPanel } from "../components/Common/V9StudyPlanPanel";
 import { V9CheckSuitePanel } from "../components/Common/V9CheckSuitePanel";
+import { V9PracticeSessionPanel } from "../components/Common/V9PracticeSessionPanel";
 import { V9GeometryPanel } from "../components/Common/V9GeometryPanel";
 import { V9SkillsPanel } from "../components/Common/V9SkillsPanel";
 import { AdaptiveStudyPanel, ProductivityInsightPanel, WorkflowFeedbackPanel, EvidenceTypePanel, ProjectIdeaPanel } from "../components/Common/V9InsightsPanel";
@@ -2183,7 +2184,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
                 {name:"Electronics",content:<><ProjectWorkshopPanel /><IdeaStockPanel /><ProjectIdeaPanel /></>},
                 {name:"CAD",content:<V9GeometryPanel />},
                 {name:"Research",content:<><DocumentLibraryPanel /><ResearchAnalyticsPanel /><EvidenceTypePanel /><V9ResearchComparePanel /></>},
-                {name:"Studying",content:<><StudyReviewPanel /><AdaptiveStudyPanel /><V9StudyPlanPanel /><RevisionBuilderPanel /><StudyGridPanel /></>},
+                {name:"Studying",content:<><StudyReviewPanel /><AdaptiveStudyPanel /><V9StudyPlanPanel /><V9PracticeSessionPanel /><RevisionBuilderPanel /><StudyGridPanel /></>},
                 {name:"Creation",content:<MilestoneStudioPanel />},
                 {name:"Local tools",content:<><DesktopToolsPanel /><LocalVoiceDevicePanel /></>},
                 {name:"Privacy",content:<MemoryPrivacyPanel />}

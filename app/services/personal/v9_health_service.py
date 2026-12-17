@@ -9,6 +9,7 @@ from app.services.personal.project_workshop_service import ComponentInventory
 from app.services.personal.v9_skills_service import LocalSkills
 from app.services.personal.v9_insight_service import WorkflowFeedback
 from app.services.personal.v9_portfolio_service import Milestones
+from app.services.creator.v9_geometry_revisions import GeometryRevisions
 from app.services.knowledge.personal_library_service import PersonalLibraryService
 from app.services.research.research_library_service import ResearchLibraryService
 from app.services.resources.resource_budget_service import ResourceBudgetService
@@ -24,6 +25,7 @@ SCHEMAS={
  "v9_skill_records.json":LocalSkills.validate,
  "v9_workflow_feedback.json":WorkflowFeedback.validate,
  "v9_milestones.json":Milestones.validate,
+ "v9_geometry_revisions.json":GeometryRevisions.validate,
  "personal_library.json":PersonalLibraryService._validate,
  "research_library.json":ResearchLibraryService._validate,
 }

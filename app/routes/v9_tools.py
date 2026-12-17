@@ -59,3 +59,21 @@ def export(body:Export):
 @router.post("/idea-stock")
 def idea_stock(body:Ideas):
     return perform(lambda:compare_inventory(body.model_dump()["ideas"]))
+
+
+class PracticeResponse(Strict):
+    id:str=Field(min_length=36,max_length=36)
+    revision:StrictInt
+    response:str=Field(min_length=1,max_length=500)
+class PracticeSubmit(Confirm):
+    preview_token:str=Field(pattern=r"^[a-f0-9]{64}$")
+    responses:list[PracticeResponse]=Field(min_length=1,max_length=12)
+@router.get("/practice")
+def practice_preview(subject:str|None=None,limit:int=5):
+    from app.services.personal.v9_practice_session import preview
+    return perform(lambda:preview(subject,limit))
+@router.post("/practice")
+def practice_submit(body:PracticeSubmit):
+    from app.services.personal.v9_practice_session import submit
+    require(body)
+    return perform(lambda:submit(body.preview_token,[r.model_dump() for r in body.responses]))

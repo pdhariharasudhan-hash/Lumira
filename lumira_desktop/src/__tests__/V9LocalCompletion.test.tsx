@@ -1,0 +1,47 @@
+import {cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {afterEach,expect,it,vi} from "vitest";
+import {api} from "../api/client";
+import {V9PracticeSessionPanel} from "../components/Common/V9PracticeSessionPanel";
+import {V9GeometryPanel} from "../components/Common/V9GeometryPanel";
+import {V9ResearchComparePanel} from "../components/Common/V9PortfolioPanel";
+vi.mock("../api/client",()=>({api:{v9Tools:vi.fn(),v9Creation:vi.fn(),v9Portfolio:vi.fn(),artifactContentUrl:(id:string)=>"/artifacts/"+id+"/content"}}));
+afterEach(()=>{cleanup();vi.resetAllMocks();vi.restoreAllMocks();});
+it("requires explicit submission after answering both practice cards",async()=>{
+ vi.spyOn(window,"confirm").mockReturnValue(true);
+ vi.mocked(api.v9Tools).mockResolvedValueOnce({preview_token:"token",questions:[{id:"a",revision:1,subject:"Math",question:"2+2"},{id:"b",revision:1,subject:"Math",question:"3+3"}]}).mockResolvedValueOnce({matched:2,attempts:2,results:[{id:"a",question:"2+2",feedback:"Matched",reference_answer:"4"}]});
+ render(<V9PracticeSessionPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Prepare practice session"}));await screen.findByText("Math: 2+2");
+ fireEvent.change(screen.getByLabelText("Your practice response"),{target:{value:"4"}});
+ fireEvent.click(screen.getByRole("button",{name:"Next card"}));
+ expect((screen.getByRole("button",{name:"Check and save session"}) as HTMLButtonElement).disabled).toBe(true);
+ fireEvent.change(screen.getByLabelText("Your practice response"),{target:{value:"6"}});
+ fireEvent.click(screen.getByRole("button",{name:"Check and save session"}));
+ expect(await screen.findByText("2 of 2 responses matched saved answers.")).toBeTruthy();
+ expect(api.v9Tools).toHaveBeenCalledWith("/practice","POST",{preview_token:"token",responses:[{id:"a",revision:1,response:"4"},{id:"b",revision:1,response:"6"}],confirmed:true});
+});
+it("previews a text primitive and saves a reviewed revision",async()=>{
+ vi.spyOn(window,"confirm").mockReturnValue(true);
+ vi.mocked(api.v9Creation).mockResolvedValueOnce({shape:"pyramid",dimensions:[3,4,6],vertices:[],faces:[],volume:24,edges:8}).mockResolvedValueOnce({revision:{id:"r1",name:"Geometry",revision:1}}).mockResolvedValueOnce({items:[{id:"r1",name:"Geometry",revision:1}]});
+ render(<V9GeometryPanel/>);
+ fireEvent.change(screen.getByLabelText("Primitive description"),{target:{value:"pyramid 3 x 4 x 6"}});
+ fireEvent.click(screen.getByRole("button",{name:"Preview text primitive"}));
+ await screen.findByText(/Volume: 24.00/);
+ fireEvent.change(screen.getByLabelText("Design name"),{target:{value:"Geometry"}});
+ fireEvent.click(screen.getByRole("button",{name:"Save design revision"}));
+ expect(await screen.findByText("Saved revision 1")).toBeTruthy();
+ expect(api.v9Creation).toHaveBeenCalledWith("/revisions","POST",{shape:"pyramid",width:3,depth:4,height:6,name:"Geometry",parent_id:null,confirmed:true});
+});
+it("exports only reviewed local source references with their fingerprints",async()=>{
+ vi.spyOn(window,"confirm").mockReturnValue(true);
+ vi.mocked(api.v9Portfolio).mockResolvedValueOnce({items:[{id:"a",title:"A"},{id:"b",title:"B"}]}).mockResolvedValueOnce({sources:[{id:"a",citation:"S1",title:"A",sha256:"hash-a"},{id:"b",citation:"S2",title:"B",sha256:"hash-b"}]}).mockResolvedValueOnce({artifact:{artifact_id:"report"}});
+ render(<V9ResearchComparePanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Load local document labels"}));fireEvent.click(await screen.findByLabelText("A"));fireEvent.click(screen.getByLabelText("B"));
+ fireEvent.change(screen.getByLabelText("Research comparison topic"),{target:{value:"angles"}});
+ fireEvent.click(screen.getByRole("button",{name:"Compare selected sources"}));
+ await screen.findByLabelText("Review note for S1");
+ fireEvent.change(screen.getByLabelText("Review note for S1"),{target:{value:"Check date"}});
+ fireEvent.change(screen.getByLabelText("Review note for S2"),{target:{value:"Compare context"}});
+ fireEvent.click(screen.getByRole("button",{name:"Export reviewed research report"}));
+ expect(await screen.findByRole("link",{name:"Save reviewed report"})).toBeTruthy();
+ expect(api.v9Portfolio).toHaveBeenCalledWith("/research-report","POST",{query:"angles",reviews:[{id:"a",sha256:"hash-a",status:"needs_review",note:"Check date"},{id:"b",sha256:"hash-b",status:"needs_review",note:"Compare context"}],confirmed:true});
+});

@@ -113,7 +113,7 @@ async function main(){
    assert.equal(ideas.ideas.length,6);
    const health=await fetch(base+'/v9-assurance/diagnostics');
    assert.equal(health.status,200);
-   assert.equal((await health.json()).stores.length,8);
+   assert.equal((await health.json()).stores.length,9);
    const resources=await fetch(base+'/v9-assurance/resource-review');
    assert.equal(resources.status,200);
    assert.equal((await resources.json()).api_spending.status,'unavailable');
@@ -133,6 +133,13 @@ async function main(){
    assert.equal(suite.status,200);
    const check=await contextPost('/v9-assurance/check-suite/geometry',{confirmed:true});
    assert.equal(check.status,'passed');
+   const primitive=await contextPost('/v9-creation/primitive',{instruction:'pyramid 3 x 4 x 6'});
+   assert.equal(primitive.volume,24);
+   const revision=await contextPost('/v9-creation/revisions',{shape:'pyramid',width:3,depth:4,height:6,name:'Proxy geometry',parent_id:null,confirmed:true});
+   assert.equal(revision.revision.revision,1);
+   const practicePreview=await fetch(base+'/v9-tools/practice?limit=2');
+   assert.equal(practicePreview.status,200);
+   assert.ok(Array.isArray((await practicePreview.json()).questions));
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

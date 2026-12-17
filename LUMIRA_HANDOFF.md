@@ -321,3 +321,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### V9 fixed local checks: 67.07% scoped estimate
 - Six fixed check groups, real case results, live local status and stop between checks. 22 backend and four desktop tests passed; build and lint passed. See docs/v9_check_suite_acceptance.md.
+
+
+### V9 local CAD, practice and research milestone: 70.73% scoped estimate
+- Educational geometry revisions and STL export, atomic practice sessions, reviewed source reports. 31 backend and 11 desktop tests passed, build and lint passed. See docs/v9_local_completion_acceptance.md. Original inventory remains unchanged.

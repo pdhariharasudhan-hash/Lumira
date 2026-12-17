@@ -46,3 +46,19 @@ def documents():
 def compare(body:Compare):
     require(body)
     return perform(lambda:research_compare(body.query,body.identifiers))
+
+
+class SourceReview(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    id:str=Field(min_length=1,max_length=128)
+    sha256:str=Field(pattern=r"^[a-f0-9]{64}$")
+    status:Literal["reviewed","needs_review","not_reliable"]
+    note:str=Field(min_length=1,max_length=500)
+class Report(Confirm):
+    query:str=Field(min_length=1,max_length=300)
+    reviews:list[SourceReview]=Field(min_length=2,max_length=6)
+@router.post("/research-report")
+def research_report(body:Report):
+    from app.services.personal.v9_research_report import export_report
+    require(body)
+    return perform(lambda:export_report(body.query,[r.model_dump() for r in body.reviews]))
