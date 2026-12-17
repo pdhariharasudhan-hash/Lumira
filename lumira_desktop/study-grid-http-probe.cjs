@@ -67,6 +67,19 @@ async function main(){
    assert.equal(handoff.checkpoint.state.revision,1);
    const restored=await fetch(base+'/project-workshop/handoff?project=Proxy%20study%20project');
    assert.equal((await restored.json()).next_step,'Practice');
+   const practice=await contextPost('/v9-tools/study',{subject:'Math',question:'Three plus four?',answer:'7',confirmed:true});
+   const checked=await contextPost('/v9-tools/study/'+practice.card.id+'/attempt',{revision:1,response:'7',confirmed:true});
+   assert.equal(checked.matched,true);
+   const review=await fetch(base+'/v9-tools/study');
+   assert.equal((await review.json()).subjects[0].correct,1);
+   const privacy=await fetch(base+'/v9-tools/privacy');
+   const memoryRows=(await privacy.json()).items;
+   assert.ok(memoryRows.some(x=>x.project_id==='proxy study project'));
+   const exported=await contextPost('/v9-tools/privacy/export',{ids:[imported.items[0].id],confirmed:true});
+   assert.equal(exported.items.length,1);
+   assert.equal(exported.items[0].text,'Fractions');
+   const stockIdeas=await contextPost('/v9-tools/idea-stock',{ideas:[{title:'Recorded quantities',requirements:[{component_id:component.item.id,quantity:3}]}]});
+   assert.equal(stockIdeas.ideas[0].requirements[0].shortfall,1);
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

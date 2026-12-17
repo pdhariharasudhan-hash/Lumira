@@ -1,0 +1,61 @@
+from fastapi import APIRouter,HTTPException
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel,ConfigDict,Field,StrictBool,StrictInt
+from app.routes.personal_os import perform
+from app.services.personal.v9_learning_privacy_service import StudyReview,MemoryPrivacy,compare_inventory
+router=APIRouter(prefix="/v9-tools")
+class Strict(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+class Confirm(Strict):
+    confirmed:StrictBool
+class Card(Confirm):
+    subject:str=Field(min_length=1,max_length=80)
+    question:str=Field(min_length=1,max_length=300)
+    answer:str=Field(min_length=1,max_length=500)
+class Attempt(Confirm):
+    revision:StrictInt
+    response:str=Field(min_length=1,max_length=500)
+class Remove(Confirm):
+    revision:StrictInt
+class Recall(Confirm):
+    enabled:StrictBool
+class Export(Confirm):
+    ids:list[str]=Field(min_length=1,max_length=100)
+class Requirement(Strict):
+    component_id:str=Field(min_length=36,max_length=36)
+    quantity:StrictInt=Field(ge=1,le=10000)
+class Idea(Strict):
+    title:str=Field(min_length=1,max_length=160)
+    requirements:list[Requirement]=Field(min_length=1,max_length=20)
+class Ideas(Strict):
+    ideas:list[Idea]=Field(min_length=1,max_length=10)
+def require(body):
+    if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
+@router.get("/study")
+def study():return perform(StudyReview().list)
+@router.post("/study")
+def add(body:Card):
+    require(body)
+    return perform(lambda:{"success":True,"card":StudyReview().add(**body.model_dump(exclude={"confirmed"}))})
+@router.post("/study/{identifier}/attempt")
+def attempt(identifier:str,body:Attempt):
+    require(body)
+    return perform(lambda:StudyReview().attempt(identifier,body.revision,body.response))
+@router.post("/study/{identifier}/remove")
+def remove(identifier:str,body:Remove):
+    require(body)
+    return perform(lambda:StudyReview().remove(identifier,body.revision))
+@router.get("/privacy")
+def privacy():return perform(MemoryPrivacy().overview)
+@router.post("/privacy/{identifier}/recall")
+def recall(identifier:str,body:Recall):
+    require(body)
+    return perform(lambda:MemoryPrivacy().recall(identifier,body.enabled))
+@router.post("/privacy/export")
+def export(body:Export):
+    require(body)
+    result=perform(lambda:MemoryPrivacy().export(body.ids))
+    return JSONResponse(result,headers={"Cache-Control":"no-store","Content-Disposition":"attachment; filename=selected-memories.json"})
+@router.post("/idea-stock")
+def idea_stock(body:Ideas):
+    return perform(lambda:compare_inventory(body.model_dump()["ideas"]))

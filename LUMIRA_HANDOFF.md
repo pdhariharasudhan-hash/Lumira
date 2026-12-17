@@ -279,3 +279,8 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 ### V9 expansion: project workshop
 - Six heuristic planning approaches, confirmed manual component inventory, project handoffs with persisted next step and revision checks.
 - 23 backend and 5 UI tests passed, build and lint passed. See docs/v9_project_workshop_acceptance.md. Original inventory unchanged.
+
+
+### V9 expansion: study review, privacy, inventory comparison, workspaces
+- Added explicit local practice cards, recall control and selected export, user-reviewed stock comparison, and six manual workspace views.
+- 29 backend tests and nine UI tests passed. See docs/v9_learning_privacy_acceptance.md. Original inventory unchanged.
