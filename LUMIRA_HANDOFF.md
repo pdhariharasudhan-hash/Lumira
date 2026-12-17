@@ -268,3 +268,9 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 ### 2026-12-17: milestone 88.89% (scoped)
 - 88/99 scoped entries. Actual native Electron revision preview isolation and local battery sensor to owned visible software indicator. See docs/milestone_88_acceptance.md for limits. General OS sandbox, external IoT and physical actuators remain unverified.
 - 8 backend tests and 6 UI tests passed, build and lint passed.
+
+
+### V9 expansion: foundation batch
+- Preserved 88/99 scoped original inventory. Separate 41-family audit: docs/v9_expansion_audit.md.
+- Added universal local command center and reviewed project-scoped context import, correction and search.
+- 23 backend and 5 UI tests passed; production build and lint passed. See docs/v9_foundation_acceptance.md.

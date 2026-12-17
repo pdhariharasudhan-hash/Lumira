@@ -44,6 +44,19 @@ async function main(){
        assert.equal((await observed.json()).view.power_indicator,'Battery rule: attention');
      }finally{assert.equal((await post(owned+'/close',{confirmed:true})).closed,true);}
    }
+   const center=await fetch(base+'/command-center');
+   assert.equal(center.status,200);
+   assert.ok((await center.json()).sections.memory);
+   const context={project:'Proxy study project',source:'test fixture',records:[{kind:'study',title:'Topic',text:'Fractions',historical:true}]};
+   async function contextPost(path,data){
+     const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+     assert.equal(r.status,200);return r.json();
+   }
+   const reviewed=await contextPost('/command-center/import/preview',context);
+   const imported=await contextPost('/command-center/import/apply',{...context,preview_token:reviewed.preview_token,selected:[0],confirmed:true});
+   assert.equal(imported.count,1);
+   const memory=await fetch(base+'/command-center/memory?project=Proxy%20study%20project');
+   assert.equal((await memory.json()).items[0].text,'Fractions');
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

@@ -54,6 +54,8 @@ function json(method: string, body: unknown): RequestInit {
 }
 
 export const api = {
+    commandCenter: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/command-center"+path,data===undefined?{method}:json(method,data)),
+    removeImportedMemory: (id:string) => request<JsonObject>("/personal-os/memory/"+encodeURIComponent(id)+"/remove",json("POST",{confirmed:true})),
     buildRevisionApp: (data:JsonObject) => request<JsonObject>("/revision-builder/develop",json("POST",data)),
     studyGrid: (rows:string[]) => request<JsonObject>("/study-grid/solve",json("POST",{rows})),
     localShapeRecognition: (file:File) => {const form=new FormData();form.append("image",file);form.append("confirmed","true");return request<JsonObject>("/local-voice-device/shapes",{method:"POST",body:form});},

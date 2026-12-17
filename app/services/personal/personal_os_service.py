@@ -30,8 +30,15 @@ class PersonalMemory:
         ids = set()
         for row in rows:
             try:
-                if not isinstance(row, dict) or set(row) != {"id", "kind", "title", "text", "tags", "recall", "created_at"}:
+                base={"id", "kind", "title", "text", "tags", "recall", "created_at"}
+                scoped={"project_id","source","historical"}
+                if not isinstance(row,dict) or set(row) not in (base,base|scoped):
                     raise ValueError()
+                if "project_id" in row:
+                    if (not isinstance(row["project_id"],str) or not 1<=len(row["project_id"])<=100 or row["project_id"]!=row["project_id"].casefold()
+                        or not isinstance(row["source"],str) or not 1<=len(row["source"])<=160
+                        or type(row["historical"]) is not bool or row["recall"] is not False):
+                        raise ValueError()
                 identifier = row["id"]
                 if str(UUID(identifier)) != identifier or identifier in ids:
                     raise ValueError()
@@ -83,12 +90,14 @@ class PersonalMemory:
             return {"removed": identifier}
         return self.store.update(update, self.default())
 
-    def list(self, query="", *, recall_only=False, limit=50):
+    def list(self, query="", *, recall_only=False, limit=50, project_id=None):
         if not isinstance(query, str) or len(query) > 500 or type(limit) is not int or not 1 <= limit <= self.LIMIT:
             raise ValueError("Invalid memory query")
         terms = set(re.findall(r"[\w-]+", query.casefold())) - {"the", "a", "an", "i", "my", "to", "is", "of", "and", "what", "about", "me", "do", "you", "tell"}
         matches = []
         for row in reversed(self.validate(self.store.read(self.default()))):
+            if project_id is not None and row.get("project_id")!=project_id:
+                continue
             if recall_only and not row["recall"]:
                 continue
             tokens = set(re.findall(r"[\w-]+", " ".join([row["title"], row["text"], *row["tags"]]).casefold()))
@@ -168,7 +177,7 @@ class DailyAssistant:
             entry["completed"] += sum(t["status"] == "completed" for t in workflow["tasks"])
         for item in projects.values():
             item["percent"] = round(100 * item["completed"] / item["total"]) if item["total"] else 0
-        study = [r for r in PersonalMemory().list(limit=500) if r["kind"] == "study"][:5]
+        study = [r for r in PersonalMemory().list(limit=500) if r["kind"] == "study" and not r.get("historical") and not r.get("project_id")][:5]
         reminders = [r for r in ReminderService().list()["reminders"] if r["status"] != "cancelled" and self.deadline(r["due_at"], tz) < end]
         return redact_sensitive_value({"success": True, "date": start.date().isoformat(), "calendar": CalendarService().list(start.isoformat(), end.isoformat()),
             "due_today": due[:100], "overdue": overdue[:100], "due_count": len(due), "overdue_count": len(overdue),
