@@ -296,3 +296,8 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### V9 reusable skills and task workspaces
 - Reusable named trusted local skills with receipts, confirmed cross-project retrieval, discoverable handoffs and six requested workspaces. 27 backend and nine desktop tests passed; build and lint passed. See docs/v9_skills_workspace_acceptance.md.
+
+
+### V9 local insight milestone: 60.98% scoped planning score
+- Added adaptive mathematics practice, task-history insights, reviewed receipt-linked workflow improvements, typed local evidence and six educational software project alternatives.
+- 27 backend and seven UI tests passed; build and lint passed. See docs/v9_insight_acceptance.md. This is an equal-family scoped estimate, not full requirement acceptance. Original inventory unchanged.

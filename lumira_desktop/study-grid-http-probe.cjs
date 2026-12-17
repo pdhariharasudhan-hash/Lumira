@@ -101,6 +101,16 @@ async function main(){
    assert.equal(selectedMemories.items[0].text,'Fractions');
    const handoffs=await fetch(base+'/v9-skills/handoffs');
    assert.equal((await handoffs.json()).items[0].project,'proxy study project');
+   const practiceAdvice=await fetch(base+'/v9-insights/study?topic=fractions');
+   assert.ok((await practiceAdvice.json()).exercise.answer);
+   const insights=await fetch(base+'/v9-insights/productivity');
+   assert.equal(insights.status,200);
+   const savedFeedback=await contextPost('/v9-insights/feedback',{receipt_id:skillRun.receipt.id,note:'Review dimensions',checklist:['Check units'],confirmed:true});
+   assert.equal(savedFeedback.item.operation,'geometry');
+   const sourceEvidence=await contextPost('/v9-insights/evidence',{kind:'tool_result',reference:skillRun.receipt.id,confirmed:true});
+   assert.equal(sourceEvidence.evidence.value.state,'passed');
+   const ideas=await contextPost('/v9-insights/ideas',{interests:['coding'],skills:['logic'],budget:0,components:[],confirmed:true});
+   assert.equal(ideas.ideas.length,6);
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

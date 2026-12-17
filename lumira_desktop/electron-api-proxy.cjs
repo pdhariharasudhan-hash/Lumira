@@ -12,6 +12,10 @@ const API_ROOTS = new Set([
 // The new local-library, calendar, audit and learning controls use narrowly
 // scoped paths instead of forwarding every route under broad namespaces.
 const LOCAL_PATHS = [
+  [/^\/v9-insights\/(?:study|productivity|sources)$/, ['GET']],
+  [/^\/v9-insights\/feedback$/, ['GET','POST']],
+  [/^\/v9-insights\/(?:ideas|evidence)$/, ['POST']],
+  [/^\/v9-insights\/feedback\/[0-9a-f-]{36}\/remove$/, ['POST']],
   [/^\/v9-skills(?:\/(?:project-spaces|handoffs))?$/, ['GET']],
   [/^\/v9-skills\/(?:register|project-search)$/, ['POST']],
   [/^\/v9-skills\/[0-9a-f-]{36}\/(?:run|remove)$/, ['POST']],

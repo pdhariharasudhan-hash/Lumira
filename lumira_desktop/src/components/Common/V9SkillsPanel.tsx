@@ -5,6 +5,7 @@ const obj=(v:unknown):JsonObject=>v&&typeof v==="object"&&!Array.isArray(v)?v as
 export function V9SkillsPanel(){
  const [data,setData]=useState<JsonObject|null>(null),[name,setName]=useState(""),[operation,setOperation]=useState("grid"),[skill,setSkill]=useState(""),[board,setBoard]=useState("A#..\n...a\n...."),[shape,setShape]=useState("cuboid"),[width,setWidth]=useState(3),[depth,setDepth]=useState(4),[height,setHeight]=useState(5),[objective,setObjective]=useState(""),[result,setResult]=useState<JsonObject|null>(null);
  const [spaces,setSpaces]=useState<string[]>([]),[selected,setSelected]=useState<string[]>([]),[query,setQuery]=useState(""),[matches,setMatches]=useState<JsonObject[]>([]),[handoffs,setHandoffs]=useState<JsonObject[]>([]),[handoff,setHandoff]=useState<JsonObject|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const [feedback,setFeedback]=useState<JsonObject[]>([]);
  const pending=useRef(false);
  async function run(fn:()=>Promise<void>){if(pending.current)return;pending.current=true;setBusy(true);setError("");try{await fn();}catch(e){setError(e instanceof Error?e.message:"Local operation unavailable.");}finally{pending.current=false;setBusy(false);}}
  async function refresh(){setData(await api.v9Skills(""));}
@@ -23,6 +24,8 @@ export function V9SkillsPanel(){
  {active.operation==="geometry"&&<><label>Solid shape<select value={shape} onChange={e=>setShape(e.target.value)}><option value="cuboid">Cuboid</option><option value="pyramid">Pyramid</option><option value="triangular_prism">Triangular prism</option></select></label>
  <label>Width units<input type="number" min={1} max={30} value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label>Depth units<input type="number" min={1} max={30} value={depth} onChange={e=>setDepth(Number(e.target.value))}/></label><label>Height units<input type="number" min={1} max={30} value={height} onChange={e=>setHeight(Number(e.target.value))}/></label></>}
  {active.operation==="study"&&<label>Study objective<textarea maxLength={1000} value={objective} onChange={e=>setObjective(e.target.value)}/></label>}
+ <button onClick={()=>void run(async()=>setFeedback(arr((await api.v9Insights("/feedback")).items)))}>Load reviewed improvements for this operation</button>
+ {feedback.filter(r=>r.operation===active.operation&&r.evidence_available===true).map(r=><div key={String(r.id)}><p>Reviewed improvement: {String(r.note)}</p><ol>{Array.isArray(r.checklist)&&r.checklist.map((s,i)=><li key={i}>{String(s)}</li>)}</ol></div>)}
  <p>Plan: validate inputs; {String(contract?.description)}; validate output; save status receipt.</p>
  <button onClick={()=>{if(window.confirm("Run this fixed local skill with the displayed inputs?"))void run(async()=>{setResult(null);setResult(await api.v9Skills("/"+encodeURIComponent(skill)+"/run","POST",{inputs:payload,confirmed:true}));await refresh();});}}>Run confirmed skill</button>
  <button onClick={()=>{if(window.confirm("Remove this named skill? Existing status receipts are retained."))void run(async()=>{await api.v9Skills("/"+encodeURIComponent(skill)+"/remove","POST",{confirmed:true});setSkill("");setResult(null);await refresh();});}}>Remove named skill</button>

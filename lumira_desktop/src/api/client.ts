@@ -54,6 +54,7 @@ function json(method: string, body: unknown): RequestInit {
 }
 
 export const api = {
+    v9Insights: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/v9-insights"+path,data===undefined?{method}:json(method,data)),
     v9Skills: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/v9-skills"+path,data===undefined?{method}:json(method,data)),
     v9Creation: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/v9-creation"+path,data===undefined?{method}:json(method,data)),
     v9Assurance: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/v9-assurance"+path,data===undefined?{method}:json(method,data)),
