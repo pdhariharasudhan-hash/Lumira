@@ -41,6 +41,7 @@ import { V9CheckSuitePanel } from "../components/Common/V9CheckSuitePanel";
 import { V9PracticeSessionPanel } from "../components/Common/V9PracticeSessionPanel";
 import { V9MemoryReviewPanel } from "../components/Common/V9MemoryReviewPanel";
 import { V9SelectedBackupPanel } from "../components/Common/V9SelectedBackupPanel";
+import { V9ApproachRankPanel } from "../components/Common/V9ApproachRankPanel";
 import { V9GeometryPanel } from "../components/Common/V9GeometryPanel";
 import { V9SkillsPanel } from "../components/Common/V9SkillsPanel";
 import { AdaptiveStudyPanel, ProductivityInsightPanel, WorkflowFeedbackPanel, EvidenceTypePanel, ProjectIdeaPanel } from "../components/Common/V9InsightsPanel";
@@ -2183,7 +2184,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 			<V9Workspaces sections={[
                 {name:"Productivity",content:<><CommandCenterPanel /><PersonalOSPanel /><V9AssurancePanel /><V9HealthPanel /><V9SelectedBackupPanel /><V9CheckSuitePanel /><V9TracePanel /><ProductivityInsightPanel /><V9PortfolioPanel /></>},
                 {name:"Coding",content:<><LocalWorkbenchPanel /><V9SkillsPanel /><WorkflowFeedbackPanel /></>},
-                {name:"Electronics",content:<><ProjectWorkshopPanel /><IdeaStockPanel /><ProjectIdeaPanel /></>},
+                {name:"Electronics",content:<><ProjectWorkshopPanel /><V9ApproachRankPanel /><IdeaStockPanel /><ProjectIdeaPanel /></>},
                 {name:"CAD",content:<V9GeometryPanel />},
                 {name:"Research",content:<><DocumentLibraryPanel /><ResearchAnalyticsPanel /><EvidenceTypePanel /><V9ResearchComparePanel /></>},
                 {name:"Studying",content:<><StudyReviewPanel /><AdaptiveStudyPanel /><V9StudyPlanPanel /><V9PracticeSessionPanel /><RevisionBuilderPanel /><StudyGridPanel /></>},

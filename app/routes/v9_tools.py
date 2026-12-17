@@ -108,3 +108,27 @@ def apply_revoke(body:RecallRevoke):
 def privacy_inventory():
     from app.services.personal.v9_memory_review import inventory
     return perform(inventory)
+
+
+class ReviewedApproach(Strict):
+    id:str=Field(min_length=1,max_length=40)
+    method:str=Field(min_length=1,max_length=500)
+    minutes:StrictInt=Field(ge=1,le=1440)
+    cost:StrictInt=Field(ge=0,le=100000)
+    quality:StrictInt=Field(ge=1,le=5)
+    reusability:StrictInt=Field(ge=1,le=5)
+    automation:StrictInt=Field(ge=1,le=5)
+    complexity:StrictInt=Field(ge=1,le=5)
+    tools:list[str]=Field(max_length=20)
+class ReviewedComparison(Confirm):
+    objective:str=Field(min_length=1,max_length=1000)
+    priority:str=Field(min_length=1,max_length=40)
+    available_tools:list[str]=Field(max_length=20)
+    max_minutes:StrictInt=Field(ge=1,le=1440)
+    max_cost:StrictInt=Field(ge=0,le=100000)
+    candidates:list[ReviewedApproach]=Field(min_length=6,max_length=6)
+@router.post("/rank-approaches")
+def rank_reviewed(body:ReviewedComparison):
+    from app.services.personal.v9_approach_rank import rank_approaches
+    require(body)
+    return perform(lambda:rank_approaches(**body.model_dump(exclude={"confirmed"})))

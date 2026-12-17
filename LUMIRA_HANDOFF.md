@@ -333,3 +333,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### V9 selected backup: 73.17% scoped estimate
 - Selected recognized store export with recovery rehearsal. 24 backend, four desktop tests, build/lint passed.
+
+
+### V9 reviewed approach ranking
+- Constraint-aware comparison of six user-reviewed approaches. 22 backend and one desktop test passed; build and lint passed. Task optimization remains partial; scoped estimate 73.17%.
