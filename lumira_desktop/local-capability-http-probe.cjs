@@ -207,6 +207,11 @@ async function main() {
     const shapeForm=new FormData();shapeForm.append('image',new Blob([shapePng],{type:'image/png'}),'square.png');shapeForm.append('confirmed','true');
     const recognizedShapes=await call('/local-voice-device/shapes','POST',shapeForm);
     assert.deepEqual(recognizedShapes.objects.map(x=>x.kind),['square']);
+    const puzzle=await call('/study-grid/solve','POST',{rows:['A#..','...a','....']});
+    assert.equal(puzzle.state,'solved');
+    assert.equal(puzzle.moves,4);
+    const puzzleInfo=await call('/study-grid/inspect','POST',{rows:['A#..','...a','....']});
+    assert.equal(puzzleInfo.wall_count,1);
     console.log('LOCAL_CAPABILITY_HTTP_PROBE_OK');
   } finally {
     server.closeAllConnections();

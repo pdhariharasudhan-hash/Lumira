@@ -194,6 +194,9 @@ _MILESTONE_EVIDENCE = {
 _VERIFICATION_SCOPES = {'Wake-word detection': 'Explicitly uploaded English WAV greeting only; no live microphone or command activation.', 'Multilingual speech recognition': 'Cached local CPU tiny model; English and Spanish acceptance only.', 'Continuous voice interaction': 'Consecutive selected-recording turns with contextual reply; no live streaming.', 'Universal supported-device communication': 'Authenticated same-host laptop telemetry exchange; no external hardware validation.', 'Object recognition': 'Basic filled educational geometric shapes on selected PNG; no general vision or tracking.'}
 
 
+_EDUCATIONAL_SIMULATION_SCOPES = {'Environmental perception': 'Inspection of explicitly entered board cells only.', 'Navigation': 'Shortest route through an abstract puzzle board.', 'Obstacle avoidance': 'Avoidance of blocked cells in a fictional board.', 'Motion planning': 'Bounded discrete move sequence in a board game.', 'Multi-robot coordination': 'Two fictional tokens with shared-cell and swap checks.'}
+
+
 class PhaseZeroCapabilityService:
     """Expose the 99-capability inventory without overstating verification."""
 
@@ -227,6 +230,7 @@ class PhaseZeroCapabilityService:
                     "evidence": evidence,
                     "blocker": blocker,
                     **({"verification_scope": _VERIFICATION_SCOPES[name]} if name in _VERIFICATION_SCOPES else {}),
+                    **({"educational_simulation": {"status": "TESTED", "scope": _EDUCATIONAL_SIMULATION_SCOPES[name], "evidence": ["tests/test_study_grid.py", "tests/test_study_grid_proxy.py", "lumira_desktop/src/__tests__/StudyGridPanel.test.tsx", "docs/study_grid_acceptance.md"], "physical_verification": False}} if name in _EDUCATIONAL_SIMULATION_SCOPES else {}),
                 })
         return entries
 

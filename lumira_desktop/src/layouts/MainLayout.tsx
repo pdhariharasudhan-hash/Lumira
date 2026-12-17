@@ -26,6 +26,7 @@ import { LocalWorkbenchPanel } from "../components/Common/LocalWorkbenchPanel";
 import { MilestoneStudioPanel } from "../components/Common/MilestoneStudioPanel";
 import { DesktopToolsPanel } from "../components/Common/DesktopToolsPanel";
 import { LocalVoiceDevicePanel } from "../components/Common/LocalVoiceDevicePanel";
+import { StudyGridPanel } from "../components/Common/StudyGridPanel";
 import { ReminderInboxPanel } from "../components/Common/ReminderInboxPanel";
 import { CalendarPanel } from "../components/Common/CalendarPanel";
 import { BudgetPanel } from "../components/Common/BudgetPanel";
@@ -2167,6 +2168,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 			<MilestoneStudioPanel />
 			<DesktopToolsPanel />
 			<LocalVoiceDevicePanel />
+			<StudyGridPanel />
 			<PersonalTodoPanel />
 			<ReminderInboxPanel />
 			<CalendarPanel />

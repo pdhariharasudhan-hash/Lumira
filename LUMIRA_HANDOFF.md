@@ -251,3 +251,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 ### 2026-12-17: milestone 85.86% (scoped)
 - 85/99 scoped verified entries, including selected-recording voice recognition and turns, same-host telemetry and educational geometric shape recognition. See docs/milestone_85_acceptance.md.
 - 24 backend tests passed, one legacy device command test failed; 11 UI tests, production build and lint passed. External hardware and packaged installer remain pending.
+
+
+### 2026-12-17: grid puzzle lab
+- Added educational board-state inspection and puzzle solver with turn playback, wall avoidance and two-token coordination. Five simulation scopes are separately recorded; physical verification remains 85/99. See docs/study_grid_acceptance.md.

@@ -192,3 +192,12 @@ def test_milestone_85_has_explicit_scoped_evidence():
         assert all((root/path).is_file() for path in entry["evidence"])
     assert by_name["Sensor and actuator integration, including supported IoT automation"]["status"]!="VERIFIED"
     assert by_name["Sandboxing and isolation"]["status"]!="VERIFIED"
+
+
+def test_educational_simulation_does_not_inflate_physical_verification():
+    service=PhaseZeroCapabilityService()
+    rows=[x for x in service.inventory() if x.get("educational_simulation")]
+    assert len(rows)==5
+    assert all(x["status"]=="BLOCKED" for x in rows)
+    assert all(x["educational_simulation"]["status"]=="TESTED" and x["educational_simulation"]["physical_verification"] is False for x in rows)
+    assert service.summary()["verified"]==85
