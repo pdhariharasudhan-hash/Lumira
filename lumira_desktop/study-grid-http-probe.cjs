@@ -113,7 +113,7 @@ async function main(){
    assert.equal(ideas.ideas.length,6);
    const health=await fetch(base+'/v9-assurance/diagnostics');
    assert.equal(health.status,200);
-   assert.equal((await health.json()).stores.length,7);
+   assert.equal((await health.json()).stores.length,8);
    const resources=await fetch(base+'/v9-assurance/resource-review');
    assert.equal(resources.status,200);
    assert.equal((await resources.json()).api_spending.status,'unavailable');
@@ -122,6 +122,10 @@ async function main(){
    assert.ok((await traceIndex.json()).skills.some(x=>x.id===skillRun.receipt.id));
    const trace=await fetch(base+'/v9-trace/skill/'+skillRun.receipt.id);
    assert.equal((await trace.json()).receipt.state,'passed');
+   const milestone=await contextPost('/v9-portfolio/milestones',{project:'Proxy study project',phase:'Review',title:'Check fractions',acceptance:'Review notes',status:'planned',note:'Initial review',receipt_id:null,revision:null,confirmed:true});
+   const portfolio=await fetch(base+'/v9-portfolio?project=Proxy%20study%20project');
+   assert.equal(portfolio.status,200);
+   assert.equal((await portfolio.json()).milestones[0].id,milestone.item.id);
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

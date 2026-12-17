@@ -309,3 +309,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### V9 local excerpt import and execution history: 62.20% scoped estimate
 - Selected notes and flat chat message excerpts, stronger duplicate checks, and recorded workflow/skill execution timelines. 26 integrated backend and eight desktop tests passed; build and lint passed after type correction. See docs/v9_excerpt_trace_acceptance.md.
+
+
+### V9 portfolio milestone: 63.41% scoped estimate
+- Project boards and selected document comparison. 22 backend and two desktop tests passed, build/lint passed. See docs/v9_portfolio_acceptance.md.
