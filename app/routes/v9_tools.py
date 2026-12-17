@@ -132,3 +132,89 @@ def rank_reviewed(body:ReviewedComparison):
     from app.services.personal.v9_approach_rank import rank_approaches
     require(body)
     return perform(lambda:rank_approaches(**body.model_dump(exclude={"confirmed"})))
+
+
+class GoalCriterion(Strict):
+    description:str=Field(min_length=1,max_length=500)
+    status:str=Field(pattern="^(pending|accepted|rejected)$")
+    evidence:str=Field(max_length=1000)
+class GoalReview(Confirm):
+    objective:str=Field(min_length=1,max_length=500)
+    constraints:list[str]=Field(max_length=12)
+    criteria:list[GoalCriterion]=Field(min_length=1,max_length=12)
+class MilestoneDraft(Strict):
+    title:str=Field(min_length=1,max_length=160)
+    acceptance:str=Field(min_length=1,max_length=500)
+class HandoffDraft(Confirm):
+    comparison:ReviewedComparison
+    selected:str=Field(min_length=1,max_length=40)
+    milestones:list[MilestoneDraft]=Field(min_length=1,max_length=12)
+class StaticSource(Confirm):
+    language:str=Field(pattern="^(python|json)$")
+    source:str=Field(min_length=1,max_length=20000)
+@router.post("/goal-review")
+def goal_review(body:GoalReview):
+    from app.services.personal.v9_goal_review import review_goal
+    require(body)
+    return perform(lambda:review_goal(**body.model_dump(exclude={"confirmed"})))
+@router.post("/approach-handoff")
+def approach_handoff(body:HandoffDraft):
+    from app.services.personal.v9_goal_review import handoff
+    require(body)
+    require(body.comparison)
+    return perform(lambda:handoff(body.comparison.model_dump(exclude={"confirmed"}),body.selected,[r.model_dump() for r in body.milestones]))
+@router.post("/static-review")
+def static_review(body:StaticSource):
+    from app.services.personal.v9_static_review import inspect_source
+    require(body)
+    return perform(lambda:inspect_source(body.language,body.source))
+
+
+class ModelReadiness(Confirm):
+    provider:str=Field(pattern="^(ollama|lm_studio)$")
+    expected:str=Field(min_length=1,max_length=160)
+class CallReminder(Confirm):
+    label:str=Field(min_length=1,max_length=200)
+    start_at:str=Field(min_length=1,max_length=40)
+    minutes:StrictInt=Field(ge=5,le=120)
+class ReviewedCheck(HandoffDraft):
+    check_id:str=Field(pattern="^(smoke|geometry|memory|study|backup|dependencies)$")
+@router.post("/model-readiness")
+def model_readiness(body:ModelReadiness):
+    from app.services.personal.v9_local_readiness import model_readiness
+    require(body)
+    return perform(lambda:model_readiness(body.provider,body.expected))
+@router.post("/call-reminder")
+def call_reminder(body:CallReminder):
+    from app.services.personal.v9_local_readiness import schedule_call
+    require(body)
+    return perform(lambda:schedule_call(body.label,body.start_at,body.minutes))
+@router.post("/approach-check")
+def approach_check(body:ReviewedCheck):
+    from app.services.personal.v9_goal_review import handoff
+    from app.services.personal.v9_check_suite import run_check
+    require(body)
+    require(body.comparison)
+    def run():
+        draft=handoff(body.comparison.model_dump(exclude={"confirmed"}),body.selected,[r.model_dump() for r in body.milestones])
+        result=run_check(body.check_id)
+        return {"draft":draft,"check":result,"execution_scope":"Explicit built-in check only; goal and other milestones remain unverified.","duration_within_limit":result["duration_ms"]<=body.comparison.max_minutes*60000}
+    return perform(run)
+
+
+class CallAlert(Confirm):
+    label:str=Field(min_length=1,max_length=200)
+    start_at:str=Field(min_length=1,max_length=40)
+class FixedCheckPlan(HandoffDraft):
+    check_ids:list[str]=Field(min_length=1,max_length=6)
+@router.post("/call-alert")
+def call_alert(body:CallAlert):
+    from app.services.personal.v9_local_readiness import schedule_call_alert
+    require(body)
+    return perform(lambda:schedule_call_alert(body.label,body.start_at))
+@router.post("/approach-check-plan")
+def approach_check_plan(body:FixedCheckPlan):
+    from app.services.personal.v9_goal_review import run_fixed_plan
+    require(body)
+    require(body.comparison)
+    return perform(lambda:run_fixed_plan(body.comparison.model_dump(exclude={"confirmed"}),body.selected,[r.model_dump() for r in body.milestones],body.check_ids))

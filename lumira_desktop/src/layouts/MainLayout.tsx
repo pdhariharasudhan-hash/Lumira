@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, lazy } from "react";
 import type { CSSProperties, FormEvent, KeyboardEvent } from "react";
 import {
 	FiArrowUp, FiChevronDown, FiCode, FiCpu, FiCrosshair, FiMenu, FiPaperclip,
@@ -32,18 +32,22 @@ import { CommandCenterPanel } from "../components/Common/CommandCenterPanel";
 import { ProjectWorkshopPanel } from "../components/Common/ProjectWorkshopPanel";
 import { StudyReviewPanel, MemoryPrivacyPanel, IdeaStockPanel } from "../components/Common/V9ToolsPanel";
 import { V9Workspaces } from "../components/Common/V9Workspaces";
-import { V9AssurancePanel } from "../components/Common/V9AssurancePanel";
-import { V9HealthPanel } from "../components/Common/V9HealthPanel";
-import { V9TracePanel } from "../components/Common/V9TracePanel";
+const V9AssurancePanel = lazy(() => import("../components/Common/V9AssurancePanel").then(m => ({default:m.V9AssurancePanel})));
+const V9HealthPanel = lazy(() => import("../components/Common/V9HealthPanel").then(m => ({default:m.V9HealthPanel})));
+const V9TracePanel = lazy(() => import("../components/Common/V9TracePanel").then(m => ({default:m.V9TracePanel})));
 import { V9PortfolioPanel, V9ResearchComparePanel } from "../components/Common/V9PortfolioPanel";
-import { V9StudyPlanPanel } from "../components/Common/V9StudyPlanPanel";
-import { V9CheckSuitePanel } from "../components/Common/V9CheckSuitePanel";
-import { V9PracticeSessionPanel } from "../components/Common/V9PracticeSessionPanel";
-import { V9MemoryReviewPanel } from "../components/Common/V9MemoryReviewPanel";
-import { V9SelectedBackupPanel } from "../components/Common/V9SelectedBackupPanel";
-import { V9ApproachRankPanel } from "../components/Common/V9ApproachRankPanel";
-import { V9GeometryPanel } from "../components/Common/V9GeometryPanel";
-import { V9SkillsPanel } from "../components/Common/V9SkillsPanel";
+const V9StudyPlanPanel = lazy(() => import("../components/Common/V9StudyPlanPanel").then(m => ({default:m.V9StudyPlanPanel})));
+const V9CheckSuitePanel = lazy(() => import("../components/Common/V9CheckSuitePanel").then(m => ({default:m.V9CheckSuitePanel})));
+const V9PracticeSessionPanel = lazy(() => import("../components/Common/V9PracticeSessionPanel").then(m => ({default:m.V9PracticeSessionPanel})));
+const V9MemoryReviewPanel = lazy(() => import("../components/Common/V9MemoryReviewPanel").then(m => ({default:m.V9MemoryReviewPanel})));
+const V9SelectedBackupPanel = lazy(() => import("../components/Common/V9SelectedBackupPanel").then(m => ({default:m.V9SelectedBackupPanel})));
+const V9ApproachRankPanel = lazy(() => import("../components/Common/V9ApproachRankPanel").then(m => ({default:m.V9ApproachRankPanel})));
+const V9GoalReviewPanel = lazy(() => import("../components/Common/V9GoalReviewPanel").then(m => ({default:m.V9GoalReviewPanel})));
+const V9StaticReviewPanel = lazy(() => import("../components/Common/V9GoalReviewPanel").then(m => ({default:m.V9StaticReviewPanel})));
+const V9ModelReadinessPanel = lazy(() => import("../components/Common/V9LocalReadinessPanel").then(m => ({default:m.V9ModelReadinessPanel})));
+const V9CallReminderPanel = lazy(() => import("../components/Common/V9LocalReadinessPanel").then(m => ({default:m.V9CallReminderPanel})));
+const V9GeometryPanel = lazy(() => import("../components/Common/V9GeometryPanel").then(m => ({default:m.V9GeometryPanel})));
+const V9SkillsPanel = lazy(() => import("../components/Common/V9SkillsPanel").then(m => ({default:m.V9SkillsPanel})));
 import { AdaptiveStudyPanel, ProductivityInsightPanel, WorkflowFeedbackPanel, EvidenceTypePanel, ProjectIdeaPanel } from "../components/Common/V9InsightsPanel";
 import { ReminderInboxPanel } from "../components/Common/ReminderInboxPanel";
 import { CalendarPanel } from "../components/Common/CalendarPanel";
@@ -2182,8 +2186,8 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 			{(workflowTaskHistory || workflowTaskResult) && <section className="memory-results"><div className="workspace-page-heading"><div><h3>{workflowTaskHistory ? "Task history" : "Task result"}</h3><p>Persisted workflow task details</p></div><div className="entity-actions"><button className="secondary-action" type="button" onClick={async () => { try { await navigator.clipboard.writeText(JSON.stringify(safeDisplay(workflowTaskHistory ?? workflowTaskResult), null, 2)); setActionNotice("Task details copied to clipboard."); } catch (error) { setPageError(formatError(error).message); } }}>Copy details</button><button className="secondary-action" type="button" onClick={() => { setWorkflowTaskHistory(null); setWorkflowTaskResult(null); }}>Close details</button></div></div><pre>{JSON.stringify(safeDisplay(workflowTaskHistory ?? workflowTaskResult), null, 2)}</pre></section>}
 			<WorkflowPlanPreview />
 			<V9Workspaces sections={[
-                {name:"Productivity",content:<><CommandCenterPanel /><PersonalOSPanel /><V9AssurancePanel /><V9HealthPanel /><V9SelectedBackupPanel /><V9CheckSuitePanel /><V9TracePanel /><ProductivityInsightPanel /><V9PortfolioPanel /></>},
-                {name:"Coding",content:<><LocalWorkbenchPanel /><V9SkillsPanel /><WorkflowFeedbackPanel /></>},
+                {name:"Productivity",content:<><CommandCenterPanel /><V9GoalReviewPanel /><PersonalOSPanel /><V9AssurancePanel /><V9HealthPanel /><V9ModelReadinessPanel /><V9CallReminderPanel /><V9SelectedBackupPanel /><V9CheckSuitePanel /><V9TracePanel /><ProductivityInsightPanel /><V9PortfolioPanel /></>},
+                {name:"Coding",content:<><LocalWorkbenchPanel /><V9StaticReviewPanel /><V9SkillsPanel /><WorkflowFeedbackPanel /></>},
                 {name:"Electronics",content:<><ProjectWorkshopPanel /><V9ApproachRankPanel /><IdeaStockPanel /><ProjectIdeaPanel /></>},
                 {name:"CAD",content:<V9GeometryPanel />},
                 {name:"Research",content:<><DocumentLibraryPanel /><ResearchAnalyticsPanel /><EvidenceTypePanel /><V9ResearchComparePanel /></>},

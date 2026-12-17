@@ -1,0 +1,21 @@
+import {useState} from "react";
+import {api,type JsonObject} from "../../api/client";
+type Criterion={description:string;status:string;evidence:string};
+const blank=():Criterion=>({description:"",status:"pending",evidence:""});
+export function V9GoalReviewPanel(){
+ const [objective,setObjective]=useState(""),[constraints,setConstraints]=useState(""),[rows,setRows]=useState<Criterion[]>([blank()]),[result,setResult]=useState<JsonObject|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const valid=objective.trim()&&rows.every(r=>r.description.trim()&&(r.status==="pending"||r.evidence.trim()));
+ function update(i:number,k:keyof Criterion,v:string){setRows(old=>old.map((r,j)=>i===j?{...r,[k]:v}:r));setResult(null);}
+ async function review(){if(!valid||busy||!window.confirm("Review your entered goal and evidence locally?"))return;setBusy(true);setError("");setResult(null);try{setResult(await api.v9Tools("/goal-review","POST",{objective,constraints:constraints.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),criteria:rows,confirmed:true}));}catch(e){setError(e instanceof Error?e.message:"Review unavailable");}finally{setBusy(false);}}
+ return <section className="goal-decomposition"><h3>Goal acceptance review</h3><p>Define a goal and constraints, then record your own evidence. This is not independent verification.</p><fieldset disabled={busy}>
+ <label>Goal objective<textarea maxLength={500} value={objective} onChange={e=>{setObjective(e.target.value);setResult(null);}}/></label>
+ <label>Constraints (one per line)<textarea maxLength={6000} value={constraints} onChange={e=>{setConstraints(e.target.value);setResult(null);}}/></label>
+ {rows.map((r,i)=><div key={i}><label>Criterion {i+1}<input maxLength={500} value={r.description} onChange={e=>update(i,"description",e.target.value)}/></label><label>Review status {i+1}<select value={r.status} onChange={e=>update(i,"status",e.target.value)}>{["pending","accepted","rejected"].map(s=><option key={s}>{s}</option>)}</select></label><label>Evidence {i+1}<textarea maxLength={1000} value={r.evidence} onChange={e=>update(i,"evidence",e.target.value)}/></label><button disabled={rows.length===1} onClick={()=>{setRows(old=>old.filter((_,j)=>i!==j));setResult(null);}}>Remove criterion {i+1}</button></div>)}
+ <button disabled={rows.length>=12} onClick={()=>{setRows(old=>[...old,blank()]);setResult(null);}}>Add criterion</button><button disabled={!valid} onClick={()=>void review()}>Review goal</button></fieldset>
+ {result&&<p role="status">{String(result.accepted_count)}/{String(result.criterion_count)} criteria accepted by you; independent verification not performed.</p>}{error&&<p role="alert">{error}</p>}</section>;
+}
+export function V9StaticReviewPanel(){
+ const [language,setLanguage]=useState("python"),[source,setSource]=useState(""),[result,setResult]=useState<JsonObject|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ async function run(){if(busy||!source.trim()||!window.confirm("Parse selected source locally without executing it?"))return;setBusy(true);setResult(null);setError("");try{setResult(await api.v9Tools("/static-review","POST",{language,source,confirmed:true}));}catch(e){setError(e instanceof Error?e.message:"Diagnostics unavailable");}finally{setBusy(false);}}
+ return <section className="goal-decomposition"><h3>Source syntax diagnostics</h3><p>Python or JSON parser checks only. Nothing is executed or sent to a model.</p><fieldset disabled={busy}><label>Source language<select value={language} onChange={e=>{setLanguage(e.target.value);setResult(null);}}><option value="python">Python</option><option value="json">JSON</option></select></label><label>Selected source<textarea maxLength={20000} value={source} onChange={e=>{setSource(e.target.value);setResult(null);}}/></label><button disabled={!source.trim()} onClick={()=>void run()}>Check syntax</button></fieldset>{result&&<><p role="status">{result.syntax_valid===true?"Parser accepted source":"Parser found issues"}; not executed.</p>{Array.isArray(result.findings)&&result.findings.map((r:JsonObject,i)=><p key={i}>{String(r.message)} {r.line?"Line "+String(r.line):""}</p>)}</>}{error&&<p role="alert">{error}</p>}</section>;
+}

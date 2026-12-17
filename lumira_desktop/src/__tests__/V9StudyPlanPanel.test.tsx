@@ -16,6 +16,8 @@ it("defers unvisited workspace content and retains drafts with lightweight visua
  expect(screen.queryByText("Study view")).toBeNull();
  fireEvent.change(screen.getByLabelText("Draft"),{target:{value:"edited"}});
  fireEvent.click(screen.getByLabelText("Lightweight workspace visuals"));
+ fireEvent.change(screen.getByLabelText(/Workspace width/),{target:{value:"75"}});
+ expect(screen.getByLabelText("Overview workspace").style.width).toBe("75%");
  fireEvent.click(screen.getByRole("button",{name:"Learning"}));expect(screen.getByText("Study view")).toBeTruthy();
  fireEvent.click(screen.getByRole("button",{name:"Overview"}));
  expect((screen.getByLabelText("Draft") as HTMLInputElement).value).toBe("edited");

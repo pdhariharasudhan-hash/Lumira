@@ -148,6 +148,11 @@ async function main(){
    assert.equal(backupCatalog.status,200);
    const backupStoreList=(await backupCatalog.json()).items;
    assert.ok(backupStoreList.some(x=>x.status==='healthy'));
+   const goal=await contextPost('/v9-tools/goal-review',{objective:'Review notes',constraints:['Local'],criteria:[{description:'Review',status:'pending',evidence:''}],confirmed:true});
+   assert.equal(goal.accepted_count,0);
+   const syntax=await contextPost('/v9-tools/static-review',{language:'json',source:'{"x":1}',confirmed:true});
+   assert.equal(syntax.syntax_valid,true);
+   assert.equal(syntax.executed,false);
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

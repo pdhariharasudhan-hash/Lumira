@@ -337,3 +337,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### V9 reviewed approach ranking
 - Constraint-aware comparison of six user-reviewed approaches. 22 backend and one desktop test passed; build and lint passed. Task optimization remains partial; scoped estimate 73.17%.
+
+## V9 reviewed execution checkpoint
+
+Goal review, selected fixed diagnostic plans, source-only Python/JSON checks, lazy workspace UI and width, local call calendar/inbox alerts, localhost model list probes. 34 backend + 9 UI tests passed; build/lint passed; main bundle 610.50 kB. Scoped V9 score 80.49% (27/12/1/1); see docs/v9_reviewed_execution_acceptance.md. Remaining external integrations, live inference, hardware, broader agent and policy coverage are not accepted. Preserve runtime data; stage explicit paths only.
