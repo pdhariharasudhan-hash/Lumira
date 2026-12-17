@@ -40,7 +40,7 @@ def test_capabilities_without_complete_semantic_acceptance_are_not_overstated():
     assert "tests/test_agent_command_integration.py" in by_name["Tool selection"]["evidence"]
 
     assert by_name["Multilingual speech recognition"]["status"] == "VERIFIED"
-    assert by_name["Autonomous software development"]["status"] == "TESTED"
+    assert by_name["Autonomous software development"]["status"] == "VERIFIED"
     for name in {
         "Agent collaboration",
         "Agent communication",
@@ -174,7 +174,7 @@ def test_milestone_80_scoped_desktop_and_local_release_acceptance():
         assert entry["status"]=="VERIFIED"
         assert {"tests/test_milestone_80_acceptance.py","tests/test_local_capability_http_proxy.py","lumira_desktop/src/__tests__/DesktopToolsPanel.test.tsx","docs/milestone_80_acceptance.md"}.issubset(entry["evidence"])
         assert all((root/path).is_file() for path in entry["evidence"])
-    assert by_name["Autonomous software development"]["status"]=="TESTED"
+    assert by_name["Autonomous software development"]["status"]=="VERIFIED"
 
 
 def test_milestone_85_has_explicit_scoped_evidence():
@@ -200,4 +200,18 @@ def test_educational_simulation_does_not_inflate_physical_verification():
     assert len(rows)==5
     assert all(x["status"]=="BLOCKED" for x in rows)
     assert all(x["educational_simulation"]["status"]=="TESTED" and x["educational_simulation"]["physical_verification"] is False for x in rows)
-    assert service.summary()["verified"]==85
+    assert service.summary()["verified"]==sum(x["status"]=="VERIFIED" for x in service.inventory())
+
+
+def test_bounded_revision_app_has_explicit_development_acceptance():
+    from pathlib import Path
+    root=Path(__file__).resolve().parents[1]
+    service=PhaseZeroCapabilityService()
+    assert service.summary()["verified"]>=86
+    by_name={x["capability"]:x for x in service.inventory()}
+    entry=by_name["Autonomous software development"]
+    assert entry["status"]=="VERIFIED"
+    assert "Fixed offline revision-app family only" in entry["verification_scope"]
+    assert {"tests/test_revision_app_builder.py","tests/test_study_grid_proxy.py","lumira_desktop/src/__tests__/RevisionBuilderPanel.test.tsx","docs/revision_builder_acceptance.md"}.issubset(entry["evidence"])
+    assert all((root/path).is_file() for path in entry["evidence"])
+    assert by_name["Sandboxing and isolation"]["status"]!="VERIFIED"

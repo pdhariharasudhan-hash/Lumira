@@ -19,6 +19,15 @@ async function main(){
    assert.deepEqual(result.frames.at(-1).A,[1,3]);
    assert.equal((await call('/study-grid/inspect',rows)).wall_count,1);
    assert.equal((await call('/study-grid/solve',['A#','#a'])).state,'no_solution');
+   const built=await fetch(base+'/revision-builder/develop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'Proxy revision',cards:[{subject:'Math',question:'Two plus two?',answer:'Four'}],grouped:true,confirmed:true}),signal:AbortSignal.timeout(10000)});
+   assert.equal(built.status,200);
+   const deck=await built.json();
+   assert.equal(deck.state,'verified_local_app');
+   assert.equal(deck.iterations.length,2);
+   assert.ok(deck.iterations[1].passed);
+   const artifact=await fetch(base+'/artifacts/'+deck.artifact.artifact_id+'/content');
+   assert.ok(artifact.ok);
+   assert.equal(Buffer.from(await artifact.arrayBuffer()).subarray(0,2).toString(),'PK');
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

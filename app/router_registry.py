@@ -117,6 +117,7 @@ from app.routes.milestone_studio import router as milestone_studio_router
 from app.routes.desktop_tools import router as desktop_tools_router
 from app.routes.local_voice_device import router as local_voice_device_router
 from app.routes.study_grid import router as study_grid_router
+from app.routes.revision_builder import router as revision_builder_router
 
 
 ROUTERS = [
@@ -173,6 +174,7 @@ ROUTERS = [
     (desktop_tools_router, ["Desktop Tools"]),
     (local_voice_device_router, ["Local Voice Device"]),
     (study_grid_router, ["Study Grid"]),
+    (revision_builder_router, ["Revision Builder"]),
 ]
 
 

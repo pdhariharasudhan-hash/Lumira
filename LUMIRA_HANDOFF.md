@@ -259,3 +259,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### 2026-12-17: checkpoint persistence hardening
 - Bounded retry on Windows sharing violations and cancellation of orphan diagnostic jobs. 15 persistence tests and isolated recovery regression passed. Intermittent 503 root cause remains unconfirmed. Docker daemon unavailable; verified inventory remains 85/99.
+
+
+### 2026-12-17: bounded revision app development
+- Scoped 86/99 verified. Requirements-driven offline revision-app generator with validation and bounded layout revision. See docs/revision_builder_acceptance.md. Hardware and sandbox blockers unchanged.

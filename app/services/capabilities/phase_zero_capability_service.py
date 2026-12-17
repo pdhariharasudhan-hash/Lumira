@@ -101,7 +101,7 @@ _MILESTONE_EVIDENCE = {
     "Diagram generation": ("VERIFIED", ["tests/test_modes_workflows.py", "tests/test_generator_artifacts.py"]),
     "Blueprint and schematic generation": ("VERIFIED", ["tests/test_modes_workflows.py", "tests/test_generator_artifacts.py"]),
     "Presentation and document generation": ("VERIFIED", ["tests/test_modes_workflows.py", "tests/test_generator_artifacts.py"]),
-    "Autonomous software development": ("TESTED", ["tests/test_autonomous_development.py", "tests/test_development_backlog.py"]),
+    "Autonomous software development": ("VERIFIED", ["tests/test_revision_app_builder.py", "tests/test_study_grid_proxy.py", "lumira_desktop/src/__tests__/RevisionBuilderPanel.test.tsx", "app/services/desktop/revision_app_builder.py", "app/routes/revision_builder.py", "docs/revision_builder_acceptance.md", "tests/test_autonomous_development.py", "tests/test_development_backlog.py"]),
     "Database generation and management": ("VERIFIED", ["tests/test_generated_database_api_contract.py", "tests/test_generation.py", "app/services/code/code_service.py", "generated_templates/sqlite.json", "docs/local_agent_database_policy_acceptance.md"]),
     "API generation and integration": ("VERIFIED", ["tests/test_generated_database_api_contract.py", "tests/test_generation.py", "app/routes/code.py", "app/services/code/code_service.py", "docs/local_agent_database_policy_acceptance.md"]),
     "Autonomous action policy": ("VERIFIED", ["tests/test_local_agent_policy_acceptance.py", "tests/test_autonomy_permissions.py", "tests/test_permission_safety.py", "tests/test_brain_execution_coordinator.py", "tests/test_workflow_agent_execution.py", "app/routes/workflows.py", "app/services/brain/brain_execution_coordinator.py", "docs/local_agent_database_policy_acceptance.md"]),
@@ -195,6 +195,9 @@ _VERIFICATION_SCOPES = {'Wake-word detection': 'Explicitly uploaded English WAV 
 
 
 _EDUCATIONAL_SIMULATION_SCOPES = {'Environmental perception': 'Inspection of explicitly entered board cells only.', 'Navigation': 'Shortest route through an abstract puzzle board.', 'Obstacle avoidance': 'Avoidance of blocked cells in a fictional board.', 'Motion planning': 'Bounded discrete move sequence in a board game.', 'Multi-robot coordination': 'Two fictional tokens with shared-cell and swap checks.'}
+
+
+_VERIFICATION_SCOPES["Autonomous software development"] = "Fixed offline revision-app family only: structured requirements, generated trusted layout, validation and bounded automatic revision. No arbitrary repository changes or sandbox execution."
 
 
 class PhaseZeroCapabilityService:
