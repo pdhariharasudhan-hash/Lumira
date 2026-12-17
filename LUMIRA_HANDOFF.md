@@ -292,3 +292,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### V9 geometry and reviewed JSON import
 - Tested educational solids, OBJ export, artifact integrity checks and reviewed JSON import. 23 backend and seven final UI tests passed. See docs/v9_geometry_import_acceptance.md.
+
+
+### V9 reusable skills and task workspaces
+- Reusable named trusted local skills with receipts, confirmed cross-project retrieval, discoverable handoffs and six requested workspaces. 27 backend and nine desktop tests passed; build and lint passed. See docs/v9_skills_workspace_acceptance.md.

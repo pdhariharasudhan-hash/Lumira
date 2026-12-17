@@ -123,6 +123,7 @@ from app.routes.project_workshop import router as project_workshop_router
 from app.routes.v9_tools import router as v9_tools_router
 from app.routes.v9_assurance import router as v9_assurance_router
 from app.routes.v9_creation import router as v9_creation_router
+from app.routes.v9_skills import router as v9_skills_router
 
 
 ROUTERS = [
@@ -185,6 +186,7 @@ ROUTERS = [
     (v9_tools_router, ["V9 Tools"]),
     (v9_assurance_router, ["V9 Assurance"]),
     (v9_creation_router, ["V9 Creation"]),
+    (v9_skills_router, ["V9 Skills"]),
 ]
 
 

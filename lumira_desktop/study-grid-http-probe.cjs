@@ -93,6 +93,14 @@ async function main(){
    const geometryEvidence=await fetch(base+'/v9-creation/evidence/'+exportedGeometry.artifact.artifact_id);
    assert.equal(geometryEvidence.status,200);
    assert.ok(['matched','no_recorded_digest'].includes((await geometryEvidence.json()).integrity));
+   const namedSkill=await contextPost('/v9-skills/register',{name:'Local geometry',operation:'geometry',confirmed:true});
+   const skillRun=await contextPost('/v9-skills/'+namedSkill.skill.id+'/run',{inputs:{shape:'cuboid',width:3,depth:4,height:5},confirmed:true});
+   assert.equal(skillRun.receipt.state,'passed');
+   assert.equal(skillRun.result.volume,60);
+   const selectedMemories=await contextPost('/v9-skills/project-search',{projects:['proxy study project'],query:'fractions',confirmed:true});
+   assert.equal(selectedMemories.items[0].text,'Fractions');
+   const handoffs=await fetch(base+'/v9-skills/handoffs');
+   assert.equal((await handoffs.json()).items[0].project,'proxy study project');
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }
