@@ -129,6 +129,10 @@ async function main(){
    const studyPlan=await fetch(base+'/v9-insights/study-plan?days=3&cards_per_day=2');
    assert.equal(studyPlan.status,200);
    assert.equal((await studyPlan.json()).days.length,3);
+   const suite=await fetch(base+'/v9-assurance/check-suite');
+   assert.equal(suite.status,200);
+   const check=await contextPost('/v9-assurance/check-suite/geometry',{confirmed:true});
+   assert.equal(check.status,'passed');
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

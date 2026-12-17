@@ -31,3 +31,15 @@ def diagnostics():
 def resource_review():
     from app.services.personal.v9_health_service import resource_review as review
     return perform(review)
+
+
+@router.get("/check-suite")
+def check_catalog():
+    from app.services.personal.v9_check_suite import catalog
+    return catalog()
+
+@router.post("/check-suite/{identifier}")
+def check_run(identifier:str,body:Confirm):
+    from app.services.personal.v9_check_suite import run_check
+    if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
+    return perform(lambda:run_check(identifier))
