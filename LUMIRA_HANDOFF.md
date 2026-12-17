@@ -305,3 +305,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### V9 extended local diagnostics and backup schema rehearsal
 - Seven recognized storage schema checks, measured CPU and explicit unavailable metrics. 23 backend and five desktop tests passed; build and lint passed. Audit remains conservative.
+
+
+### V9 local excerpt import and execution history: 62.20% scoped estimate
+- Selected notes and flat chat message excerpts, stronger duplicate checks, and recorded workflow/skill execution timelines. 26 integrated backend and eight desktop tests passed; build and lint passed after type correction. See docs/v9_excerpt_trace_acceptance.md.

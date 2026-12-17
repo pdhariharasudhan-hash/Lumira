@@ -34,6 +34,7 @@ import { StudyReviewPanel, MemoryPrivacyPanel, IdeaStockPanel } from "../compone
 import { V9Workspaces } from "../components/Common/V9Workspaces";
 import { V9AssurancePanel } from "../components/Common/V9AssurancePanel";
 import { V9HealthPanel } from "../components/Common/V9HealthPanel";
+import { V9TracePanel } from "../components/Common/V9TracePanel";
 import { V9GeometryPanel } from "../components/Common/V9GeometryPanel";
 import { V9SkillsPanel } from "../components/Common/V9SkillsPanel";
 import { AdaptiveStudyPanel, ProductivityInsightPanel, WorkflowFeedbackPanel, EvidenceTypePanel, ProjectIdeaPanel } from "../components/Common/V9InsightsPanel";
@@ -2174,7 +2175,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 			{(workflowTaskHistory || workflowTaskResult) && <section className="memory-results"><div className="workspace-page-heading"><div><h3>{workflowTaskHistory ? "Task history" : "Task result"}</h3><p>Persisted workflow task details</p></div><div className="entity-actions"><button className="secondary-action" type="button" onClick={async () => { try { await navigator.clipboard.writeText(JSON.stringify(safeDisplay(workflowTaskHistory ?? workflowTaskResult), null, 2)); setActionNotice("Task details copied to clipboard."); } catch (error) { setPageError(formatError(error).message); } }}>Copy details</button><button className="secondary-action" type="button" onClick={() => { setWorkflowTaskHistory(null); setWorkflowTaskResult(null); }}>Close details</button></div></div><pre>{JSON.stringify(safeDisplay(workflowTaskHistory ?? workflowTaskResult), null, 2)}</pre></section>}
 			<WorkflowPlanPreview />
 			<V9Workspaces sections={[
-                {name:"Productivity",content:<><CommandCenterPanel /><PersonalOSPanel /><V9AssurancePanel /><V9HealthPanel /><ProductivityInsightPanel /></>},
+                {name:"Productivity",content:<><CommandCenterPanel /><PersonalOSPanel /><V9AssurancePanel /><V9HealthPanel /><V9TracePanel /><ProductivityInsightPanel /></>},
                 {name:"Coding",content:<><LocalWorkbenchPanel /><V9SkillsPanel /><WorkflowFeedbackPanel /></>},
                 {name:"Electronics",content:<><ProjectWorkshopPanel /><IdeaStockPanel /><ProjectIdeaPanel /></>},
                 {name:"CAD",content:<V9GeometryPanel />},

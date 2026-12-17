@@ -44,3 +44,26 @@ it("previews a selected memory JSON only after explicit action and strips recall
  expect(api.commandCenter).toHaveBeenCalledWith("/import/preview","POST",{project:"Revision",source:"saved notes",records:[{kind:"study",title:"Old lesson",text:"Review angles",historical:true}]});
  expect((screen.getByRole("button",{name:"Save selected context"}) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("previews only selected local excerpts without automatic persistence",async()=>{
+ const contents="Geometry notes\nReview angles.\n\nUnselected private example.";
+ const file=new File([contents],"notes.txt",{type:"text/plain"});
+ Object.defineProperty(file,"text",{value:async()=>contents});
+ vi.spyOn(window,"confirm").mockReturnValue(true);
+ vi.mocked(api.commandCenter).mockResolvedValue({success:true,preview_token:"fixture",items:[{index:0,title:"Note section 1",text:"Geometry notes\nReview angles.",project_id:"revision",source:"notes.txt",historical:true,status:"ready"}]});
+ render(<CommandCenterPanel/>);
+ fireEvent.change(screen.getByLabelText("Project memory space"),{target:{value:"Revision"}});
+ fireEvent.change(screen.getByLabelText("Source label"),{target:{value:"notes.txt"}});
+ fireEvent.change(screen.getByLabelText("Context excerpt file"),{target:{files:[file]}});
+ fireEvent.click(screen.getByRole("button",{name:"Read selected excerpts locally"}));
+ await screen.findByText("Unselected private example.");
+ expect(api.commandCenter).not.toHaveBeenCalled();
+ fireEvent.change(screen.getByLabelText("Filter relevant excerpts"),{target:{value:"Geometry"}});
+ expect(screen.queryByText("Unselected private example.")).toBeNull();
+ fireEvent.click(screen.getByLabelText("Note section 1"));
+ fireEvent.click(screen.getByRole("button",{name:"Preview selected excerpts for memory"}));
+ await screen.findByRole("button",{name:"Save selected context"});
+ expect(api.commandCenter).toHaveBeenCalledTimes(1);
+ expect(api.commandCenter).toHaveBeenCalledWith("/import/preview","POST",{project:"Revision",source:"notes.txt",records:[{kind:"project",title:"Note section 1",text:"Geometry notes\nReview angles.",historical:true}]});
+ expect((screen.getByRole("button",{name:"Save selected context"}) as HTMLButtonElement).disabled).toBe(true);
+});

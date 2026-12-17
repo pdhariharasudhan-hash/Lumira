@@ -31,16 +31,23 @@ class ContextImport:
     @staticmethod
     def review(candidates,rows):
         known={}
+        content=set()
+        def normalized(value):
+            return " ".join(value.casefold().split())
         for row in rows:
             if row.get("project_id"):
-                known.setdefault((row["project_id"],row["kind"],row["title"].casefold()),set()).add(row["text"])
+                known.setdefault((row["project_id"],row["kind"],row["title"].casefold()),set()).add(normalized(row["text"]))
+                content.add((row["project_id"],row["kind"],normalized(row["text"])))
         items=[]
         for index,candidate in enumerate(candidates):
             key=(candidate["project_id"],candidate["kind"],candidate["title"].casefold())
             old=known.setdefault(key,set())
-            status="duplicate" if candidate["text"] in old else "conflict" if old else "ready"
+            value=normalized(candidate["text"])
+            content_key=(candidate["project_id"],candidate["kind"],value)
+            status="duplicate" if value in old else "conflict" if old else "duplicate" if content_key in content else "ready"
             items.append({"index":index,**candidate,"status":status})
-            old.add(candidate["text"])
+            old.add(value)
+            content.add(content_key)
         return {"success":True,"items":items,"preview_token":fingerprint([candidates,items]),
                 "scope":"Review only; no storage until selected records are explicitly confirmed. Historical records are not current facts."}
     def preview(self,project,source,records):

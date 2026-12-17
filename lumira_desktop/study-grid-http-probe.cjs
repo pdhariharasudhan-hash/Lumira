@@ -117,6 +117,11 @@ async function main(){
    const resources=await fetch(base+'/v9-assurance/resource-review');
    assert.equal(resources.status,200);
    assert.equal((await resources.json()).api_spending.status,'unavailable');
+   const traceIndex=await fetch(base+'/v9-trace');
+   assert.equal(traceIndex.status,200);
+   assert.ok((await traceIndex.json()).skills.some(x=>x.id===skillRun.receipt.id));
+   const trace=await fetch(base+'/v9-trace/skill/'+skillRun.receipt.id);
+   assert.equal((await trace.json()).receipt.state,'passed');
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

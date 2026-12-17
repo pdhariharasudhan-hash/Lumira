@@ -52,3 +52,15 @@ def test_dashboard_partial_results_and_no_memory_text(tmp_path,monkeypatch):
     changed=c.get("/command-center").json()["sections"]
     assert changed["tasks"]["status"]=="unavailable"
     assert changed["memory"]["status"]=="available"
+
+def test_duplicate_content_under_different_title_is_flagged(tmp_path,monkeypatch):
+    from app.services.personal.context_import_service import ContextImport
+    monkeypatch.chdir(tmp_path)
+    svc=ContextImport()
+    body={"project":"Example","source":"Notes","records":[{"kind":"project","title":"Initial","text":"Review fractions","historical":True}]}
+    p=svc.preview(**body)
+    svc.apply(**body,preview_token=p["preview_token"],selected=[0])
+    r=svc.preview("Example","Other notes",[{"kind":"project","title":"Renamed","text":"review  fractions","historical":True}])
+    assert r["items"][0]["status"]=="duplicate"
+    r=svc.preview("Different project","Other notes",[{"kind":"project","title":"Renamed","text":"review fractions","historical":True}])
+    assert r["items"][0]["status"]=="ready"

@@ -125,6 +125,7 @@ from app.routes.v9_assurance import router as v9_assurance_router
 from app.routes.v9_creation import router as v9_creation_router
 from app.routes.v9_skills import router as v9_skills_router
 from app.routes.v9_insights import router as v9_insights_router
+from app.routes.v9_trace import router as v9_trace_router
 
 
 ROUTERS = [
@@ -189,6 +190,7 @@ ROUTERS = [
     (v9_creation_router, ["V9 Creation"]),
     (v9_skills_router, ["V9 Skills"]),
     (v9_insights_router, ["V9 Insights"]),
+    (v9_trace_router, ["V9 Trace"]),
 ]
 
 
