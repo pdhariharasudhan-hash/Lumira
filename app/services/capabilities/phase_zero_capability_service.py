@@ -200,6 +200,10 @@ _EDUCATIONAL_SIMULATION_SCOPES = {'Environmental perception': 'Inspection of exp
 _VERIFICATION_SCOPES["Autonomous software development"] = "Fixed offline revision-app family only: structured requirements, generated trusted layout, validation and bounded automatic revision. No arbitrary repository changes or sandbox execution."
 
 
+_MILESTONE_EVIDENCE.update({'Sandboxing and isolation': ('VERIFIED', ['tests/test_revision_preview_isolation.py', 'tests/test_revision_app_builder.py', 'lumira_desktop/revision-browser-probe.cjs', 'lumira_desktop/src/__tests__/RevisionBuilderPanel.test.tsx', 'app/routes/revision_builder.py', 'app/services/desktop/revision_app_builder.py', 'docs/milestone_88_acceptance.md']), 'Sensor and actuator integration, including supported IoT automation': ('VERIFIED', ['tests/test_local_battery_rule.py', 'tests/test_study_grid_proxy.py', 'lumira_desktop/study-grid-http-probe.cjs', 'lumira_desktop/src/__tests__/DesktopToolsPanel.test.tsx', 'app/services/devices/local_battery_rule.py', 'app/services/desktop/companion_worker.py', 'app/routes/desktop_tools.py', 'docs/milestone_88_acceptance.md'])})
+_VERIFICATION_SCOPES.update({'Sandboxing and isolation': 'Browser-level isolation of trusted generated revision previews only; native Electron sandbox and opaque iframe acceptance. General OS/project-execution sandbox remains unavailable.', 'Sensor and actuator integration, including supported IoT automation': 'Real Windows laptop battery telemetry to a confirmed, visible owned software indicator only. No charging control, physical actuator or external IoT verification.'})
+
+
 class PhaseZeroCapabilityService:
     """Expose the 99-capability inventory without overstating verification."""
 

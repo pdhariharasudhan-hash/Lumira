@@ -125,3 +125,34 @@ class RevisionAppBuilder:
         artifact=ArtifactManagerService().create_binary_artifact("generated_files",data,"local_revision_app","zip")
         return {"success":True,"state":"verified_local_app","plan":plan,"iterations":history,"artifact":artifact,"manifest":manifest,
                 "arbitrary_code_executed":False,"remote_deployed":False}
+
+
+    def preview(self,identifier):
+        manager=ArtifactManagerService()
+        record=manager.get_artifact(identifier)
+        if not record or record.get("type")!="generated_files" or record.get("source")!="local_revision_app" or record.get("archived"):
+            raise KeyError("Revision app not found")
+        path=manager.get_artifact_path(identifier)
+        if path is None or not path.is_file() or path.stat().st_size>2_000_000:
+            raise ValueError("Revision archive unavailable")
+        from zipfile import BadZipFile
+        try:
+            with ZipFile(path) as archive:
+                expected={"index.html","requirements.json","development-report.json"}
+                if len(archive.namelist())!=3 or set(archive.namelist())!=expected:
+                    raise ValueError("Unexpected archive entries")
+                if any(archive.getinfo(n).file_size>262144 for n in expected):
+                    raise ValueError("Archive exceeds preview limits")
+                requirements=json.loads(archive.read("requirements.json"))
+                report=json.loads(archive.read("development-report.json"))
+                if not isinstance(requirements,dict) or set(requirements)!={"title","cards","grouped"} or not isinstance(report,dict):
+                    raise ValueError("Invalid revision archive")
+                title,cards,grouped=self.normalize(**requirements)
+                markup=self.render(title,cards,grouped)
+                encoded=markup.encode("utf-8")
+                if (archive.read("index.html")!=encoded or report.get("sha256")!=hashlib.sha256(encoded).hexdigest()
+                    or not all(self.verify(markup,title,cards,grouped).values())):
+                    raise ValueError("Revision integrity check failed")
+                return markup
+        except (KeyError,UnicodeError,BadZipFile) as exc:
+            raise ValueError("Invalid revision archive") from exc

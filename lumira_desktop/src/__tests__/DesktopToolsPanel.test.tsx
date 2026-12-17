@@ -47,3 +47,17 @@ it("shows a downloadable validated local release and sandboxed preview",async()=
  expect(preview.getAttribute("sandbox")).toBe("");
  expect(preview.getAttribute("src")).toBe("/desktop-tools/release/release1/preview");
 });
+
+it("updates only the owned battery indicator after confirmation",async()=>{
+ vi.mocked(api.desktopTools).mockResolvedValueOnce({success:true,session_id:"owned",view}).mockResolvedValueOnce({success:true,telemetry:{percent:52},displayed_indicator:"Battery rule: normal",output_confirmed:true,physical_actuation:false}).mockResolvedValueOnce({success:true,view:{...view,power_indicator:"Battery rule: normal"}});
+ render(<DesktopToolsPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Open notes companion"}));
+ await screen.findByText("Lumira Notes Companion / Visible");
+ fireEvent.change(screen.getByLabelText("Low battery threshold (%)"),{target:{value:"25"}});
+ vi.mocked(window.confirm).mockReturnValueOnce(false);
+ fireEvent.click(screen.getByRole("button",{name:"Evaluate battery indicator"}));
+ expect(api.desktopTools).toHaveBeenCalledTimes(1);
+ fireEvent.click(screen.getByRole("button",{name:"Evaluate battery indicator"}));
+ expect(await screen.findByText("Battery: 52%; Battery rule: normal")).toBeTruthy();
+ expect(api.desktopTools).toHaveBeenCalledWith("/companion/owned/battery-rule","POST",{confirmed:true,threshold:25});
+});

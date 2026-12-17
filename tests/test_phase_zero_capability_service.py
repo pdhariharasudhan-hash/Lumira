@@ -190,8 +190,8 @@ def test_milestone_85_has_explicit_scoped_evidence():
         assert entry["verification_scope"]
         assert {"tests/test_milestone_85_acceptance.py","tests/test_local_capability_http_proxy.py","lumira_desktop/src/__tests__/LocalVoiceDevicePanel.test.tsx","docs/milestone_85_acceptance.md"}.issubset(entry["evidence"])
         assert all((root/path).is_file() for path in entry["evidence"])
-    assert by_name["Sensor and actuator integration, including supported IoT automation"]["status"]!="VERIFIED"
-    assert by_name["Sandboxing and isolation"]["status"]!="VERIFIED"
+    assert "No charging control, physical actuator or external IoT verification" in by_name["Sensor and actuator integration, including supported IoT automation"]["verification_scope"]
+    assert "General OS/project-execution sandbox remains unavailable" in by_name["Sandboxing and isolation"]["verification_scope"]
 
 
 def test_educational_simulation_does_not_inflate_physical_verification():
@@ -214,4 +214,26 @@ def test_bounded_revision_app_has_explicit_development_acceptance():
     assert "Fixed offline revision-app family only" in entry["verification_scope"]
     assert {"tests/test_revision_app_builder.py","tests/test_study_grid_proxy.py","lumira_desktop/src/__tests__/RevisionBuilderPanel.test.tsx","docs/revision_builder_acceptance.md"}.issubset(entry["evidence"])
     assert all((root/path).is_file() for path in entry["evidence"])
-    assert by_name["Sandboxing and isolation"]["status"]!="VERIFIED"
+    assert "General OS/project-execution sandbox remains unavailable" in by_name["Sandboxing and isolation"]["verification_scope"]
+
+
+def test_milestone_88_has_limited_browser_and_sensor_output_evidence():
+    from pathlib import Path
+    root=Path(__file__).resolve().parents[1]
+    service=PhaseZeroCapabilityService()
+    summary=service.summary()
+    assert summary["total"]==99 and summary["verified"]>=88
+    by_name={x["capability"]:x for x in service.inventory()}
+    for name, evidence in (
+        ("Sandboxing and isolation","tests/test_revision_preview_isolation.py"),
+        ("Sensor and actuator integration, including supported IoT automation","tests/test_local_battery_rule.py"),
+    ):
+        entry=by_name[name]
+        assert entry["status"]=="VERIFIED"
+        assert evidence in entry["evidence"]
+        assert "docs/milestone_88_acceptance.md" in entry["evidence"]
+        assert all((root/path).is_file() for path in entry["evidence"])
+    assert "General OS/project-execution sandbox remains unavailable" in by_name["Sandboxing and isolation"]["verification_scope"]
+    assert "No charging control, physical actuator or external IoT verification" in by_name["Sensor and actuator integration, including supported IoT automation"]["verification_scope"]
+    for name in ("ESP32 integration","Raspberry Pi integration","Speaker recognition"):
+        assert by_name[name]["status"]=="BLOCKED"

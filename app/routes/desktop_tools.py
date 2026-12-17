@@ -1,5 +1,5 @@
 from fastapi import APIRouter,HTTPException
-from pydantic import BaseModel,ConfigDict,Field,StrictBool
+from pydantic import BaseModel,ConfigDict,Field,StrictBool,StrictInt
 from typing import Literal
 from fastapi.responses import HTMLResponse
 from subprocess import TimeoutExpired
@@ -57,3 +57,13 @@ def release(body:Release):
 def preview_release(identifier:str):
     markup=perform(lambda:LocalRelease().preview(identifier))
     return HTMLResponse(markup,headers={"Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; sandbox","X-Content-Type-Options":"nosniff","Cache-Control":"no-store"})
+
+
+class BatteryRule(Confirm):
+    threshold:StrictInt=Field(ge=1,le=100)
+
+@router.post("/companion/{identifier}/battery-rule")
+def battery_rule(identifier:str,body:BatteryRule):
+    require(body)
+    from app.services.devices.local_battery_rule import evaluate_battery_rule
+    return perform(lambda:evaluate_battery_rule(identifier,body.threshold))

@@ -12,6 +12,7 @@ it("publishes only verified output and reports the actual layout iterations",asy
  expect(await screen.findByText("Verified local revision app generated.")).toBeTruthy();
  expect(screen.getByText("compact: requirements not met")).toBeTruthy();
  expect(screen.getByRole("link",{name:"Save revision app ZIP"}).getAttribute("href")).toBe("/artifacts/deck/content");
+ expect(screen.getByTitle("Isolated revision app").getAttribute("sandbox")).toBe("");
 });
 it("does not publish rejected output",async()=>{
  vi.spyOn(window,"confirm").mockReturnValue(true);

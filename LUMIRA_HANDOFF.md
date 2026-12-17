@@ -263,3 +263,8 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### 2026-12-17: bounded revision app development
 - Scoped 86/99 verified. Requirements-driven offline revision-app generator with validation and bounded layout revision. See docs/revision_builder_acceptance.md. Hardware and sandbox blockers unchanged.
+
+
+### 2026-12-17: milestone 88.89% (scoped)
+- 88/99 scoped entries. Actual native Electron revision preview isolation and local battery sensor to owned visible software indicator. See docs/milestone_88_acceptance.md for limits. General OS sandbox, external IoT and physical actuators remain unverified.
+- 8 backend tests and 6 UI tests passed, build and lint passed.

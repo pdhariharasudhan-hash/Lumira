@@ -28,6 +28,22 @@ async function main(){
    const artifact=await fetch(base+'/artifacts/'+deck.artifact.artifact_id+'/content');
    assert.ok(artifact.ok);
    assert.equal(Buffer.from(await artifact.arrayBuffer()).subarray(0,2).toString(),'PK');
+   if(process.platform==='win32'){
+     async function post(path,data){
+       const response=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
+       assert.equal(response.status,200);return response.json();
+     }
+     const opened=await post('/desktop-tools/companion',{confirmed:true});
+     const owned='/desktop-tools/companion/'+opened.session_id;
+     try{
+       const rule=await post(owned+'/battery-rule',{confirmed:true,threshold:100});
+       assert.ok(rule.output_confirmed);
+       assert.equal(rule.indicator,'attention');
+       assert.equal(rule.physical_actuation,false);
+       const observed=await fetch(base+owned);
+       assert.equal((await observed.json()).view.power_indicator,'Battery rule: attention');
+     }finally{assert.equal((await post(owned+'/close',{confirmed:true})).closed,true);}
+   }
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

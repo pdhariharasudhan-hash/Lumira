@@ -23,7 +23,7 @@ export function RevisionBuilderPanel(){
  <label><input type="checkbox" checked={grouped} onChange={e=>setGrouped(e.target.checked)} disabled={busy}/>Group by subject</label>
  <button disabled={busy||!title.trim()} onClick={()=>void build()}>Develop revision app</button>
  {result&&<div><p role="status">{result.success===true?"Verified local revision app generated.":"Validation failed; nothing published."}</p>{iterations.map((i,n)=><p key={n}>{String(i.layout)}: {i.passed===true?"passed":"requirements not met"}</p>)}
- {result.success===true&&typeof artifact?.artifact_id==="string"&&<a href={api.artifactContentUrl(artifact.artifact_id)} download="revision-app.zip">Save revision app ZIP</a>}</div>}
+ {result.success===true&&typeof artifact?.artifact_id==="string"&&<><a href={api.artifactContentUrl(artifact.artifact_id)} download="revision-app.zip">Save revision app ZIP</a><details><summary>Open isolated revision preview</summary><iframe title="Isolated revision app" sandbox="" referrerPolicy="no-referrer" src={"/revision-builder/"+encodeURIComponent(artifact.artifact_id)+"/preview"} style={{width:"100%",minHeight:280}}/></details></>}</div>}
  {error&&<p role="alert">{error}</p>}
  </section>;
 }

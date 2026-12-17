@@ -108,6 +108,11 @@ class Companion:
         with cls._lock:
             return {"success":True,"view":cls._send(cls._get(identifier),action,text)}
     @classmethod
+    def set_power_indicator(cls,identifier,indicator):
+        if indicator not in {"attention","normal"}:raise ValueError("Invalid indicator")
+        with cls._lock:
+            return cls._send(cls._get(identifier),"power_indicator",indicator)
+    @classmethod
     def close(cls,identifier):
         with cls._lock:
             session=cls._get(identifier)

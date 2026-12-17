@@ -12,7 +12,7 @@ MAX_TEXT = 8000
 def main():
     root = tk.Tk()
     root.title("Lumira Notes Companion")
-    root.geometry("520x320")
+    root.geometry("520x380")
     header = ttk.Label(root, text="Lumira Notes Companion - local scratchpad")
     header.pack(padx=12, pady=8)
     editor = tk.Text(root, name="notes", wrap="word", height=8)
@@ -25,6 +25,8 @@ def main():
     button = ttk.Button(root, name="count", text="Count words", command=count)
     button.pack(pady=5)
     status.pack(pady=5)
+    power_indicator=ttk.Label(root,name="power_indicator",text="Battery rule: not evaluated")
+    power_indicator.pack(pady=5)
     incoming = queue.Queue(maxsize=2)
     def read():
         try:
@@ -48,7 +50,8 @@ def main():
                             "enabled":str(child.cget("state"))!="disabled" if child in (editor,button) else True})
         return {"title":root.title(),"window_id":root.winfo_id(),"visible":bool(root.winfo_viewable()),
                 "text":text(),"word_count":len(text().split()),"displayed_status":str(status.cget("text")),
-                "widgets":widgets,"scope":"owned notes window only"}
+                "widgets":widgets,"power_indicator":str(power_indicator.cget("text")),
+                "power_indicator_visible":bool(power_indicator.winfo_viewable()),"scope":"owned notes window only"}
     def operate(cmd):
         action=cmd.get("action")
         if action=="observe":
@@ -62,6 +65,9 @@ def main():
             editor.insert("end-1c",value)
         elif action=="count":
             button.invoke()
+        elif action=="power_indicator":
+            if cmd.get("text") not in {"attention","normal"}:raise ValueError("Invalid indicator")
+            power_indicator.configure(text="Battery rule: "+cmd["text"])
         elif action!="close":
             raise ValueError("Unknown action")
         return inspect()

@@ -5,6 +5,7 @@ const rows=(value:unknown):JsonObject[]=>Array.isArray(value)?value.filter(x=>x&
 export function DesktopToolsPanel(){
   const [session,setSession]=useState(""),[view,setView]=useState<JsonObject|null>(null);
   const [notes,setNotes]=useState(""),[extra,setExtra]=useState(""),[expected,setExpected]=useState(0);
+  const [batteryThreshold,setBatteryThreshold]=useState(25),[batteryResult,setBatteryResult]=useState<JsonObject|null>(null);
   const [automation,setAutomation]=useState<JsonObject|null>(null);
   const [title,setTitle]=useState(""),[releaseNotes,setReleaseNotes]=useState(""),[release,setRelease]=useState<JsonObject|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -18,7 +19,7 @@ export function DesktopToolsPanel(){
     const result=await api.desktopTools("/companion",start?"POST":"GET",start?{confirmed:true}:undefined);
     if(result.success!==true)throw new Error("Companion unavailable.");
     setSession(typeof result.session_id==="string"?result.session_id:"");
-    setView(result.view?object(result.view):null);setAutomation(null);
+    setView(result.view?object(result.view):null);setAutomation(null);setBatteryResult(null);
   }
   const path="/companion/"+encodeURIComponent(session);
   async function interact(action:string,text?:string){
@@ -36,6 +37,10 @@ export function DesktopToolsPanel(){
     <textarea aria-label="Companion notes" maxLength={8000} value={notes} onChange={e=>setNotes(e.target.value)}/>
     <button disabled={busy} onClick={()=>{if(window.confirm("Replace notes in the owned scratchpad?"))void run(()=>interact("set",notes));}}>Replace companion notes</button>
     <button disabled={busy} onClick={()=>void run(()=>interact("count"))}>Click count words</button>
+    <h4>Local battery indicator</h4><p>Read the laptop battery once and update the owned scratchpad indicator. This cannot change charging, power settings or external devices.</p>
+    <label>Low battery threshold (%)<input type="number" min={1} max={100} value={batteryThreshold} onChange={e=>setBatteryThreshold(Number(e.target.value))}/></label>
+    <button disabled={busy||!Number.isInteger(batteryThreshold)||batteryThreshold<1||batteryThreshold>100} onClick={()=>{if(window.confirm("Read battery status and update only this window indicator?"))void run(async()=>{setBatteryResult(await api.desktopTools(path+"/battery-rule","POST",{confirmed:true,threshold:batteryThreshold}));setView(object((await api.desktopTools(path)).view));});}}>Evaluate battery indicator</button>
+    {batteryResult&&<p role="status">Battery: {String(object(batteryResult.telemetry).percent)}%; {String(batteryResult.displayed_indicator)}</p>}
     <h4>Review and run a bounded desktop sequence</h4><p>Replace notes, append the text below, invoke the word count button, and verify your expected word count. Stops on failed assertion.</p>
     <textarea aria-label="Append text" maxLength={8000} value={extra} onChange={e=>setExtra(e.target.value)}/>
     <label>Expected word count<input type="number" min={0} max={8000} value={expected} onChange={e=>setExpected(Number(e.target.value))}/></label>

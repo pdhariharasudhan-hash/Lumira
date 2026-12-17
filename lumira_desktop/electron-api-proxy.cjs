@@ -12,6 +12,7 @@ const API_ROOTS = new Set([
 // The new local-library, calendar, audit and learning controls use narrowly
 // scoped paths instead of forwarding every route under broad namespaces.
 const LOCAL_PATHS = [
+  [/^\/revision-builder\/[0-9a-f-]{36}\/preview$/, ['GET']],
   [/^\/revision-builder\/develop$/, ['POST']],
   [/^\/study-grid\/(?:inspect|solve)$/, ['POST']],
   [/^\/local-voice-device\/shapes$/, ['POST']],
@@ -22,7 +23,7 @@ const LOCAL_PATHS = [
   [/^\/desktop-tools\/companion$/, ['GET']],
   [/^\/desktop-tools\/(?:companion|release)$/, ['POST']],
   [/^\/desktop-tools\/companion\/[0-9a-f-]{36}$/, ['GET']],
-  [/^\/desktop-tools\/companion\/[0-9a-f-]{36}\/(?:interact|automate|close)$/, ['POST']],
+  [/^\/desktop-tools\/companion\/[0-9a-f-]{36}\/(?:interact|automate|close|battery-rule)$/, ['POST']],
   [/^\/local-operations\/agent-plan\/execute$/, ['POST']],
   [/^\/milestone-studio\/(?:image|video|voice-activity|checkpoints)$/, ['POST']],
   [/^\/milestone-studio\/checkpoints(?:\/[0-9a-f-]{36})?$/, ['GET']],
