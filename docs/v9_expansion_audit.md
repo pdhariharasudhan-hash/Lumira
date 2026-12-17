@@ -32,7 +32,7 @@ Baseline: existing branch codex/w02-mediator-next at db4589b (88/99 scoped origi
 | 6 Self-diagnostic system | Partially implemented | app/services/personal/v9_health_service.py; app/routes/v9_assurance.py | Nine known local schemas; live provider and model checks pending | Existing local probes | P0 |
 | 7 Automated testing engine | Implemented | app/services/personal/v9_check_suite.py; app/routes/v9_assurance.py; tests/test_v9_check_suite.py | Six fixed local check groups covering unit regressions, integration fixtures, dependency versions and failure reporting; general repository orchestration not enabled | Trusted built-in checks | P0 |
 | 8 Safe self-improvement | Partially implemented | app/services/desktop/revision_app_builder.py; app/routes/project_versions.py | Reviewed own-source patches, test and rollback boundary | Explicit authorization; isolated execution | P1 |
-| 9 Backup and recovery | Partially implemented | app/routes/data_backup.py; app/services/data/data_backup_service.py; app/routes/v9_assurance.py | Manifest-verified temporary restore and seven recognized schema checks; unknown schema and full configuration/project recovery remain pending | User-selected verified archive | P0 |
+| 9 Backup and recovery | Implemented | app/services/personal/v9_selected_backup.py; app/services/personal/v9_assurance_service.py; app/routes/v9_assurance.py | Selected recognized store snapshots, manifest and schema-verified archive, temporary recovery rehearsal; whole-project and unknown-store live recovery remain unverified | Existing atomic store and backup service | P0 |
 | 10 Privacy control center | Partially implemented | app/routes/v9_tools.py; app/services/personal/v9_memory_review.py; app/services/personal/v9_learning_privacy_service.py | General memory correction disables recall; reviewed bulk revocation and known-store inventory added; other stores and provider policies not controlled | Existing policy and memory stores | P0 |
 | 11 Cost and resource optimizer | Partially implemented | app/routes/resources.py; app/services/resources/resource_budget_service.py | Measured CPU/RAM and recorded outcomes; GPU, token usage and provider spending unavailable | Actual provider usage data; no estimates as facts | P1 |
 | 12 Personal learning engine | Implemented | app/services/personal/v9_insight_service.py; app/services/personal/v9_learning_privacy_service.py; lumira_desktop/src/components/Common/V9InsightsPanel.tsx | Scoped local practice review and generated arithmetic, fractions, linear equations with explanations; no mastery inference or general tutoring acceptance | Reviewed practice cards and deterministic math | P1 |
@@ -72,3 +72,6 @@ Implemented local slices: 19; partial: 20; planned: 1; blocked: 1. Equal weighti
 
 ## Local memory review milestone
 Implemented local slices: 20; partial: 19; planned: 1; blocked: 1. Scoped equal-family estimate: 71.95%.
+
+## Selected local backup milestone
+Implemented local slices: 21; partial: 18; planned: 1; blocked: 1. Scoped equal-family estimate: 73.17%.

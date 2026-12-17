@@ -40,6 +40,7 @@ import { V9StudyPlanPanel } from "../components/Common/V9StudyPlanPanel";
 import { V9CheckSuitePanel } from "../components/Common/V9CheckSuitePanel";
 import { V9PracticeSessionPanel } from "../components/Common/V9PracticeSessionPanel";
 import { V9MemoryReviewPanel } from "../components/Common/V9MemoryReviewPanel";
+import { V9SelectedBackupPanel } from "../components/Common/V9SelectedBackupPanel";
 import { V9GeometryPanel } from "../components/Common/V9GeometryPanel";
 import { V9SkillsPanel } from "../components/Common/V9SkillsPanel";
 import { AdaptiveStudyPanel, ProductivityInsightPanel, WorkflowFeedbackPanel, EvidenceTypePanel, ProjectIdeaPanel } from "../components/Common/V9InsightsPanel";
@@ -2180,7 +2181,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 			{(workflowTaskHistory || workflowTaskResult) && <section className="memory-results"><div className="workspace-page-heading"><div><h3>{workflowTaskHistory ? "Task history" : "Task result"}</h3><p>Persisted workflow task details</p></div><div className="entity-actions"><button className="secondary-action" type="button" onClick={async () => { try { await navigator.clipboard.writeText(JSON.stringify(safeDisplay(workflowTaskHistory ?? workflowTaskResult), null, 2)); setActionNotice("Task details copied to clipboard."); } catch (error) { setPageError(formatError(error).message); } }}>Copy details</button><button className="secondary-action" type="button" onClick={() => { setWorkflowTaskHistory(null); setWorkflowTaskResult(null); }}>Close details</button></div></div><pre>{JSON.stringify(safeDisplay(workflowTaskHistory ?? workflowTaskResult), null, 2)}</pre></section>}
 			<WorkflowPlanPreview />
 			<V9Workspaces sections={[
-                {name:"Productivity",content:<><CommandCenterPanel /><PersonalOSPanel /><V9AssurancePanel /><V9HealthPanel /><V9CheckSuitePanel /><V9TracePanel /><ProductivityInsightPanel /><V9PortfolioPanel /></>},
+                {name:"Productivity",content:<><CommandCenterPanel /><PersonalOSPanel /><V9AssurancePanel /><V9HealthPanel /><V9SelectedBackupPanel /><V9CheckSuitePanel /><V9TracePanel /><ProductivityInsightPanel /><V9PortfolioPanel /></>},
                 {name:"Coding",content:<><LocalWorkbenchPanel /><V9SkillsPanel /><WorkflowFeedbackPanel /></>},
                 {name:"Electronics",content:<><ProjectWorkshopPanel /><IdeaStockPanel /><ProjectIdeaPanel /></>},
                 {name:"CAD",content:<V9GeometryPanel />},

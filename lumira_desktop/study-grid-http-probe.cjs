@@ -144,6 +144,10 @@ async function main(){
    assert.equal(memoryReview.status,200);
    const privacyInventory=await fetch(base+'/v9-tools/privacy-inventory');
    assert.equal(privacyInventory.status,200);
+   const backupCatalog=await fetch(base+'/v9-assurance/selected-backup');
+   assert.equal(backupCatalog.status,200);
+   const backupStoreList=(await backupCatalog.json()).items;
+   assert.ok(backupStoreList.some(x=>x.status==='healthy'));
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

@@ -54,6 +54,7 @@ function json(method: string, body: unknown): RequestInit {
 }
 
 export const api = {
+    v9SelectedBackup: async (stores:string[]) => {const response=await fetch("/v9-assurance/selected-backup",json("POST",{stores,confirmed:true}));if(!response.ok||!response.headers.get("content-type")?.includes("application/zip"))throw new Error("Verified backup unavailable.");return response.blob();},
     v9Portfolio: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/v9-portfolio"+path,data===undefined?{method}:json(method,data)),
     v9Trace: (path:string) => request<JsonObject>("/v9-trace"+path,{method:"GET"}),
     v9Insights: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/v9-insights"+path,data===undefined?{method}:json(method,data)),

@@ -1,5 +1,5 @@
 from fastapi import APIRouter,File,Form,HTTPException,Query,UploadFile
-from pydantic import BaseModel,ConfigDict,StrictBool
+from pydantic import BaseModel,ConfigDict,StrictBool,Field
 from app.routes.personal_os import perform
 from app.services.personal.v9_assurance_service import backup_rehearsal,weekly_review,local_self_checks
 router=APIRouter(prefix="/v9-assurance")
@@ -43,3 +43,18 @@ def check_run(identifier:str,body:Confirm):
     from app.services.personal.v9_check_suite import run_check
     if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
     return perform(lambda:run_check(identifier))
+
+
+class SelectedBackup(Confirm):
+    stores:list[str]=Field(min_length=1,max_length=9)
+@router.get("/selected-backup")
+def backup_catalog():
+    from app.services.personal.v9_selected_backup import catalog
+    return perform(catalog)
+@router.post("/selected-backup")
+def backup_selected(body:SelectedBackup):
+    from app.services.personal.v9_selected_backup import export_selected
+    from fastapi.responses import Response
+    if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
+    content,report=perform(lambda:export_selected(body.stores))
+    return Response(content,media_type="application/zip",headers={"Content-Disposition":'attachment; filename="lumira-selected-backup.zip"',"Cache-Control":"no-store","X-Backup-SHA256":report["sha256"]})

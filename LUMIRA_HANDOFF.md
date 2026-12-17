@@ -329,3 +329,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### V9 local memory review: 71.95% scoped estimate
 - Filtered review, stale-safe corrections, reviewed recall revocation and local inventory. 22 backend and five desktop tests, build/lint passed.
+
+
+### V9 selected backup: 73.17% scoped estimate
+- Selected recognized store export with recovery rehearsal. 24 backend, four desktop tests, build/lint passed.
