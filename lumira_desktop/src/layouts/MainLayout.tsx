@@ -39,6 +39,7 @@ import { V9PortfolioPanel, V9ResearchComparePanel } from "../components/Common/V
 import { V9StudyPlanPanel } from "../components/Common/V9StudyPlanPanel";
 import { V9CheckSuitePanel } from "../components/Common/V9CheckSuitePanel";
 import { V9PracticeSessionPanel } from "../components/Common/V9PracticeSessionPanel";
+import { V9MemoryReviewPanel } from "../components/Common/V9MemoryReviewPanel";
 import { V9GeometryPanel } from "../components/Common/V9GeometryPanel";
 import { V9SkillsPanel } from "../components/Common/V9SkillsPanel";
 import { AdaptiveStudyPanel, ProductivityInsightPanel, WorkflowFeedbackPanel, EvidenceTypePanel, ProjectIdeaPanel } from "../components/Common/V9InsightsPanel";
@@ -2187,7 +2188,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
                 {name:"Studying",content:<><StudyReviewPanel /><AdaptiveStudyPanel /><V9StudyPlanPanel /><V9PracticeSessionPanel /><RevisionBuilderPanel /><StudyGridPanel /></>},
                 {name:"Creation",content:<MilestoneStudioPanel />},
                 {name:"Local tools",content:<><DesktopToolsPanel /><LocalVoiceDevicePanel /></>},
-                {name:"Privacy",content:<MemoryPrivacyPanel />}
+                {name:"Privacy",content:<><MemoryPrivacyPanel /><V9MemoryReviewPanel /></>}
             ]} />
 			<PersonalTodoPanel />
 			<ReminderInboxPanel />

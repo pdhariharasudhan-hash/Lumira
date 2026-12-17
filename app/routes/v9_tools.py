@@ -77,3 +77,34 @@ def practice_submit(body:PracticeSubmit):
     from app.services.personal.v9_practice_session import submit
     require(body)
     return perform(lambda:submit(body.preview_token,[r.model_dump() for r in body.responses]))
+
+
+class MemoryCorrection(Confirm):
+    revision_token:str=Field(pattern=r"^[a-f0-9]{64}$")
+    title:str=Field(min_length=1,max_length=160)
+    content:str=Field(min_length=1,max_length=2000)
+    tags:list[str]=Field(max_length=8)
+class RecallRevoke(Confirm):
+    preview_token:str=Field(pattern=r"^[a-f0-9]{64}$")
+@router.get("/memory-review")
+def memory_review(q:str="",kind:str|None=None,project:str|None=None):
+    from app.services.personal.v9_memory_review import review
+    return perform(lambda:review(q,project,kind))
+@router.post("/memory-review/{identifier}/correct")
+def correct_memory(identifier:str,body:MemoryCorrection):
+    from app.services.personal.v9_memory_review import correct
+    require(body)
+    return perform(lambda:correct(identifier,**body.model_dump(exclude={"confirmed"})))
+@router.get("/recall-revoke")
+def preview_revoke():
+    from app.services.personal.v9_memory_review import revoke_preview
+    return perform(revoke_preview)
+@router.post("/recall-revoke")
+def apply_revoke(body:RecallRevoke):
+    from app.services.personal.v9_memory_review import revoke
+    require(body)
+    return perform(lambda:revoke(body.preview_token))
+@router.get("/privacy-inventory")
+def privacy_inventory():
+    from app.services.personal.v9_memory_review import inventory
+    return perform(inventory)

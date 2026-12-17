@@ -140,6 +140,10 @@ async function main(){
    const practicePreview=await fetch(base+'/v9-tools/practice?limit=2');
    assert.equal(practicePreview.status,200);
    assert.ok(Array.isArray((await practicePreview.json()).questions));
+   const memoryReview=await fetch(base+'/v9-tools/memory-review?kind=study');
+   assert.equal(memoryReview.status,200);
+   const privacyInventory=await fetch(base+'/v9-tools/privacy-inventory');
+   assert.equal(privacyInventory.status,200);
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

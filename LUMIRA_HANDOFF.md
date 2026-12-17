@@ -325,3 +325,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### V9 local CAD, practice and research milestone: 70.73% scoped estimate
 - Educational geometry revisions and STL export, atomic practice sessions, reviewed source reports. 31 backend and 11 desktop tests passed, build and lint passed. See docs/v9_local_completion_acceptance.md. Original inventory remains unchanged.
+
+
+### V9 local memory review: 71.95% scoped estimate
+- Filtered review, stale-safe corrections, reviewed recall revocation and local inventory. 22 backend and five desktop tests, build/lint passed.
