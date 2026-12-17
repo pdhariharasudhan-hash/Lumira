@@ -1,0 +1,22 @@
+from fastapi import APIRouter,File,Form,HTTPException,Query,UploadFile
+from pydantic import BaseModel,ConfigDict,StrictBool
+from app.routes.personal_os import perform
+from app.services.personal.v9_assurance_service import backup_rehearsal,weekly_review,local_self_checks
+router=APIRouter(prefix="/v9-assurance")
+class Confirm(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    confirmed:StrictBool
+@router.get("/weekly-review")
+def review(offset_minutes:int=Query(330,ge=-840,le=840)):
+    return perform(lambda:weekly_review(offset_minutes))
+@router.post("/self-check")
+def self_check(body:Confirm):
+    if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
+    return local_self_checks()
+@router.post("/backup-rehearsal")
+async def backup(file:UploadFile=File(...),confirmed:bool=Form(...)):
+    if confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
+    if not (file.filename or "").lower().endswith(".zip"):raise HTTPException(422,"Select a ZIP backup")
+    data=await file.read(5*1024*1024+1)
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(lambda:perform(lambda:backup_rehearsal(data)))

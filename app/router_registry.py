@@ -121,6 +121,7 @@ from app.routes.revision_builder import router as revision_builder_router
 from app.routes.command_center import router as command_center_router
 from app.routes.project_workshop import router as project_workshop_router
 from app.routes.v9_tools import router as v9_tools_router
+from app.routes.v9_assurance import router as v9_assurance_router
 
 
 ROUTERS = [
@@ -181,6 +182,7 @@ ROUTERS = [
     (command_center_router, ["Command Center"]),
     (project_workshop_router, ["Project Workshop"]),
     (v9_tools_router, ["V9 Tools"]),
+    (v9_assurance_router, ["V9 Assurance"]),
 ]
 
 

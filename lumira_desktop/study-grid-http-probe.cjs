@@ -80,6 +80,12 @@ async function main(){
    assert.equal(exported.items[0].text,'Fractions');
    const stockIdeas=await contextPost('/v9-tools/idea-stock',{ideas:[{title:'Recorded quantities',requirements:[{component_id:component.item.id,quantity:3}]}]});
    assert.equal(stockIdeas.ideas[0].requirements[0].shortfall,1);
+   const weekly=await fetch(base+'/v9-assurance/weekly-review');
+   assert.equal(weekly.status,200);
+   assert.ok(Array.isArray((await weekly.json()).suggestions));
+   const selfCheck=await contextPost('/v9-assurance/self-check',{confirmed:true});
+   assert.equal(selfCheck.success,true);
+   assert.equal(selfCheck.checks.length,4);
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

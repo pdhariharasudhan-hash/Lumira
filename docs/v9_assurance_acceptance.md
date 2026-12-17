@@ -1,0 +1,5 @@
+# V9 assurance acceptance
+
+Added a rolling seven-day deadline review, fixed local self-checks and an explicitly selected backup recovery rehearsal. The review uses recorded task status and deadlines and all-time study totals; it does not infer productivity. The checks run four trusted built-in fixtures (grid, planning, revision markup and temporary atomic storage), not arbitrary commands. The backup rehearsal uses the existing manifest-verified backup service with reduced limits, restores only into temporary storage, and parses JSON/JSONL. It does not overwrite live data or certify all application schemas.
+
+Windows acceptance: 29 integrated backend tests passed, including actual desktop HTTP proxy and original inventory regression; seven desktop tests passed; production build and lint passed (zero warnings/errors). The previous remote output timeout was recovered and the process exit was confirmed. Vite large-chunk advisory remains. Original inventory unchanged at 88/99. External integrations and full installer acceptance remain pending.

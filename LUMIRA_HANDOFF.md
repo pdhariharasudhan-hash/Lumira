@@ -284,3 +284,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 ### V9 expansion: study review, privacy, inventory comparison, workspaces
 - Added explicit local practice cards, recall control and selected export, user-reviewed stock comparison, and six manual workspace views.
 - 29 backend tests and nine UI tests passed. See docs/v9_learning_privacy_acceptance.md. Original inventory unchanged.
+
+
+### V9 expansion: local assurance
+- Weekly review, four fixed smoke checks and temporary backup recovery rehearsal. 29 backend and seven UI tests passed; build and lint passed. See docs/v9_assurance_acceptance.md.
