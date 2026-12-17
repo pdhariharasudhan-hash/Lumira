@@ -244,14 +244,22 @@ def privacy_revoke_autonomy(body:Confirm):
     from app.services.personal.v9_privacy_controls import revoke_autonomy
     require(body)
     return perform(revoke_autonomy)
+class RecordedProbe(ModelReadiness):
+    record_usage:StrictBool=False
 @router.post("/model-probe")
-def model_probe(body:ModelReadiness):
+def model_probe(body:RecordedProbe):
     from app.services.personal.v9_model_probe import probe
     require(body)
     from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
     def run():
         AutonomyPermissionService().require_local_level(3)
-        return probe(body.provider,body.expected)
+        result=probe(body.provider,body.expected)
+        if body.record_usage:
+            from app.services.personal.v9_usage_history import Usage
+            try:result["recording"]=Usage().record(result)
+            except (ValueError,OSError):result["recording"]={"recorded":False,"reason":"history_unavailable"}
+        else:result["recording"]={"recorded":False,"reason":"not_requested"}
+        return result
     return perform(run)
 @router.post("/review-team")
 def review_team(body:ReviewTeam):
@@ -298,3 +306,34 @@ def routine_action(identifier:str,body:RoutineAction):
     from app.services.personal.v9_routines import Routines
     require(body)
     return perform(lambda:{"item":Routines().run_next(identifier,body.revision) if body.action=="run-next" else Routines().change(identifier,body.revision,body.action)})
+
+
+class ModelSelectionRequest(ModelReadiness):
+    review_token:str=Field(pattern=r"^[a-f0-9]{64}$")
+@router.get("/model-selection")
+def model_selection():
+    from app.services.personal.v9_model_selection import Selection
+    return perform(lambda:Selection().review())
+@router.post("/model-selection")
+def select_model(body:ModelSelectionRequest):
+    from app.services.personal.v9_model_selection import Selection
+    from app.services.providers.provider_access_policy_service import ProviderAccessDenied
+    require(body)
+    def select():
+        try:return Selection().select(body.provider,body.expected,body.review_token)
+        except ProviderAccessDenied as exc:raise HTTPException(403,exc.user_message) from None
+    return perform(select)
+@router.post("/model-selection/clear")
+def clear_selection(body:PrivacyRestrict):
+    from app.services.personal.v9_model_selection import Selection
+    require(body)
+    return perform(lambda:Selection().clear(body.review_token))
+@router.get("/probe-usage")
+def probe_usage():
+    from app.services.personal.v9_usage_history import Usage
+    return perform(lambda:Usage().review())
+@router.post("/probe-usage/clear")
+def clear_probe_usage(body:PrivacyRestrict):
+    from app.services.personal.v9_usage_history import Usage
+    require(body)
+    return perform(lambda:Usage().clear(body.review_token))

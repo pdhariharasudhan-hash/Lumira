@@ -25,9 +25,17 @@ class ConversationProviderRouter:
         provider_policy=None,
     ):
         self.mode_service = mode_service or AIModeService()
-        self.local_provider_factory = local_provider_factory or OllamaChatProvider
+        self.local_provider_factory = local_provider_factory or self._configured_local
         self.cloud_provider_factory = cloud_provider_factory or OpenAICompatibleChatProvider
         self.provider_policy = provider_policy or ProviderAccessPolicyService(self.mode_service)
+
+    @staticmethod
+    def _configured_local():
+        from app.services.personal.v9_model_selection import Selection,FixedLocalChat
+        try:data=Selection().current()
+        except (ValueError,OSError):
+            raise ConversationProviderUnavailable("local_selection_invalid","Review the local model selection before continuing.") from None
+        return OllamaChatProvider() if data["provider"] is None else FixedLocalChat(data["provider"],data["model"])
 
     def chat(self, message: str, history=None, context: str | None = None) -> str:
         try:

@@ -113,7 +113,7 @@ async function main(){
    assert.equal(ideas.ideas.length,6);
    const health=await fetch(base+'/v9-assurance/diagnostics');
    assert.equal(health.status,200);
-   assert.equal((await health.json()).stores.length,9);
+   assert.equal((await health.json()).stores.length,12);
    const resources=await fetch(base+'/v9-assurance/resource-review');
    assert.equal(resources.status,200);
    assert.equal((await resources.json()).api_spending.status,'unavailable');
@@ -166,6 +166,18 @@ async function main(){
    const routineResult=await contextPost('/v9-tools/routines',{title:'Proxy geometry review',due_at:'2020-01-01T00:00:00Z',checks:['geometry'],confirmed:true});
    const routine=await contextPost('/v9-tools/routines/'+routineResult.item.id,{revision:routineResult.item.revision,action:'run-next',confirmed:true});
    assert.equal(routine.item.state,'completed');
+   const modelSelectionResponse=await fetch(base+'/v9-tools/model-selection');
+   assert.equal(modelSelectionResponse.status,200);
+   const modelSelection=await modelSelectionResponse.json();
+   assert.equal(modelSelection.selection.provider,null);
+   const defaultModel=await contextPost('/v9-tools/model-selection/clear',{review_token:modelSelection.review_token,confirmed:true});
+   assert.equal(defaultModel.legacy_configuration_restored,true);
+   const usageResponse=await fetch(base+'/v9-tools/probe-usage');
+   assert.equal(usageResponse.status,200);
+   const probeHistory=await usageResponse.json();
+   assert.equal(probeHistory.count,0);
+   const clearedHistory=await contextPost('/v9-tools/probe-usage/clear',{review_token:probeHistory.review_token,confirmed:true});
+   assert.equal(clearedHistory.removed,0);
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

@@ -17,6 +17,10 @@ from app.services.system.system_health_service import SystemHealthService
 from app.services.system.outcome_insights_service import OutcomeInsightsService
 from app.services.providers.provider_registry import ProviderRegistry,PROVIDER_STATUS_NAMES
 
+from app.services.personal.v9_model_selection import Selection
+from app.services.personal.v9_usage_history import Usage
+from app.services.personal.v9_routines import Routines
+
 # Only these exact top-level store names have known application schemas.
 SCHEMAS={
  "personal_os_memories.json":PersonalMemory.validate,
@@ -28,6 +32,9 @@ SCHEMAS={
  "v9_geometry_revisions.json":GeometryRevisions.validate,
  "personal_library.json":PersonalLibraryService._validate,
  "research_library.json":ResearchLibraryService._validate,
+ "v9_local_model_selection.json":Selection.validate,
+ "v9_probe_usage.json":Usage.validate,
+ "v9_routines.json":Routines.validate,
 }
 
 def store_health(root=Path("memory")):

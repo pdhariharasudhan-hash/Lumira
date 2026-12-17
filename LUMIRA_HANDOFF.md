@@ -349,3 +349,7 @@ Privacy policy and autonomy revocation controls, gated synthetic model probe and
 ## V9 routine and action-policy checkpoint
 
 Due-dated fixed routines, confirmed per-step execution, pause/resume/cancel/recovery and restrictive five-level action policy. 37 backend / 5 UI pass, build/lint pass. Scoped 84.15%; no background execution or expanded privileges. See docs/v9_routines_acceptance.md.
+
+## V9 model management checkpoint
+
+Fixed-loopback selected conversation model, default restore, optional synthetic probe metadata and known-store backup/health integration. Expanded conversation suite 34 passed; final integration 25 passed; UI 4 passed; build/lint pass. Scoped estimate 86.59%. No live installed-model acceptance or global spending measurements.
