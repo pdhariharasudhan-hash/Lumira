@@ -17,9 +17,9 @@ export function V9AssurancePanel(){
  <h4>Fixed local self-checks</h4><p>Runs four small built-in checks; no shell, network or project modification. These do not replace the complete test suite.</p>
  <button onClick={()=>{if(window.confirm("Run the four fixed local smoke checks?"))void run(async()=>setChecks(await api.v9Assurance("/self-check","POST",{confirmed:true})));}}>Run local self-checks</button>
  {checks&&<div role="status"><p>{checks.success===true?"All fixed checks passed.":"One or more fixed checks failed."}</p>{rows(checks.checks).map(c=><p key={String(c.name)}>{String(c.name)}: {String(c.status)}</p>)}</div>}
- <h4>Backup recovery rehearsal</h4><p>Validate an explicitly selected Lumira ZIP backup up to 5 MB by restoring it in temporary local storage. Live memory is not replaced. This does not prove every record conforms to its application schema.</p>
+ <h4>Backup recovery rehearsal</h4><p>Validate an explicitly selected Lumira ZIP backup up to 5 MB by restoring it in temporary local storage. Live memory is not replaced. Recognized top-level application schemas are checked; other files receive syntax and integrity checks only.</p>
  <input aria-label="Backup ZIP for rehearsal" type="file" accept=".zip,application/zip" onChange={e=>{setFile(e.target.files?.[0]??null);setDrill(null);}}/>
  <button disabled={!file||file.size>5*1024*1024||!file.name.toLowerCase().endsWith(".zip")} onClick={()=>{if(file&&window.confirm("Rehearse recovery of this selected backup without modifying live data?"))void run(async()=>{setDrill(null);setDrill(await api.v9BackupRehearsal(file));});}}>Rehearse backup recovery</button>
- {drill&&<div role="status"><p>{String(drill.file_count)} files restored in temporary storage and checked.</p><p>Live data modified: {drill.live_data_modified===false?"No":"Unknown"}</p><p>{String(drill.scope)}</p></div>}
+ {drill&&<div role="status"><p>{String(drill.file_count)} files restored in temporary storage and checked.</p><p>Known schemas checked: {String(drill.schema_checked??"Not reported")}; unknown schemas: {String(drill.unknown_schema_count??"Not reported")}</p><p>Live data modified: {drill.live_data_modified===false?"No":"Unknown"}</p><p>{String(drill.scope)}</p></div>}
  </fieldset>{error&&<p role="alert">{error}</p>}</section>;
 }

@@ -32,18 +32,26 @@ def backup_rehearsal(content):
             report=DrillBackup(target).restore_backup(archive)
             files=[p for p in target.rglob("*") if p.is_file()]
             if len(files)!=report["file_count"]:raise BackupIntegrityError("Rehearsal file count mismatch")
-            parsed=0
+            from app.services.personal.v9_health_service import SCHEMAS
+            parsed=0;schema_checked=0;unknown_schema=0
             for path in files:
                 if path.suffix.lower()==".json":
-                    AtomicJsonStore._decode(path.read_text(encoding="utf-8"))
+                    decoded=AtomicJsonStore._decode(path.read_text(encoding="utf-8"))
+                    validator=SCHEMAS.get(path.relative_to(target).as_posix())
+                    if validator:
+                        validator(decoded)
+                        schema_checked+=1
+                    else:unknown_schema+=1
                     parsed+=1
                 else:
+                    unknown_schema+=1
                     for line in path.read_text(encoding="utf-8").splitlines():
                         if line.strip():AtomicJsonStore._decode(line)
                     parsed+=1
             result={"success":True,"file_count":len(files),"json_documents_checked":parsed,"total_bytes":report["total_bytes"],
+                    "schema_checked":schema_checked,"unknown_schema_count":unknown_schema,
                     "archive_sha256":hashlib.sha256(content).hexdigest(),"live_data_modified":False,
-                    "scope":"Restored in a temporary directory and parsed JSON/JSONL. No live restore, application schema validation or backup authenticity guarantee."}
+                    "scope":"Restored in a temporary directory and parsed JSON/JSONL. Known top-level local schemas checked; other schemas not checked. No live restore or authenticity guarantee."}
         return result
     except (zipfile.BadZipFile,BackupIntegrityError,UnicodeError,ValueError,RecursionError) as exc:
         raise ValueError("Backup rehearsal failed integrity or JSON validation") from exc

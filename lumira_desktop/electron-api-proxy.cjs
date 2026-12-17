@@ -21,7 +21,7 @@ const LOCAL_PATHS = [
   [/^\/v9-skills\/[0-9a-f-]{36}\/(?:run|remove)$/, ['POST']],
   [/^\/v9-creation\/mesh(?:\/export)?$/, ['POST']],
   [/^\/v9-creation\/evidence\/[a-zA-Z0-9_-]{1,128}$/, ['GET']],
-  [/^\/v9-assurance\/weekly-review$/, ['GET']],
+  [/^\/v9-assurance\/(?:weekly-review|diagnostics|resource-review)$/, ['GET']],
   [/^\/v9-assurance\/(?:self-check|backup-rehearsal)$/, ['POST']],
   [/^\/v9-tools\/study$/, ['GET','POST']],
   [/^\/v9-tools\/privacy$/, ['GET']],

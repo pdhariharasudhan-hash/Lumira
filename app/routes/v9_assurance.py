@@ -20,3 +20,14 @@ async def backup(file:UploadFile=File(...),confirmed:bool=Form(...)):
     data=await file.read(5*1024*1024+1)
     from starlette.concurrency import run_in_threadpool
     return await run_in_threadpool(lambda:perform(lambda:backup_rehearsal(data)))
+
+
+@router.get("/diagnostics")
+def diagnostics():
+    from app.services.personal.v9_health_service import diagnostic_review
+    return perform(diagnostic_review)
+
+@router.get("/resource-review")
+def resource_review():
+    from app.services.personal.v9_health_service import resource_review as review
+    return perform(review)

@@ -111,6 +111,12 @@ async function main(){
    assert.equal(sourceEvidence.evidence.value.state,'passed');
    const ideas=await contextPost('/v9-insights/ideas',{interests:['coding'],skills:['logic'],budget:0,components:[],confirmed:true});
    assert.equal(ideas.ideas.length,6);
+   const health=await fetch(base+'/v9-assurance/diagnostics');
+   assert.equal(health.status,200);
+   assert.equal((await health.json()).stores.length,7);
+   const resources=await fetch(base+'/v9-assurance/resource-review');
+   assert.equal(resources.status,200);
+   assert.equal((await resources.json()).api_spending.status,'unavailable');
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }
