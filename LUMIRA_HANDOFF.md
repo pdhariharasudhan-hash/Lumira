@@ -353,3 +353,7 @@ Due-dated fixed routines, confirmed per-step execution, pause/resume/cancel/reco
 ## V9 model management checkpoint
 
 Fixed-loopback selected conversation model, default restore, optional synthetic probe metadata and known-store backup/health integration. Expanded conversation suite 34 passed; final integration 25 passed; UI 4 passed; build/lint pass. Scoped estimate 86.59%. No live installed-model acceptance or global spending measurements.
+
+## V9 educational vision and specialist checkpoint
+
+Selected PNG count Q&A with numbered evidence, visual study questions, static coding study checklist, reviewed deterministic role handoffs. 35 backend / 4 UI passed; build/lint passed. Scoped estimate 89.02%. See docs/v9_visual_learning_acceptance.md. General live vision and independent LLM agents remain unverified.

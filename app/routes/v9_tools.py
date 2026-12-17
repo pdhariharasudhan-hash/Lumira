@@ -337,3 +337,27 @@ def clear_probe_usage(body:PrivacyRestrict):
     from app.services.personal.v9_usage_history import Usage
     require(body)
     return perform(lambda:Usage().clear(body.review_token))
+
+
+class DiagramQuestion(Confirm):
+    image_base64:str=Field(min_length=1,max_length=2666668)
+    question:str=Field(pattern="^(total|square|rectangle|circle|ellipse|triangle|unknown)$")
+@router.post("/diagram-review")
+def diagram_review(body:DiagramQuestion):
+    from app.services.personal.v9_visual_learning import diagram_review
+    from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
+    require(body)
+    def run():
+        AutonomyPermissionService().require_local_level(3)
+        return diagram_review(body.image_base64,body.question)
+    return perform(run)
+@router.post("/visual-lesson")
+def visual_lesson(body:DiagramQuestion):
+    from app.services.personal.v9_visual_learning import visual_lesson
+    require(body)
+    return perform(lambda:visual_lesson(body.image_base64,body.question))
+@router.post("/code-lesson")
+def code_lesson(body:StaticSource):
+    from app.services.personal.v9_visual_learning import code_lesson
+    require(body)
+    return perform(lambda:code_lesson(body.source,body.language))

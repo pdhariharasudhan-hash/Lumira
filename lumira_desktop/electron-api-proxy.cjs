@@ -19,7 +19,7 @@ const LOCAL_PATHS = [
   [/^\/v9-tools\/(model-selection|probe-usage)\/clear$/, ['POST']],
   [/^\/v9-tools\/routines\/[a-f0-9-]{36}$/, ['POST']],
   [/^\/v9-tools\/privacy-controls\/(restrict|revoke-autonomy)$/, ['POST']],
-  [/^\/v9-tools\/(goal-review|approach-handoff|static-review|model-readiness|call-reminder|approach-check|call-alert|approach-check-plan|model-probe|review-team)$/, ['POST']],
+  [/^\/v9-tools\/(goal-review|approach-handoff|static-review|model-readiness|call-reminder|approach-check|call-alert|approach-check-plan|model-probe|review-team|diagram-review|visual-lesson|code-lesson)$/, ['POST']],
   [/^\/v9-assurance\/selected-backup$/, ['GET','POST']],
   [/^\/v9-tools\/(?:memory-review|privacy-inventory)$/, ['GET']],
   [/^\/v9-tools\/recall-revoke$/, ['GET','POST']],

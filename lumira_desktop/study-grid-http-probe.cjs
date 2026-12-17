@@ -178,6 +178,11 @@ async function main(){
    assert.equal(probeHistory.count,0);
    const clearedHistory=await contextPost('/v9-tools/probe-usage/clear',{review_token:probeHistory.review_token,confirmed:true});
    assert.equal(clearedHistory.removed,0);
+   const nextLevel=await contextPost('/v9-tools/action-level',{level:4,expected:3,confirmed:true});
+   assert.equal(nextLevel.selected,4);
+   const codeLesson=await contextPost('/v9-tools/code-lesson',{source:'return 1',language:'python',confirmed:true});
+   assert.equal(codeLesson.complete,true);
+   assert.equal(codeLesson.diagnostic.executed,false);
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

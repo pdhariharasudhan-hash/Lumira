@@ -50,6 +50,8 @@ const V9PrivacyControlsPanel = lazy(() => import("../components/Common/V9ReviewC
 const V9ReviewTeamPanel = lazy(() => import("../components/Common/V9ReviewControlsPanel").then(m => ({default:m.V9ReviewTeamPanel})));
 const V9RoutinePanel = lazy(() => import("../components/Common/V9RoutinePanel").then(m => ({default:m.V9RoutinePanel})));
 const V9ModelManagementPanel = lazy(() => import("../components/Common/V9ModelManagementPanel").then(m => ({default:m.V9ModelManagementPanel})));
+const V9VisualLearningPanel = lazy(() => import("../components/Common/V9VisualLearningPanel").then(m => ({default:m.V9VisualLearningPanel})));
+const V9CodeLessonPanel = lazy(() => import("../components/Common/V9VisualLearningPanel").then(m => ({default:m.V9CodeLessonPanel})));
 const V9GeometryPanel = lazy(() => import("../components/Common/V9GeometryPanel").then(m => ({default:m.V9GeometryPanel})));
 const V9SkillsPanel = lazy(() => import("../components/Common/V9SkillsPanel").then(m => ({default:m.V9SkillsPanel})));
 import { AdaptiveStudyPanel, ProductivityInsightPanel, WorkflowFeedbackPanel, EvidenceTypePanel, ProjectIdeaPanel } from "../components/Common/V9InsightsPanel";
@@ -2191,11 +2193,11 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 			<WorkflowPlanPreview />
 			<V9Workspaces sections={[
                 {name:"Productivity",content:<><CommandCenterPanel /><V9GoalReviewPanel /><V9ReviewTeamPanel /><V9RoutinePanel /><PersonalOSPanel /><V9AssurancePanel /><V9HealthPanel /><V9ModelReadinessPanel /><V9ModelManagementPanel /><V9CallReminderPanel /><V9SelectedBackupPanel /><V9CheckSuitePanel /><V9TracePanel /><ProductivityInsightPanel /><V9PortfolioPanel /></>},
-                {name:"Coding",content:<><LocalWorkbenchPanel /><V9StaticReviewPanel /><V9SkillsPanel /><WorkflowFeedbackPanel /></>},
+                {name:"Coding",content:<><LocalWorkbenchPanel /><V9StaticReviewPanel /><V9CodeLessonPanel /><V9SkillsPanel /><WorkflowFeedbackPanel /></>},
                 {name:"Electronics",content:<><ProjectWorkshopPanel /><V9ApproachRankPanel /><IdeaStockPanel /><ProjectIdeaPanel /></>},
                 {name:"CAD",content:<V9GeometryPanel />},
                 {name:"Research",content:<><DocumentLibraryPanel /><ResearchAnalyticsPanel /><EvidenceTypePanel /><V9ResearchComparePanel /></>},
-                {name:"Studying",content:<><StudyReviewPanel /><AdaptiveStudyPanel /><V9StudyPlanPanel /><V9PracticeSessionPanel /><RevisionBuilderPanel /><StudyGridPanel /></>},
+                {name:"Studying",content:<><StudyReviewPanel /><AdaptiveStudyPanel /><V9VisualLearningPanel /><V9StudyPlanPanel /><V9PracticeSessionPanel /><RevisionBuilderPanel /><StudyGridPanel /></>},
                 {name:"Creation",content:<MilestoneStudioPanel />},
                 {name:"Local tools",content:<><DesktopToolsPanel /><LocalVoiceDevicePanel /></>},
                 {name:"Privacy",content:<><MemoryPrivacyPanel /><V9MemoryReviewPanel /><V9PrivacyControlsPanel /></>}
