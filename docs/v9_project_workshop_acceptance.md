@@ -1,0 +1,10 @@
+# V9 project workshop acceptance
+
+This second expansion batch extends the existing desktop application and V9 foundation.
+
+- Intelligent task optimization: six distinct deterministic planning strategies (fastest, efficient, lowest cost, highest quality, most automated, balanced) for study, research, coding and general projects. Explicit user priority determines recommendation; selected criterion dominates the heuristic score. Available tools and offline preference are recorded, not independently validated. No fabricated numeric time/cost estimates and no action dispatch. Detailed task-specific feasibility and automatic execution through existing approval gates remain pending.
+- Engineering component inventory: durable manual CRUD with component/model, quantity, specifications, location, project labels, recorded availability, text/project filtering, confirmation, and revision checks against stale updates. It does not detect physical stock, reserve components, verify compatibility or control hardware.
+- Task resumption: saved objective, completed/remaining steps, file-reference labels, errors and decisions. Uses the existing RecoveryCheckpointService with an isolated handoff file to avoid eviction or interference with execution checkpoints. A new service instance can retrieve the next recorded step; revision checks reject stale saves. It does not read the named files or automatically execute them.
+- Project workshop panel uses the existing desktop proxy and application shell.
+
+Acceptance: 23 backend tests passed (three new workshop tests, two foundation tests, one actual desktop HTTP proxy test, seventeen original inventory tests); five UI tests passed. Initial priority ranking failed a quality-first assertion; corrected and all targeted tests passed. Production build and lint passed with zero lint warnings/errors; Vite chunk-size advisory remains. Original capability milestone stays 88/99. V9 is tracked separately. No hardware/account integration or full installer verification in this batch.

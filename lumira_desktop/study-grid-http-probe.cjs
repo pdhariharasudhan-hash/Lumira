@@ -57,6 +57,16 @@ async function main(){
    assert.equal(imported.count,1);
    const memory=await fetch(base+'/command-center/memory?project=Proxy%20study%20project');
    assert.equal((await memory.json()).items[0].text,'Fractions');
+   const approaches=await contextPost('/project-workshop/approaches',{objective:'Study fractions',task_kind:'study',priority:'quality',offline:true,tools:['notes']});
+   assert.equal(approaches.approaches.length,6);
+   assert.equal(approaches.recommendation,'highest_quality');
+   const component=await contextPost('/project-workshop/components',{name:'Resistor',model:'1k',quantity:2,specifications:'Recorded 1k',location:'Box',projects:['Proxy study project'],revision:null,confirmed:true});
+   const stock=await fetch(base+'/project-workshop/components?project=Proxy%20study%20project');
+   assert.equal((await stock.json()).items[0].id,component.item.id);
+   const handoff=await contextPost('/project-workshop/handoff',{project:'Proxy study project',objective:'Review fractions',completed:['Read'],remaining:['Practice'],files:[],errors:[],decisions:[],revision:null,confirmed:true});
+   assert.equal(handoff.checkpoint.state.revision,1);
+   const restored=await fetch(base+'/project-workshop/handoff?project=Proxy%20study%20project');
+   assert.equal((await restored.json()).next_step,'Practice');
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

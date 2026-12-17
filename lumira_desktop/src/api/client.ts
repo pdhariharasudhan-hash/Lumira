@@ -54,6 +54,7 @@ function json(method: string, body: unknown): RequestInit {
 }
 
 export const api = {
+    projectWorkshop: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/project-workshop"+path,data===undefined?{method}:json(method,data)),
     commandCenter: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/command-center"+path,data===undefined?{method}:json(method,data)),
     removeImportedMemory: (id:string) => request<JsonObject>("/personal-os/memory/"+encodeURIComponent(id)+"/remove",json("POST",{confirmed:true})),
     buildRevisionApp: (data:JsonObject) => request<JsonObject>("/revision-builder/develop",json("POST",data)),

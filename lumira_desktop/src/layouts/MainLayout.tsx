@@ -29,6 +29,7 @@ import { LocalVoiceDevicePanel } from "../components/Common/LocalVoiceDevicePane
 import { StudyGridPanel } from "../components/Common/StudyGridPanel";
 import { RevisionBuilderPanel } from "../components/Common/RevisionBuilderPanel";
 import { CommandCenterPanel } from "../components/Common/CommandCenterPanel";
+import { ProjectWorkshopPanel } from "../components/Common/ProjectWorkshopPanel";
 import { ReminderInboxPanel } from "../components/Common/ReminderInboxPanel";
 import { CalendarPanel } from "../components/Common/CalendarPanel";
 import { BudgetPanel } from "../components/Common/BudgetPanel";
@@ -2166,6 +2167,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 			{(workflowTaskHistory || workflowTaskResult) && <section className="memory-results"><div className="workspace-page-heading"><div><h3>{workflowTaskHistory ? "Task history" : "Task result"}</h3><p>Persisted workflow task details</p></div><div className="entity-actions"><button className="secondary-action" type="button" onClick={async () => { try { await navigator.clipboard.writeText(JSON.stringify(safeDisplay(workflowTaskHistory ?? workflowTaskResult), null, 2)); setActionNotice("Task details copied to clipboard."); } catch (error) { setPageError(formatError(error).message); } }}>Copy details</button><button className="secondary-action" type="button" onClick={() => { setWorkflowTaskHistory(null); setWorkflowTaskResult(null); }}>Close details</button></div></div><pre>{JSON.stringify(safeDisplay(workflowTaskHistory ?? workflowTaskResult), null, 2)}</pre></section>}
 			<WorkflowPlanPreview />
 			<CommandCenterPanel />
+			<ProjectWorkshopPanel />
 			<PersonalOSPanel />
 			<LocalWorkbenchPanel />
 			<MilestoneStudioPanel />

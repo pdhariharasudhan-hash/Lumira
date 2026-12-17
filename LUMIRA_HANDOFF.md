@@ -274,3 +274,8 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 - Preserved 88/99 scoped original inventory. Separate 41-family audit: docs/v9_expansion_audit.md.
 - Added universal local command center and reviewed project-scoped context import, correction and search.
 - 23 backend and 5 UI tests passed; production build and lint passed. See docs/v9_foundation_acceptance.md.
+
+
+### V9 expansion: project workshop
+- Six heuristic planning approaches, confirmed manual component inventory, project handoffs with persisted next step and revision checks.
+- 23 backend and 5 UI tests passed, build and lint passed. See docs/v9_project_workshop_acceptance.md. Original inventory unchanged.
