@@ -1,10 +1,12 @@
 import {useRef,useState} from "react";
 import {api,type JsonObject} from "../../api/client";
+import {parseReviewedContextFile} from "./reviewedContextFile";
 const obj=(x:unknown):JsonObject=>x&&typeof x==="object"&&!Array.isArray(x)?x as JsonObject:{};
 const arr=(x:unknown):JsonObject[]=>Array.isArray(x)?x.filter(v=>v&&typeof v==="object"&&!Array.isArray(v)):[];
 export function CommandCenterPanel(){
  const [snapshot,setSnapshot]=useState<JsonObject|null>(null),[project,setProject]=useState(""),[source,setSource]=useState("");
  const [kind,setKind]=useState("project"),[title,setTitle]=useState(""),[note,setNote]=useState(""),[historical,setHistorical]=useState(true);
+ const [contextFile,setContextFile]=useState<File|null>(null);
  const [preview,setPreview]=useState<JsonObject|null>(null),[reviewInput,setReviewInput]=useState<JsonObject|null>(null);
  const [selected,setSelected]=useState<number[]>([]),[memories,setMemories]=useState<JsonObject[]>([]),[query,setQuery]=useState("");
  const [loadedProject,setLoadedProject]=useState(""),[edit,setEdit]=useState<JsonObject|null>(null),[message,setMessage]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -27,6 +29,9 @@ export function CommandCenterPanel(){
  <label>Reviewed context<textarea maxLength={2000} rows={4} value={note} disabled={busy} onChange={e=>{setNote(e.target.value);invalidate();}}/></label>
  <label><input type="checkbox" checked={historical} disabled={busy} onChange={e=>{setHistorical(e.target.checked);invalidate();}}/>Historical information, not necessarily current</label>
  <button disabled={busy||![project,source,title,note].every(v=>v.trim())} onClick={()=>void run(async()=>{invalidate();const payload={project,source,records:[{kind,title,text:note,historical}]};const r=await api.commandCenter("/import/preview","POST",payload);setPreview(r);setReviewInput(payload);})}>Preview context import</button>
+ <h4>Import a selected reviewed JSON file</h4><p>Select an exported memory JSON or an array of 1-30 reviewed summaries (kind, title, text), up to 256 KB. All imported records are treated as historical and never inherit automatic recall. Choose the destination project and source label above. Only reviewed selections are saved.</p>
+ <input aria-label="Reviewed context JSON" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{setContextFile(e.target.files?.[0]??null);invalidate();}}/>
+ <button disabled={busy||!contextFile||contextFile.size>262144||!contextFile.name.toLowerCase().endsWith(".json")||!project.trim()||!source.trim()} onClick={()=>{if(contextFile)void run(async()=>{invalidate();const records=parseReviewedContextFile(await contextFile.text());const payload={project,source,records};const r=await api.commandCenter("/import/preview","POST",payload);setPreview(r);setReviewInput(payload);});}}>Preview selected JSON context</button>
  {preview&&<div><p>Review the exact text, project, source and status before saving.</p>{arr(preview.items).map(r=><div key={String(r.index)}><label><input type="checkbox" aria-label={String(r.title)+" - "+String(r.status)} disabled={busy||r.status!=="ready"} checked={selected.includes(Number(r.index))} onChange={e=>setSelected(old=>e.target.checked?[...old,Number(r.index)]:old.filter(i=>i!==Number(r.index)))}/> {String(r.title)} - {String(r.status)}</label><p>{String(r.text)}</p><p>{String(r.project_id)} / {String(r.source)} / {r.historical===true?"historical":"user-reviewed current"}</p></div>)}
  <button disabled={busy||!selected.length||!reviewInput} onClick={()=>{if(reviewInput&&window.confirm("Save only the selected reviewed context records?"))void run(async()=>{const r=await api.commandCenter("/import/apply","POST",{...reviewInput,preview_token:preview.preview_token,selected,confirmed:true});invalidate();setMessage("Saved "+String(r.count)+" reviewed record(s).");await search();});}}>Save selected context</button></div>}
  <h3>Search project memory</h3><label>Search memory<input value={query} disabled={busy} maxLength={500} onChange={e=>setQuery(e.target.value)}/></label>

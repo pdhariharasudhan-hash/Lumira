@@ -86,6 +86,13 @@ async function main(){
    const selfCheck=await contextPost('/v9-assurance/self-check',{confirmed:true});
    assert.equal(selfCheck.success,true);
    assert.equal(selfCheck.checks.length,4);
+   const geometry=await contextPost('/v9-creation/mesh',{shape:'cuboid',width:3,depth:4,height:5});
+   assert.equal(geometry.volume,60);
+   const exportedGeometry=await contextPost('/v9-creation/mesh/export',{shape:'cuboid',width:3,depth:4,height:5,confirmed:true});
+   assert.ok(exportedGeometry.artifact.artifact_id);
+   const geometryEvidence=await fetch(base+'/v9-creation/evidence/'+exportedGeometry.artifact.artifact_id);
+   assert.equal(geometryEvidence.status,200);
+   assert.ok(['matched','no_recorded_digest'].includes((await geometryEvidence.json()).integrity));
    console.log('STUDY_GRID_PROXY_OK');
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

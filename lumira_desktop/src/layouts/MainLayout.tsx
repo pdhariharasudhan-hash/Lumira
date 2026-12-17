@@ -33,6 +33,7 @@ import { ProjectWorkshopPanel } from "../components/Common/ProjectWorkshopPanel"
 import { StudyReviewPanel, MemoryPrivacyPanel, IdeaStockPanel } from "../components/Common/V9ToolsPanel";
 import { V9Workspaces } from "../components/Common/V9Workspaces";
 import { V9AssurancePanel } from "../components/Common/V9AssurancePanel";
+import { V9GeometryPanel } from "../components/Common/V9GeometryPanel";
 import { ReminderInboxPanel } from "../components/Common/ReminderInboxPanel";
 import { CalendarPanel } from "../components/Common/CalendarPanel";
 import { BudgetPanel } from "../components/Common/BudgetPanel";
@@ -2173,7 +2174,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
                 {name:"Overview",content:<><CommandCenterPanel /><PersonalOSPanel /><V9AssurancePanel /></>},
                 {name:"Projects",content:<><ProjectWorkshopPanel /><IdeaStockPanel /></>},
                 {name:"Learning",content:<><StudyReviewPanel /><RevisionBuilderPanel /><StudyGridPanel /></>},
-                {name:"Creation",content:<MilestoneStudioPanel />},
+                {name:"Creation",content:<><MilestoneStudioPanel /><V9GeometryPanel /></>},
                 {name:"Local tools",content:<><LocalWorkbenchPanel /><DesktopToolsPanel /><LocalVoiceDevicePanel /></>},
                 {name:"Privacy",content:<MemoryPrivacyPanel />}
             ]} />

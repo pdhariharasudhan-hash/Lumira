@@ -288,3 +288,7 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 
 ### V9 expansion: local assurance
 - Weekly review, four fixed smoke checks and temporary backup recovery rehearsal. 29 backend and seven UI tests passed; build and lint passed. See docs/v9_assurance_acceptance.md.
+
+
+### V9 geometry and reviewed JSON import
+- Tested educational solids, OBJ export, artifact integrity checks and reviewed JSON import. 23 backend and seven final UI tests passed. See docs/v9_geometry_import_acceptance.md.

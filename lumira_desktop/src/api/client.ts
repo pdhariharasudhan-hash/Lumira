@@ -54,6 +54,7 @@ function json(method: string, body: unknown): RequestInit {
 }
 
 export const api = {
+    v9Creation: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/v9-creation"+path,data===undefined?{method}:json(method,data)),
     v9Assurance: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/v9-assurance"+path,data===undefined?{method}:json(method,data)),
     v9BackupRehearsal: (file:File) => {const form=new FormData();form.append("file",file);form.append("confirmed","true");return request<JsonObject>("/v9-assurance/backup-rehearsal",{method:"POST",body:form});},
     v9Tools: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/v9-tools"+path,data===undefined?{method}:json(method,data)),
