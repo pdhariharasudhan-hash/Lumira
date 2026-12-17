@@ -54,6 +54,9 @@ function json(method: string, body: unknown): RequestInit {
 }
 
 export const api = {
+    localShapeRecognition: (file:File) => {const form=new FormData();form.append("image",file);form.append("confirmed","true");return request<JsonObject>("/local-voice-device/shapes",{method:"POST",body:form});},
+    localVoiceDevice: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/local-voice-device"+path,data===undefined?{method}:json(method,data)),
+    localSpeechRecording: (path:string,file:File,language?:string) => {const form=new FormData();form.append("audio",file);form.append("confirmed","true");if(language)form.append("language",language);return request<JsonObject>("/local-voice-device"+path,{method:"POST",body:form});},
     desktopTools: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/desktop-tools"+path,data===undefined?{method}:json(method,data)),
     milestoneStudio: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/milestone-studio"+path,data===undefined?{method}:json(method,data)),
     voiceActivity: (file:File) => {const form=new FormData();form.append("audio",file);return request<JsonObject>("/milestone-studio/voice-activity",{method:"POST",body:form});},

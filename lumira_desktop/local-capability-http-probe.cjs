@@ -184,6 +184,29 @@ async function main() {
     assert.ok(released.ok&&Buffer.from(await released.arrayBuffer()).subarray(0,2).toString()==='PK');
     const preview=await fetch(base+'/desktop-tools/release/'+localRelease.artifact.artifact_id+'/preview');
     assert.ok(preview.ok&&preview.headers.get('content-security-policy').includes('sandbox')&&(await preview.text()).includes('Review equations'));
+    const localTelemetry=await call('/local-voice-device/device/read','POST',{confirmed:true});
+    assert.equal(localTelemetry.transport,'authenticated_loopback_http');
+    assert.equal(localTelemetry.physical_actuation,false);
+    const rule=await call('/local-voice-device/device/rule','POST',{confirmed:true,threshold:1});
+    assert.equal(rule.indicator,rule.telemetry.memory_used_percent>=1?'attention':'normal');
+    const localSpeech=new FormData();localSpeech.append('audio',new Blob([wav],{type:'audio/wav'}),'silence.wav');localSpeech.append('language','en');localSpeech.append('confirmed','true');
+    assert.equal((await call('/local-voice-device/recognize','POST',localSpeech)).wake_detected,false);
+    const localVoice=(await call('/local-voice-device/sessions','POST',{language:'en',confirmed:true})).session;
+    const localVoicePath='/local-voice-device/sessions/'+localVoice.id;
+    try{
+      assert.equal((await call(localVoicePath)).session.turns.length,0);
+      const turn=new FormData();turn.append('audio',new Blob([wav],{type:'audio/wav'}),'silence.wav');turn.append('confirmed','true');
+      assert.equal((await call(localVoicePath+'/turn','POST',turn)).session.turns.length,0);
+    }finally{assert.equal((await call(localVoicePath+'/stop','POST',{confirmed:true})).stopped,true);}
+    const zlib=require('node:zlib');
+    const crc32=(bytes)=>{let crc=0xffffffff;for(const b of bytes){crc^=b;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;};
+    const chunk=(kind,data)=>{const header=Buffer.alloc(8);header.writeUInt32BE(data.length,0);header.write(kind,4);const sum=Buffer.alloc(4);sum.writeUInt32BE(crc32(Buffer.concat([Buffer.from(kind),data])));return Buffer.concat([header,data,sum]);};
+    const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(32,0);ihdr.writeUInt32BE(32,4);ihdr[8]=8;ihdr[9]=2;
+    const raw=Buffer.alloc(32*97,255);for(let y=0;y<32;y++){raw[y*97]=0;for(let x=8;x<24;x++)if(y>=8&&y<24)raw.fill(0,y*97+1+x*3,y*97+1+x*3+3);}
+    const shapePng=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),chunk('IDAT',zlib.deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]);
+    const shapeForm=new FormData();shapeForm.append('image',new Blob([shapePng],{type:'image/png'}),'square.png');shapeForm.append('confirmed','true');
+    const recognizedShapes=await call('/local-voice-device/shapes','POST',shapeForm);
+    assert.deepEqual(recognizedShapes.objects.map(x=>x.kind),['square']);
     console.log('LOCAL_CAPABILITY_HTTP_PROBE_OK');
   } finally {
     server.closeAllConnections();

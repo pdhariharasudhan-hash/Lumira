@@ -39,7 +39,7 @@ def test_capabilities_without_complete_semantic_acceptance_are_not_overstated():
     assert by_name["Tool selection"]["status"] == "VERIFIED"
     assert "tests/test_agent_command_integration.py" in by_name["Tool selection"]["evidence"]
 
-    assert by_name["Multilingual speech recognition"]["status"] == "TESTED"
+    assert by_name["Multilingual speech recognition"]["status"] == "VERIFIED"
     assert by_name["Autonomous software development"]["status"] == "TESTED"
     for name in {
         "Agent collaboration",
@@ -105,7 +105,7 @@ def test_local_media_and_export_have_scoped_acceptance_evidence():
         assert "docs/local_media_export_acceptance.md" in entry["evidence"]
         assert "tests/test_local_capability_http_proxy.py" in entry["evidence"]
         assert all((root / path).is_file() for path in entry["evidence"])
-    assert by_name["Multilingual speech recognition"]["status"] == "TESTED"
+    assert by_name["Multilingual speech recognition"]["status"] == "VERIFIED"
 
 
 def test_local_agent_database_policy_milestone_has_acceptance_evidence():
@@ -142,7 +142,7 @@ def test_milestone_70_local_workbench_scopes_have_evidence():
         assert "tests/test_local_capability_http_proxy.py" in entry["evidence"]
         assert all((root / path).is_file() for path in entry["evidence"])
     assert by_name["Agent optimization"]["status"] == "VERIFIED"
-    assert by_name["Multilingual speech recognition"]["status"] == "TESTED"
+    assert by_name["Multilingual speech recognition"]["status"] == "VERIFIED"
 
 
 def test_milestone_75_has_five_new_scoped_verified_capabilities():
@@ -158,7 +158,7 @@ def test_milestone_75_has_five_new_scoped_verified_capabilities():
         assert entry["status"] == "VERIFIED"
         assert {"tests/test_milestone_75_acceptance.py", "tests/test_local_capability_http_proxy.py", "lumira_desktop/src/__tests__/MilestoneStudioPanel.test.tsx", "docs/milestone_75_acceptance.md"}.issubset(entry["evidence"])
         assert all((root / path).is_file() for path in entry["evidence"])
-    for name in ("Wake-word detection", "Continuous voice interaction", "Speaker recognition"):
+    for name in ("Speaker recognition", "ESP32 integration", "Raspberry Pi integration"):
         assert by_name[name]["status"] == "BLOCKED"
 
 
@@ -175,3 +175,20 @@ def test_milestone_80_scoped_desktop_and_local_release_acceptance():
         assert {"tests/test_milestone_80_acceptance.py","tests/test_local_capability_http_proxy.py","lumira_desktop/src/__tests__/DesktopToolsPanel.test.tsx","docs/milestone_80_acceptance.md"}.issubset(entry["evidence"])
         assert all((root/path).is_file() for path in entry["evidence"])
     assert by_name["Autonomous software development"]["status"]=="TESTED"
+
+
+def test_milestone_85_has_explicit_scoped_evidence():
+    from pathlib import Path
+    root=Path(__file__).resolve().parents[1]
+    service=PhaseZeroCapabilityService()
+    summary=service.summary()
+    assert summary["total"]==99 and summary["verified"]>=85
+    by_name={x["capability"]:x for x in service.inventory()}
+    for name in ("Wake-word detection","Multilingual speech recognition","Continuous voice interaction","Universal supported-device communication","Object recognition"):
+        entry=by_name[name]
+        assert entry["status"]=="VERIFIED"
+        assert entry["verification_scope"]
+        assert {"tests/test_milestone_85_acceptance.py","tests/test_local_capability_http_proxy.py","lumira_desktop/src/__tests__/LocalVoiceDevicePanel.test.tsx","docs/milestone_85_acceptance.md"}.issubset(entry["evidence"])
+        assert all((root/path).is_file() for path in entry["evidence"])
+    assert by_name["Sensor and actuator integration, including supported IoT automation"]["status"]!="VERIFIED"
+    assert by_name["Sandboxing and isolation"]["status"]!="VERIFIED"

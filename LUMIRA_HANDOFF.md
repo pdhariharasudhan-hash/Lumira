@@ -246,3 +246,8 @@ This is an evidence-conservative preliminary matrix, not a claim that other impl
 ### 2026-12-17: milestone 80.81%
 - 80/99 verified capabilities. Native owned Windows notes companion, reviewed desktop sequences and local static Git release pipeline. See docs/milestone_80_acceptance.md for scope.
 - 20 backend, 11 UI tests, production build and lint passed. Packaged installer remains pending.
+
+
+### 2026-12-17: milestone 85.86% (scoped)
+- 85/99 scoped verified entries, including selected-recording voice recognition and turns, same-host telemetry and educational geometric shape recognition. See docs/milestone_85_acceptance.md.
+- 24 backend tests passed, one legacy device command test failed; 11 UI tests, production build and lint passed. External hardware and packaged installer remain pending.

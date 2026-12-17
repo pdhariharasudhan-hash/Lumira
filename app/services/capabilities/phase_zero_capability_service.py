@@ -72,7 +72,11 @@ _MILESTONE_EVIDENCE = {
     "Long-term memory": ("VERIFIED", ["tests/test_memory_lifecycle.py", "tests/test_validation.py"]),
     "Memory prioritization": ("VERIFIED", ["tests/test_memory_lifecycle.py"]),
     "Memory consolidation": ("VERIFIED", ["tests/test_memory_lifecycle.py"]),
-    "Multilingual speech recognition": ("TESTED", ["tests/test_voice_interactions.py"]),
+    'Wake-word detection': ('VERIFIED', ['tests/test_milestone_85_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/LocalVoiceDevicePanel.test.tsx', 'docs/milestone_85_acceptance.md', 'app/routes/local_voice_device.py', 'app/services/voice/offline_voice_session_service.py']),
+    'Multilingual speech recognition': ('VERIFIED', ['tests/test_milestone_85_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/LocalVoiceDevicePanel.test.tsx', 'docs/milestone_85_acceptance.md', 'app/routes/local_voice_device.py', 'app/services/voice/offline_voice_session_service.py', 'tests/test_voice_interactions.py']),
+    'Continuous voice interaction': ('VERIFIED', ['tests/test_milestone_85_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/LocalVoiceDevicePanel.test.tsx', 'docs/milestone_85_acceptance.md', 'app/routes/local_voice_device.py', 'app/services/voice/offline_voice_session_service.py']),
+    'Universal supported-device communication': ('VERIFIED', ['tests/test_milestone_85_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/LocalVoiceDevicePanel.test.tsx', 'docs/milestone_85_acceptance.md', 'app/routes/local_voice_device.py', 'app/services/devices/laptop_bridge_service.py', 'tests/test_local_http_device_transport.py']),
+    'Object recognition': ('VERIFIED', ['tests/test_milestone_85_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/LocalVoiceDevicePanel.test.tsx', 'docs/milestone_85_acceptance.md', 'app/routes/local_voice_device.py', 'app/services/image/educational_shape_recognition_service.py', 'tests/test_educational_shape_recognition.py']),
     'Video generation': ('VERIFIED', ['tests/test_milestone_75_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/MilestoneStudioPanel.test.tsx', 'docs/milestone_75_acceptance.md', 'app/services/creator/visual_studio_service.py']),
     'Voice activity detection': ('VERIFIED', ['tests/test_milestone_75_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/MilestoneStudioPanel.test.tsx', 'docs/milestone_75_acceptance.md', 'app/services/voice/voice_activity_service.py']),
     'Desktop task execution and recovery': ('VERIFIED', ['tests/test_milestone_75_acceptance.py', 'tests/test_local_capability_http_proxy.py', 'lumira_desktop/src/__tests__/MilestoneStudioPanel.test.tsx', 'docs/milestone_75_acceptance.md', 'app/services/personal/diagnostic_recovery_service.py', 'app/services/personal/local_workbench_service.py']),
@@ -187,6 +191,9 @@ _MILESTONE_EVIDENCE = {
 }
 
 
+_VERIFICATION_SCOPES = {'Wake-word detection': 'Explicitly uploaded English WAV greeting only; no live microphone or command activation.', 'Multilingual speech recognition': 'Cached local CPU tiny model; English and Spanish acceptance only.', 'Continuous voice interaction': 'Consecutive selected-recording turns with contextual reply; no live streaming.', 'Universal supported-device communication': 'Authenticated same-host laptop telemetry exchange; no external hardware validation.', 'Object recognition': 'Basic filled educational geometric shapes on selected PNG; no general vision or tracking.'}
+
+
 class PhaseZeroCapabilityService:
     """Expose the 99-capability inventory without overstating verification."""
 
@@ -219,6 +226,7 @@ class PhaseZeroCapabilityService:
                     "status": status,
                     "evidence": evidence,
                     "blocker": blocker,
+                    **({"verification_scope": _VERIFICATION_SCOPES[name]} if name in _VERIFICATION_SCOPES else {}),
                 })
         return entries
 

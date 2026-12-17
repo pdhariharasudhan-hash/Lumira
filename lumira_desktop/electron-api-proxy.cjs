@@ -12,6 +12,10 @@ const API_ROOTS = new Set([
 // The new local-library, calendar, audit and learning controls use narrowly
 // scoped paths instead of forwarding every route under broad namespaces.
 const LOCAL_PATHS = [
+  [/^\/local-voice-device\/shapes$/, ['POST']],
+  [/^\/local-voice-device\/(?:recognize|sessions|device\/(?:read|rule))$/, ['POST']],
+  [/^\/local-voice-device\/sessions\/[0-9a-f-]{36}$/, ['GET']],
+  [/^\/local-voice-device\/sessions\/[0-9a-f-]{36}\/(?:turn|stop)$/, ['POST']],
   [/^\/desktop-tools\/release\/[0-9a-f-]{36}\/preview$/, ['GET']],
   [/^\/desktop-tools\/companion$/, ['GET']],
   [/^\/desktop-tools\/(?:companion|release)$/, ['POST']],

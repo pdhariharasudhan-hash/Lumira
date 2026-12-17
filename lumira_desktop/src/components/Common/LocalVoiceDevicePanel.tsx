@@ -1,0 +1,38 @@
+import {useRef,useState} from "react";
+import {api,type JsonObject} from "../../api/client";
+const object=(value:unknown):JsonObject=>value&&typeof value==="object"&&!Array.isArray(value)?value as JsonObject:{};
+const rows=(value:unknown):JsonObject[]=>Array.isArray(value)?value.filter(x=>x&&typeof x==="object"&&!Array.isArray(x)):[];
+export function LocalVoiceDevicePanel(){
+ const [language,setLanguage]=useState("en"),[recording,setRecording]=useState<File|null>(null),[result,setResult]=useState<JsonObject|null>(null);
+ const [session,setSession]=useState<JsonObject|null>(null),[device,setDevice]=useState<JsonObject|null>(null),[threshold,setThreshold]=useState(80);
+ const [shapeImage,setShapeImage]=useState<File|null>(null),[shapes,setShapes]=useState<JsonObject|null>(null);
+ const [busy,setBusy]=useState(false),[error,setError]=useState("");
+ const pending=useRef(false);
+ async function run(fn:()=>Promise<void>){if(pending.current)return;pending.current=true;setBusy(true);setError("");try{await fn();}catch(e){setError(e instanceof Error?e.message:"Operation unavailable.");}finally{pending.current=false;setBusy(false);}}
+ const id=typeof session?.id==="string"?session.id:"";
+ const telemetry=object(device?.telemetry);
+ const validFile=recording&&recording.size<=2_000_000&&recording.name.toLowerCase().endsWith(".wav");
+ return <section className="goal-decomposition"><h3>Local voice sessions and laptop bridge</h3>
+ <p>Use a selected mono 16-bit PCM WAV at 16 kHz, up to 20 seconds. A cached multilingual tiny model is required. Audio is not retained, no microphone is opened, and recognized text never runs as a command.</p>
+ <label>Speech language<select value={language} disabled={busy||!!id} onChange={e=>{setLanguage(e.target.value);setResult(null);}}><option value="en">English</option><option value="es">Spanish</option><option value="hi">Hindi</option><option value="ta">Tamil</option><option value="fr">French</option></select></label>
+ <input aria-label="Local speech recording" type="file" accept=".wav,audio/wav" disabled={busy} onChange={e=>{setRecording(e.target.files?.[0]??null);setResult(null);}}/>
+ <button disabled={busy||!validFile} onClick={()=>{if(recording&&window.confirm("Analyze the selected recording locally?"))void run(async()=>setResult(await api.localSpeechRecording("/recognize",recording,language)));}}>Recognize selected speech</button>
+ {result&&<div><p>{result.speech_present===true?"Estimated speech present":"No speech detected"}</p><p>{result.wake_detected===true?"Lumira greeting detected; no command executed.":"No Lumira greeting detected."}</p><pre>{String(result.text??"")}</pre></div>}
+ <h4>Consecutive voice turns</h4>
+ <button disabled={busy||!!id} onClick={()=>{if(window.confirm("Start a temporary local session of up to 12 selected recordings?"))void run(async()=>setSession(object((await api.localVoiceDevice("/sessions","POST",{language,confirmed:true})).session)));}}>Start local voice session</button>
+ {id&&<><button disabled={busy||!validFile} onClick={()=>{if(recording&&window.confirm("Add the selected recording to this temporary session?"))void run(async()=>{const r=await api.localSpeechRecording("/sessions/"+encodeURIComponent(id)+"/turn",recording);setSession(object(r.session));});}}>Add selected voice turn</button>
+ <button disabled={busy} onClick={()=>void run(async()=>setSession(object((await api.localVoiceDevice("/sessions/"+encodeURIComponent(id))).session)))}>Refresh voice turns</button>
+ <button disabled={busy} onClick={()=>void run(async()=>{await api.localVoiceDevice("/sessions/"+encodeURIComponent(id)+"/stop","POST",{confirmed:true});setSession(null);setResult(null);setRecording(null);})}>Stop and discard session</button>
+ {rows(session?.turns).map(t=><div key={String(t.number)}><p>Turn {String(t.number)}: {String(t.text)}</p><p>{String(t.reply)}</p></div>)}</>}
+ <h4>Authenticated same-laptop telemetry</h4><p>Read actual system memory via a temporary authenticated loopback connection. Only a software status indicator can change; no external hardware, device discovery, or physical actuator is involved.</p>
+ <button disabled={busy} onClick={()=>{if(window.confirm("Read and save a local memory telemetry sample?"))void run(async()=>setDevice(await api.localVoiceDevice("/device/read","POST",{confirmed:true})));}}>Read laptop telemetry</button>
+ <label>Memory alert threshold (%)<input type="number" min={1} max={100} value={threshold} onChange={e=>setThreshold(Number(e.target.value))}/></label>
+ <button disabled={busy||!Number.isInteger(threshold)||threshold<1||threshold>100} onClick={()=>{if(window.confirm("Evaluate this one-time local memory rule?"))void run(async()=>setDevice(await api.localVoiceDevice("/device/rule","POST",{confirmed:true,threshold})));}}>Evaluate software indicator</button>
+ {device&&<div><p>Memory used: {String(telemetry.memory_used_percent)}%</p><p>Indicator: {String(device.indicator)}</p><p>Transport: {String(device.transport)}; physical actuation: none</p></div>}
+ <h4>Educational shape recognition</h4><p>Selected PNG, 16 to 512 pixels in each dimension, separate filled shapes on white. Not a camera or general object detector.</p>
+ <input aria-label="Educational shape image" type="file" accept=".png,image/png" disabled={busy} onChange={e=>{setShapeImage(e.target.files?.[0]??null);setShapes(null);}}/>
+ <button disabled={busy||!shapeImage||shapeImage.size>2_000_000||!shapeImage.name.toLowerCase().endsWith(".png")} onClick={()=>{if(shapeImage&&window.confirm("Analyze this selected educational image locally?"))void run(async()=>setShapes(await api.localShapeRecognition(shapeImage)));}}>Recognize educational shapes</button>
+ {shapes&&<div><p>{rows(shapes.objects).length} detected components</p>{rows(shapes.objects).map((r,i)=>{const b=object(r.box);return <p key={i}>{String(r.kind)}: x={String(b.x)}, y={String(b.y)}, {String(b.width)} x {String(b.height)}</p>;})}</div>}
+ {error&&<p role="alert">{error}</p>}
+ </section>;
+}
