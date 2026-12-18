@@ -32,16 +32,25 @@ class Usage:
             items=self.validate(d);items.append(row);items[:]=items[-self.LIMIT:];self.validate(d)
             return {"recorded":True}
         return self.store.update(mutate,self.default())
-    def review(self):
-        rows=self.validate(self.store.read(self.default()))
+    @staticmethod
+    def summarize(rows):
         success=[r for r in rows if r["status"]=="responded"]
         tokens={}
         for key in FIELDS:
             values=[r["usage"][key] for r in success if r["usage"] and key in r["usage"]]
             tokens[key]={"sum":sum(values) if values else None,"samples":len(values)}
         durations=[r["duration_ms"] for r in success if r["duration_ms"] is not None]
+        return {"count": len(rows), "responded": len(success), "tokens": tokens,
+                "median_probe_ms": round(median(durations), 2) if durations else None,
+                "timed_responses": len(durations),
+                "unexpected_replies": sum(r["status"] == "unexpected_probe_reply" for r in rows)}
+
+    def review(self):
+        rows = self.validate(self.store.read(self.default()))
+        providers = {name: self.summarize([r for r in rows if r["provider"] == name])
+                     for name in sorted({r["provider"] for r in rows})}
         gate=LocalInferenceGate.status()
-        return {"count":len(rows),"responded":len(success),"tokens":tokens,"median_probe_ms":round(median(durations),2) if durations else None,"items":list(reversed(rows)),
+        return {**self.summarize(rows), "by_provider": providers, "items":list(reversed(rows)),
                 "local_inference":{k:gate[k] for k in ("active","sample_count","outcome_counts","median_completed_ms")},
                 "spending":None,"gpu":None,"review_token":fingerprint(rows),
                 "recommendations":["Use deterministic local tools for tasks that do not require inference.","Avoid concurrent heavy models and respect measured memory pressure.","Compare measured latency and token samples before changing configurations."],

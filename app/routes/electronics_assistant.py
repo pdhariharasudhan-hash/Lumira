@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from app.services.inventor.electronics_assistant_service import ElectronicsAssistantService
 from app.services.brain.brain_authority import run_through_main_brain
 
@@ -16,6 +16,8 @@ class PlanRequest(BaseModel):
 class BomRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     components: list[str] = Field(default_factory=list, max_length=100)
+
+    inventory: dict[str, StrictInt] | None = Field(default=None, max_length=100)
 
 @router.post("/plan")
 def create_plan(request: PlanRequest):
@@ -46,5 +48,9 @@ def bom_template(request: BomRequest):
             "final_status": "rejected",
             "brain": authority["brain"],
         })
-    try: return {"success": True, "items": service.bom_template(request.components)}
+    try:
+        result = {"success": True, "items": service.bom_template(request.components)}
+        if request.inventory is not None:
+            result["stock"] = service.component_stock(request.components, request.inventory)
+        return result
     except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc

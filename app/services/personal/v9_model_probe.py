@@ -43,8 +43,17 @@ def probe(provider,model):
                 ProviderAccessPolicyService().authorize(LocalProbe(),"synthetic local model probe")
                 return _request(ENDPOINTS[provider][0],model)
             data=LocalInferenceGate.run("synthetic_probe",provider,invoke)
-            content=data["choices"][0]["message"]["content"]
-            if not isinstance(content,str) or not content.strip():raise ValueError("Empty response")
+            choice = data["choices"][0]
+            message = choice["message"]
+            content = message["content"]
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("Empty response")
+            if (data.get("error") is not None or message.get("refusal")
+                    or message.get("role", "assistant") != "assistant"
+                    or choice.get("finish_reason") not in (None, "stop")
+                    or content.strip().casefold().removesuffix(".") != "ready"):
+                return {**base, "status": "unexpected_probe_reply",
+                        "duration_ms": round((monotonic() - start) * 1000, 2)}
             usage=data.get("usage")
             usage={k:usage[k] for k in ("prompt_tokens","completion_tokens","total_tokens") if type(usage.get(k)) is int and 0<=usage[k]<=1000000} if isinstance(usage,dict) else {}
             return {**base,"status":"responded","inference_verified":True,"duration_ms":round((monotonic()-start)*1000,2),"usage":usage or None}

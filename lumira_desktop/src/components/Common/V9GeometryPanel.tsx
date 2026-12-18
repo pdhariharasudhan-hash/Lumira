@@ -1,3 +1,5 @@
+import {SolidMotion} from "./SolidMotion";
+import {adjust,transform,type Point,type View} from "./solidGestures";
 import {useRef,useState} from "react";
 import {api,type JsonObject} from "../../api/client";
 type Vertex=[number,number,number];
@@ -12,13 +14,22 @@ export function V9GeometryPanel(){
  const vertices=Array.isArray(model?.vertices)?model.vertices as Vertex[]:[];
  const faces=Array.isArray(model?.faces)?model.faces as number[][]:[];
  const dims=Array.isArray(model?.dimensions)?model.dimensions as number[]:[1,1,1];
- const scale=100/Math.max(1,...dims);
+ const [zoom,setZoom]=useState(100);
+ const scale=zoom/Math.max(1,...dims);
+ const pointers=useRef(new Map<number,Point>());
+ const origin=useRef<{view:View;points:Point[]} | null>(null);
+ function applyView(view:View){setAngle(view.angle);setTilt(view.tilt);setZoom(view.zoom);}
+ function restart(){
+   origin.current={view:{angle,tilt,zoom},points:[...pointers.current.values()]};
+ }
+ function release(id:number){if(pointers.current.delete(id))restart();}
+ function clearDrag(){pointers.current.clear();origin.current=null;}
  const a=angle*Math.PI/180,b=tilt*Math.PI/180;
  const points=vertices.map(([x,y,z])=>{const u=x-dims[0]/2,v=y-dims[1]/2,w=z-dims[2]/2;const px=u*Math.cos(a)-v*Math.sin(a),py=u*Math.sin(a)+v*Math.cos(a);return [160+scale*px,110+scale*(py*Math.sin(b)-w*Math.cos(b)),py*Math.cos(b)+w*Math.sin(b)];});
  const polygons=faces.map((f,i)=>({i,depth:f.reduce((s,j)=>s+points[j-1][2],0)/f.length,points:f.map(j=>points[j-1].slice(0,2).join(",")).join(" ")})).sort((x,y)=>x.depth-y.depth);
  const artifact=model?.artifact as JsonObject|undefined;
- function change(fn:()=>void){fn();setModel(null);setStl(null);}
- function applyModel(r:JsonObject){const d=r.dimensions as number[];setShape(String(r.shape));setWidth(d[0]);setDepth(d[1]);setHeight(d[2]);setModel(r);setStl(null);}
+ function change(fn:()=>void){clearDrag();fn();setModel(null);setStl(null);}
+ function applyModel(r:JsonObject){clearDrag();const d=r.dimensions as number[];setShape(String(r.shape));setWidth(d[0]);setDepth(d[1]);setHeight(d[2]);setModel(r);setStl(null);}
  async function refreshRevisions(){const r=await api.v9Creation("/revisions");setRevisions(Array.isArray(r.items)?r.items as JsonObject[]:[]);}
  return <section className="goal-decomposition"><h3>Parametric educational 3D solids</h3><p>Choose a geometric solid and abstract dimensions. Preview the closed mesh, rotate the view and export an OBJ for geometry study. Not a manufacturing design.</p>
  <fieldset disabled={busy} style={{border:0,padding:0}}>
@@ -38,7 +49,23 @@ export function V9GeometryPanel(){
  {revisions.map(r=><p key={String(r.id)}>{String(r.name)} / revision {String(r.revision)} <button onClick={()=>void run(async()=>{const loaded=await api.v9Creation("/revisions/"+encodeURIComponent(String(r.id)));const rev=loaded.revision as JsonObject;setDesignName(String(rev.name));setParent(String(rev.id));setSaved(null);applyModel(loaded.model as JsonObject);})}>Load revision {String(r.revision)}</button></p>)}
  <button disabled={!valid||!designName.trim()} onClick={()=>{if(window.confirm("Save this reviewed geometry parameter revision?"))void run(async()=>{const r=await api.v9Creation("/revisions","POST",{...payload,name:designName,parent_id:parent,confirmed:true});const rev=r.revision as JsonObject;setSaved(rev);setParent(String(rev.id));await refreshRevisions();});}}>Save design revision</button>
  {saved&&<p role="status">Saved revision {String(saved.revision)}</p>}
- {model&&<><svg role="img" aria-label="Rotatable educational solid preview" viewBox="0 0 320 220" width="100%" style={{maxWidth:480,background:"#101c2c"}}>{polygons.map(p=><polygon key={p.i} points={p.points} fill={["#4d8aca","#6ea8dc","#89bddc","#34699e","#4c97a0","#79b4b4"][p.i%6]} stroke="#dce9f5" strokeWidth={1.2}/>)}</svg>
+ {model&&<><svg role="img" aria-label="Rotatable educational solid preview" viewBox="0 0 320 220" width="100%" style={{maxWidth:480,background:"#101c2c",touchAction:"none",cursor:"grab"}}
+ onPointerDown={e=>{
+   if(busy||e.button!==0||pointers.current.size>=2)return;
+   e.currentTarget.setPointerCapture(e.pointerId);
+   pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});restart();
+ }}
+ onPointerMove={e=>{
+   if(busy||!pointers.current.has(e.pointerId)||!origin.current)return;
+   pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   applyView(transform(origin.current.view,origin.current.points,[...pointers.current.values()]));
+ }}
+ onPointerUp={e=>release(e.pointerId)} onPointerCancel={clearDrag}
+ onLostPointerCapture={e=>release(e.pointerId)}>{polygons.map(p=><polygon key={p.i} points={p.points} fill={["#4d8aca","#6ea8dc","#89bddc","#34699e","#4c97a0","#79b4b4"][p.i%6]} stroke="#dce9f5" strokeWidth={1.2}/>)}</svg>
+ <p>Drag to rotate or pinch to zoom. These controls only change the preview.</p>
+ <label>Zoom {zoom}%<input type="range" min={40} max={300} value={zoom} onChange={e=>setZoom(Number(e.target.value))}/></label>
+ <button type="button" onClick={()=>{clearDrag();applyView({angle:35,tilt:25,zoom:100});}}>Reset view</button>
+ {!busy&&<SolidMotion move={(dx,dy)=>{if(!pointers.current.size)applyView(adjust({angle,tilt,zoom},dx,dy));}}/>}
  <label>Rotate view<input type="range" min={0} max={360} value={angle} onChange={e=>setAngle(Number(e.target.value))}/></label><label>Tilt view<input type="range" min={0} max={80} value={tilt} onChange={e=>setTilt(Number(e.target.value))}/></label>
  <p>Volume: {Number(model.volume).toFixed(2)} cubic units. {vertices.length} vertices, {faces.length} faces, {String(model.edges)} edges.</p>
  {artifact&&typeof artifact.artifact_id==="string"&&<><a href={api.artifactContentUrl(artifact.artifact_id)} download="educational-solid.obj">Save OBJ</a><button onClick={()=>{setEvidenceId(String(artifact.artifact_id));setEvidence(null);}}>Select exported artifact for evidence check</button></>}

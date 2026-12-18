@@ -27,6 +27,33 @@ class ElectronicsAssistantService:
             "safety_note": "Validate voltage, current, thermal limits and manufacturer documentation before physical construction.",
         }
 
+    def component_stock(self, components: list[str], inventory: dict[str, int]) -> list[dict]:
+        """Count repeated parts, keeping part numbers and units case-sensitive."""
+        from collections import Counter
+
+        if not isinstance(inventory, dict) or len(inventory) > 100:
+            raise ValueError("inventory must contain at most 100 distinct parts")
+        stock = {}
+        for name, count in inventory.items():
+            if not isinstance(name, str) or not name.strip() or len(name) > 200:
+                raise ValueError("invalid inventory part name")
+            if type(count) is not int or not 0 <= count <= 1_000_000:
+                raise ValueError("stock must be a whole number from 0 to 1000000")
+            key = name.strip()
+            if key in stock:
+                raise ValueError("duplicate inventory part after trimming")
+            stock[key] = count
+        if not isinstance(components, list) or len(components) > 100 or any(
+            not isinstance(part, str) or not part.strip() or len(part) > 200 for part in components
+        ):
+            raise ValueError("expected up to 100 nonblank component names")
+        required = Counter(part.strip() for part in components)
+        return [
+            {"component": key, "required": qty, "available": stock.get(key, 0),
+             "missing": max(0, qty - stock.get(key, 0))}
+            for key, qty in required.items()
+        ]
+
     def bom_template(self, components: list[str]) -> list[dict]:
         if not isinstance(components, list) or len(components) > 100:
             raise ValueError("components must contain at most 100 entries")

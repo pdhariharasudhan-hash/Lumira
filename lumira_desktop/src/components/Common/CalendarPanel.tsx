@@ -1,3 +1,4 @@
+import { saveCalendarEvent } from "./calendarExchange";
 import { useRef, useState } from "react";
 import { api, type JsonObject } from "../../api/client";
 function localTime(value: Date) {
@@ -59,6 +60,11 @@ export function CalendarPanel() {
       {events.map(item => <article className="memory-results" key={String(item.event_id)}>
         <strong>{String(item.title)}</strong><p>{new Date(String(item.start_at)).toLocaleString()} – {new Date(String(item.end_at)).toLocaleString()} · {String(item.status)}</p>
         {item.status === "scheduled" && <><button type="button" disabled={busy} onClick={() => {setId(String(item.event_id)); setTitle(String(item.title)); setStart(localTime(new Date(String(item.start_at)))); setEnd(localTime(new Date(String(item.end_at))));}}>Edit event {String(item.title)}</button>
+        <button type="button" disabled={busy} onClick={() => {
+          setError(""); setNotice("");
+          try { saveCalendarEvent(item); setNotice("Calendar file requested. Import the .ics file into your chosen calendar."); }
+          catch { setError("Unable to export this event. Check the event dates and timezone."); }
+        }}>Export .ics</button>
         <button type="button" disabled={busy} onClick={() => void action(() => api.cancelCalendarEvent(String(item.event_id)), "Calendar event cancelled.")}>Cancel event {String(item.title)}</button></>}
       </article>)}</>}
   </section>;
