@@ -24,7 +24,8 @@ export function SecurityAuditPanel() {
     pending.current = true; setBusy(true); setError(""); setResult(null);
     try {
       const response = await api.securityAuditSummary();
-      if (response.success !== true || response.integrity_valid !== true || !Number.isInteger(response.event_count) || !Array.isArray(response.events)) throw new Error("Audit integrity or availability could not be confirmed.");
+      if (response.success !== true || response.integrity_valid !== true || typeof response.event_count !== "number" || !Number.isSafeInteger(response.event_count) || response.event_count < 0 || !Array.isArray(response.events) || response.events.length > response.event_count || response.events.some(event => !event || typeof event !== "object" || !Number.isSafeInteger(event.sequence) || event.sequence < 1 || typeof event.event_type !== "string" || typeof event.action !== "string" || typeof event.outcome !== "string" || typeof event.actor !== "string")) throw new Error("Audit integrity or availability could not be confirmed.");
+      setOutcome("all");
       setResult(response);
     } catch (failure) {setError(failure instanceof Error ? failure.message : "Audit unavailable.");}
     finally {pending.current = false; setBusy(false);}

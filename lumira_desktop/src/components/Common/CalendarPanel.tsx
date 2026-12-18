@@ -34,7 +34,7 @@ export function CalendarPanel() {
         reset();
       }
       const response = await api.listCalendarEvents(from.toISOString(), to.toISOString());
-      if (response.success !== true || !Array.isArray(response.events) || response.events.some(x => !x || typeof x.event_id !== "string" || typeof x.title !== "string" || typeof x.start_at !== "string" || typeof x.end_at !== "string")) throw new Error("Calendar response invalid.");
+      if (response.success !== true || !Array.isArray(response.events) || response.events.some(x => !x || typeof x.event_id !== "string" || typeof x.title !== "string" || typeof x.start_at !== "string" || typeof x.end_at !== "string" || !Number.isFinite(Date.parse(x.start_at)) || !Number.isFinite(Date.parse(x.end_at)) || Date.parse(x.end_at) <= Date.parse(x.start_at) || !["scheduled", "cancelled"].includes(String(x.status)))) throw new Error("Calendar response invalid.");
       setEvents(response.events as JsonObject[]);
     } catch (failure) {
       setError((saved ? "Event change recorded, but refresh failed: " : "") + (failure instanceof Error ? failure.message : "Calendar unavailable.")); setEvents(null);
