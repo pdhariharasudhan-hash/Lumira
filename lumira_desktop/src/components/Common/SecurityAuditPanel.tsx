@@ -7,6 +7,7 @@ export function SecurityAuditPanel() {
   const [error, setError] = useState("");
   const pending = useRef(false);
   const [instruction, setInstruction] = useState("");
+  const [outcome, setOutcome] = useState("all");
   const [preflight, setPreflight] = useState<JsonObject | null>(null);
   async function check() {
     if (pending.current || !instruction.trim()) return;
@@ -29,6 +30,8 @@ export function SecurityAuditPanel() {
     finally {pending.current = false; setBusy(false);}
   }
   const events = Array.isArray(result?.events) ? result.events as JsonObject[] : [];
+  const outcomes=[...new Set(events.map(event=>String(event.outcome)))].sort();
+  const visible=events.filter(event=>outcome==="all"||String(event.outcome)===outcome);
   return <section className="goal-decomposition">
     <h3>Security audit monitor</h3><p>Read recorded security events and verify the local hash chain. This does not prove the computer is secure or detect a fully rewritten log.</p>
     <button type="button" disabled={busy} onClick={() => void load()}>{busy ? "Checking audit..." : "Check audit integrity"}</button>
@@ -40,7 +43,9 @@ export function SecurityAuditPanel() {
     {error && <p role="alert">{error}</p>}
     {result && <><p role="status">{Number(result.event_count) === 0 ? "Empty local audit chain; no recorded events." : "Local audit chain valid: " + String(result.event_count) + " recorded events."}</p>
       {events.length > 0 && <p>Latest {events.length} events (metadata only)</p>}
-      {events.map((event, i) => <article key={String(event.sequence ?? i)} className="memory-results"><strong>{String(event.event_type)} · {String(event.outcome)}</strong><p>{String(event.action)} · {String(event.actor)}</p><small>{String(event.timestamp)}</small></article>)}
+      {events.length>0&&<label>Audit outcome filter<select value={outcome} onChange={event=>setOutcome(event.target.value)}><option value="all">All outcomes</option>{outcomes.map(value=><option key={value}>{value}</option>)}</select></label>}
+      {visible.length===0&&events.length>0&&<p>No matching audit events.</p>}
+      {visible.map((event, i) => <article key={String(event.sequence ?? i)} className="memory-results"><strong>{String(event.event_type)} · {String(event.outcome)}</strong><p>{String(event.action)} · {String(event.actor)}</p><small>{String(event.timestamp)}</small></article>)}
     </>}
   </section>;
 }
