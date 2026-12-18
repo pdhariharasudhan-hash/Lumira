@@ -270,3 +270,11 @@ def test_research_agent_contains_unexpected_capability_errors_without_leaking_de
     assert "private endpoint" not in str(result)
     assert "secret" not in str(result)
     assert "example.test" not in str(result)
+
+def test_research_agent_routes_natural_in_my_notes_and_files_phrases_to_personal_memory():
+    from app.agents.research_agent import ResearchAgent
+
+    assert ResearchAgent._select_route("find this in my notes") == "knowledge_retrieval"
+    assert ResearchAgent._select_route("look up the pinout in my files") == "knowledge_retrieval"
+    assert ResearchAgent._select_route("find the report in my documents") == "knowledge_retrieval"
+    assert ResearchAgent._select_route("locate this in my workspace") == "knowledge_retrieval"
