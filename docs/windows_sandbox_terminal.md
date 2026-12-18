@@ -38,9 +38,15 @@ output. Project sources are copied to a disposable guest rather than run in
 the original project folder.
 
 The guest configuration disables networking and peripheral redirection and
-requires a bounded Windows Job Object. The provider checks guest results and
-shutdown evidence; it rejects missing attestations. A prior provider-level
-Windows Sandbox smoke test is recorded in `HANDOFF_CURRENT.md`.
+requires a bounded Windows Job Object. Before reporting readiness, the provider
+also checks available physical RAM and requires the configured guest memory
+plus a 1-GiB host reserve. Missing memory telemetry or insufficient headroom
+fails closed with an explicit readiness reason. On Windows hosts where
+`systeminfo` suppresses firmware/SLAT details because a hypervisor is already
+running, the explicit hypervisor-detected result is accepted; otherwise the
+individual virtualization markers must all report `Yes`. The provider checks guest
+results and shutdown evidence; it rejects missing attestations. A prior
+provider-level Windows Sandbox smoke test is recorded in `HANDOFF_CURRENT.md`.
 
 ## Frontend integration
 

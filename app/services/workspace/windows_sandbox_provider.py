@@ -65,6 +65,36 @@ class WindowsSandboxProvider:
     def _dism_executable() -> str | None:
         return shutil.which("dism.exe") or shutil.which("dism")
 
+    @staticmethod
+    def _available_memory_mb() -> int | None:
+        """Return available physical RAM without relying on localized CLI output."""
+        if sys.platform != "win32":
+            return None
+        import ctypes
+
+        class MemoryStatusEx(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        status = MemoryStatusEx()
+        status.dwLength = ctypes.sizeof(status)
+        try:
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            if not kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return None
+        except (AttributeError, OSError):
+            return None
+        return int(status.ullAvailPhys // (1024 * 1024))
+
     def status(self):
         from app.services.workspace.container_sandbox_provider import SandboxStatus
 
@@ -93,6 +123,13 @@ class WindowsSandboxProvider:
         if not re.search(r"State\s*:\s*Enabled", result.stdout, re.IGNORECASE):
             return SandboxStatus(False, "windows_sandbox", "windows_sandbox_feature_disabled")
 
+        available_memory_mb = self._available_memory_mb()
+        if available_memory_mb is None:
+            return SandboxStatus(False, "windows_sandbox", "windows_memory_status_unavailable")
+        minimum_memory_mb = self.memory_mb + 1024
+        if available_memory_mb < minimum_memory_mb:
+            return SandboxStatus(False, "windows_sandbox", "windows_sandbox_host_memory_low")
+
         systeminfo = shutil.which("systeminfo.exe") or shutil.which("systeminfo")
         if not systeminfo:
             return SandboxStatus(False, "windows_sandbox", "windows_virtualization_check_unavailable")
@@ -115,15 +152,19 @@ class WindowsSandboxProvider:
             "vm monitor mode extensions:",
             "second level address translation extensions:",
         )
-        if any(marker not in normalized for marker in required):
+        markers_present = all(marker in normalized for marker in required)
+        hypervisor_detected = "a hypervisor has been detected" in normalized
+        if not markers_present and not hypervisor_detected:
             return SandboxStatus(False, "windows_sandbox", "windows_virtualization_status_unavailable")
-        for marker in required:
-            line = next(
-                (line for line in normalized.splitlines() if marker in line),
-                "",
-            )
-            if not re.search(r":\s*yes\s*$", line):
-                return SandboxStatus(False, "windows_sandbox", "windows_virtualization_unavailable")
+        if markers_present:
+            for marker in required:
+                line = next(
+                    (line for line in normalized.splitlines() if marker in line),
+                    "",
+                )
+                if not re.search(r":\s*yes\s*$", line):
+                    return SandboxStatus(False, "windows_sandbox", "windows_virtualization_unavailable")
+
         return SandboxStatus(True, "windows_sandbox", "verified")
 
     @classmethod

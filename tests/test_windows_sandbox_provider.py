@@ -21,6 +21,7 @@ def test_windows_sandbox_status_verifies_windows_feature(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(WindowsSandboxProvider, "_sandbox_executable", staticmethod(lambda: executable))
     monkeypatch.setattr(WindowsSandboxProvider, "_dism_executable", staticmethod(lambda: "dism.exe"))
+    monkeypatch.setattr(WindowsSandboxProvider, "_available_memory_mb", staticmethod(lambda: 4096))
     monkeypatch.setattr(
         "app.services.workspace.windows_sandbox_provider.shutil.which",
         lambda name: "systeminfo.exe" if name == "systeminfo.exe" else None,
@@ -77,6 +78,7 @@ def test_windows_sandbox_status_rejects_disabled_virtualization(monkeypatch, tmp
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(WindowsSandboxProvider, "_sandbox_executable", staticmethod(lambda: executable))
     monkeypatch.setattr(WindowsSandboxProvider, "_dism_executable", staticmethod(lambda: "dism.exe"))
+    monkeypatch.setattr(WindowsSandboxProvider, "_available_memory_mb", staticmethod(lambda: 4096))
     monkeypatch.setattr(
         "app.services.workspace.windows_sandbox_provider.shutil.which",
         lambda name: "systeminfo.exe" if name == "systeminfo.exe" else None,
@@ -352,3 +354,81 @@ def test_process_lock_rejects_a_second_concurrent_runner(tmp_path):
 
     second = WindowsSandboxProvider._acquire_process_lock(lock_path)
     WindowsSandboxProvider._release_process_lock(second)
+
+
+@pytest.mark.parametrize(
+    ("available_memory_mb", "expected_reason"),
+    [
+        (1024, "windows_sandbox_host_memory_low"),
+        (None, "windows_memory_status_unavailable"),
+    ],
+)
+def test_windows_sandbox_status_fails_closed_without_host_memory_headroom(
+    monkeypatch, tmp_path, available_memory_mb, expected_reason
+):
+    executable = tmp_path / "WindowsSandbox.exe"
+    executable.write_text("", encoding="utf-8")
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(WindowsSandboxProvider, "_sandbox_executable", staticmethod(lambda: executable))
+    monkeypatch.setattr(WindowsSandboxProvider, "_dism_executable", staticmethod(lambda: "dism.exe"))
+    monkeypatch.setattr(
+        WindowsSandboxProvider,
+        "_available_memory_mb",
+        staticmethod(lambda: available_memory_mb),
+    )
+    monkeypatch.setattr(
+        "app.services.workspace.windows_sandbox_provider.shutil.which",
+        lambda name: "systeminfo.exe" if name == "systeminfo.exe" else None,
+    )
+
+    def fake_run(argv, **kwargs):
+        if argv == ["systeminfo.exe"]:
+            return type("V", (), {
+                "returncode": 0,
+                "stdout": (
+                    "Virtualization Enabled In Firmware: Yes\n"
+                    "VM Monitor Mode Extensions: Yes\n"
+                    "Second Level Address Translation Extensions: Yes\n"
+                ),
+                "stderr": "",
+            })()
+        return Result()
+
+    monkeypatch.setattr("app.services.workspace.windows_sandbox_provider.subprocess.run", fake_run)
+
+    status = WindowsSandboxProvider().status()
+
+    assert status.available is False
+    assert status.reason == expected_reason
+
+
+
+def test_windows_sandbox_status_accepts_running_hypervisor_when_systeminfo_hides_features(
+    monkeypatch, tmp_path
+):
+    executable = tmp_path / "WindowsSandbox.exe"
+    executable.write_text("", encoding="utf-8")
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(WindowsSandboxProvider, "_sandbox_executable", staticmethod(lambda: executable))
+    monkeypatch.setattr(WindowsSandboxProvider, "_dism_executable", staticmethod(lambda: "dism.exe"))
+    monkeypatch.setattr(WindowsSandboxProvider, "_available_memory_mb", staticmethod(lambda: 4096))
+    monkeypatch.setattr(
+        "app.services.workspace.windows_sandbox_provider.shutil.which",
+        lambda name: "systeminfo.exe" if name == "systeminfo.exe" else None,
+    )
+
+    def fake_run(argv, **kwargs):
+        if argv == ["systeminfo.exe"]:
+            return type("V", (), {
+                "returncode": 0,
+                "stdout": "A hypervisor has been detected. Features required for Hyper-V will not be displayed.",
+                "stderr": "",
+            })()
+        return Result()
+
+    monkeypatch.setattr("app.services.workspace.windows_sandbox_provider.subprocess.run", fake_run)
+
+    status = WindowsSandboxProvider().status()
+
+    assert status.available is True
+    assert status.reason == "verified"
