@@ -52,3 +52,22 @@ def stl(body:Export):
     from app.services.creator.v9_geometry_revisions import export_stl
     if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
     return perform(lambda:export_stl(**body.model_dump(exclude={"confirmed"})))
+
+from app.services.creator.v11_game import Brief, Save, Garage, design
+
+
+@router.post("/games/design")
+def game_design(body: Brief):
+    return perform(lambda: design(body))
+
+
+@router.get("/games")
+def game_list():
+    return perform(lambda: {"success": True, "items": Garage().list()})
+
+
+@router.post("/games")
+def game_save(body: Save):
+    if not body.confirmed:
+        raise HTTPException(409, "Confirm the local save.")
+    return perform(lambda: {"success": True, "item": Garage().save(body)})

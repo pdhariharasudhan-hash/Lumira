@@ -26,6 +26,8 @@ const LOCAL_PATHS = [
   [/^\/v9-tools\/(?:memory-review|privacy-inventory)$/, ['GET']],
   [/^\/v9-tools\/recall-revoke$/, ['GET','POST']],
   [/^\/v9-tools\/memory-review\/[0-9a-f-]{36}\/correct$/, ['POST']],
+  [/^\/v9-creation\/games$/, ['GET','POST']],
+  [/^\/v9-creation\/games\/design$/, ['POST']],
   [/^\/v9-creation\/(?:primitive|mesh\/stl)$/, ['POST']],
   [/^\/v9-creation\/revisions$/, ['GET','POST']],
   [/^\/v9-creation\/revisions\/[0-9a-f-]{36}$/, ['GET']],
