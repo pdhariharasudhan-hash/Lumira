@@ -32,3 +32,17 @@ it("retains preview on failure and requires save consent",async()=>{
   fireEvent.click(screen.getByText("Save revision"));
   expect(api.v9Creation).toHaveBeenCalledTimes(1);
 });
+
+it("builds manual track changes locally without a provider or save",()=>{
+  render(<GameStudio/>);
+  fireEvent.click(screen.getByText("Manual track editor (offline)"));
+  fireEvent.change(screen.getByLabelText("Weather"),{target:{value:"snow"}});
+  fireEvent.change(screen.getByLabelText("Course length (m)"),{target:{value:"800"}});
+  fireEvent.click(screen.getByLabelText("Traffic enabled"));
+  const preview=screen.getByTitle("Playable game");
+  expect(preview.getAttribute("srcdoc")).toContain('"weather":"snow"');
+  expect(preview.getAttribute("srcdoc")).toContain('"distance":800');
+  expect(preview.getAttribute("srcdoc")).toContain('"traffic":false');
+  expect(preview.getAttribute("sandbox")).toBe("allow-scripts");
+  expect(api.v9Creation).not.toHaveBeenCalled();
+});

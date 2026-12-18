@@ -66,6 +66,16 @@ export function GameStudio(){
       <div><button disabled={!brief.trim()} onClick={()=>void work(design)}>Build preview</button>
         <button onClick={()=>setRun(n=>n+1)}>Restart preview</button>
         <button onClick={download}>Export playable HTML</button></div>
+      <details>
+        <summary>Manual track editor (offline)</summary>
+        <div className="goal-form">
+          {Object.entries({world:["coast","city","forest"],time:["day","sunset","night"],weather:["clear","rain","snow"],car:["red","blue","mint","yellow"],difficulty:["easy","normal","hard"]}).map(([key,options])=>
+            <label key={key}>{key[0].toUpperCase()+key.slice(1)}<select value={String(build.track[key])} onChange={e=>preview({...build.track,[key]:e.target.value},"Custom track ready (offline).")}>{options.map(option=><option key={option}>{option}</option>)}</select></label>)}
+          <label>Course length (m)<select value={String(build.track.distance)} onChange={e=>preview({...build.track,distance:Number(e.target.value)},"Custom track ready (offline).")}>{[...new Set([300,800,1200,2000,5000,Number(build.track.distance)])].sort((a,b)=>a-b).map(distance=><option key={distance}>{distance}</option>)}</select></label>
+          <label><input type="checkbox" checked={build.track.traffic===true} onChange={e=>preview({...build.track,traffic:e.target.checked},"Custom track ready (offline).")}/> Traffic enabled</label>
+          <button type="button" onClick={()=>preview({...build.track,seed:Number(build.track.seed)%99999+1},"New track variation ready (offline).")}>New track variation</button>
+        </div>
+      </details>
       {variants.length>0&&<div>{variants.map(v=><button key={v.name} onClick={()=>preview(v.track,v.name)}>{v.name}</button>)}</div>}
     </fieldset>
     <p role="status">{busy?"Working…":status}</p>

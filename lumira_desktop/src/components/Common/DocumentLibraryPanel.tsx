@@ -27,6 +27,7 @@ export function DocumentLibraryPanel() {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<JsonObject[] | null>(null);
   const [selected, setSelected] = useState<JsonObject | null>(null);
+  const [compareId, setCompareId] = useState("");
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -52,6 +53,7 @@ export function DocumentLibraryPanel() {
       if (response.success !== true || !Array.isArray(response.items) || response.items.some(item => !item || typeof item.item_id !== "string" || typeof item.title !== "string" || typeof item.content !== "string")) throw new Error("Document list unavailable.");
       const next = response.items as JsonObject[];
       setItems(next);
+      setCompareId(old => next.some(item => item.item_id === old) ? old : "");
       const match = next.find(item => item.item_id === selected?.item_id);
       setSelected(match ?? null); setTitle(String(match?.title ?? ""));
     } catch (failure) {
@@ -104,6 +106,7 @@ export function DocumentLibraryPanel() {
     }
   }
 
+  const comparison = items?.find(item => item.item_id === compareId && item.item_id !== selected?.item_id);
   return <section className="goal-decomposition">
     <h3>Personal document library</h3>
     <p>Import text or PDF into the local extracted-text catalog (10 MB input, 100,000 characters). Original files are not modified or stored by this feature. Scanned PDFs need text extraction first.</p>
@@ -115,8 +118,10 @@ export function DocumentLibraryPanel() {
     </form>
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
     {items && <><p>Showing up to 20 matching documents.</p>{items.length === 0 && <p>No matching documents.</p>}
-      {items.map(item => <button type="button" disabled={busy} key={String(item.item_id)} onClick={() => {setSelected(item); setTitle(String(item.title));}}>{String(item.title)}</button>)}</>}
+      {items.map(item => <button type="button" disabled={busy} key={String(item.item_id)} onClick={() => {setSelected(item); setTitle(String(item.title)); setCompareId("");}}>{String(item.title)}</button>)}</>}
     {selected && <article className="memory-results"><h4>{String(selected.title)}</h4><pre style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: "24rem", overflow: "auto"}}>{String(selected.content)}</pre>
+      <label>Compare with another document<select value={compareId} onChange={event=>setCompareId(event.target.value)}><option value="">No comparison</option>{items?.filter(item=>item.item_id!==selected.item_id).map(item=><option key={String(item.item_id)} value={String(item.item_id)}>{String(item.title)}</option>)}</select></label>
+      {comparison&&<section className="memory-results"><h4>Comparison: {String(comparison.title)}</h4><p>{String(selected.content) === String(comparison.content) ? "Extracted texts are identical." : "Extracted texts differ."} {String(selected.content).length} vs {String(comparison.content).length} characters. This is a local text comparison, not AI analysis.</p><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:"24rem",overflow:"auto"}}>{String(comparison.content)}</pre></section>}
       <form className="goal-form" onSubmit={event => {event.preventDefault(); if(title.trim()) void action(() => api.renameDocument(String(selected.item_id), title.trim()), "Document title saved.");}}>
         <input aria-label="New document title" maxLength={300} value={title} disabled={busy} required onChange={event => setTitle(event.target.value)}/>
         <button type="submit" disabled={busy || !title.trim()}>Rename document</button>

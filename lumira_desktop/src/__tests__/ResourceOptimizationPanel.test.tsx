@@ -22,3 +22,16 @@ describe("ResourceOptimizationPanel", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 });
+
+it("keeps only confirmed manual memory samples and allows clearing them", async () => {
+  const data = {resource_pressure:"normal",memory:{available:true,available_gib:2},local_inference:{sample_count:0}};
+  vi.mocked(api.resourceRuntime).mockResolvedValueOnce(data).mockResolvedValueOnce({...data,memory:{available:true,available_gib:1.5}});
+  render(<ResourceOptimizationPanel/>);
+  fireEvent.click(screen.getByRole("button",{name:"Check optimization metrics"}));
+  await screen.findByLabelText("Available memory sample 1");
+  fireEvent.click(screen.getByRole("button",{name:"Check optimization metrics"}));
+  expect((await screen.findByLabelText("Available memory sample 2")).getAttribute("value")).toBe("1.5");
+  fireEvent.click(screen.getByRole("button",{name:"Clear memory sample history"}));
+  expect(screen.queryByLabelText("Available memory sample 1")).toBeNull();
+  cleanup();
+});
