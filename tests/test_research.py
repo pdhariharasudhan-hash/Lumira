@@ -212,3 +212,30 @@ def test_research_storage_failure_does_not_fake_a_saved_record():
     assert result["success"] is True
     assert result["storage_status"] == "failed"
     assert "research_id" not in result
+
+def test_research_agent_does_not_confuse_local_topics_with_local_knowledge_search():
+    from app.agents.research_agent import ResearchAgent
+
+    assert ResearchAgent._select_route("research local battery technology") == "web_research"
+    assert ResearchAgent._select_route("find local schools for my market analysis") == "market_research"
+    assert ResearchAgent._select_route("compare: battery storage systems") == "comparison"
+    assert ResearchAgent._select_route(
+        "the new battery is comparable to older technology"
+    ) == "web_research"
+
+
+def test_research_agent_requires_explicit_owner_workspace_reference_for_local_retrieval():
+    from app.agents.research_agent import ResearchAgent
+
+    assert ResearchAgent._select_route(
+        "search my local documents for battery test results"
+    ) == "knowledge_retrieval"
+    assert ResearchAgent._select_route(
+        "find in my project files the motor pinout"
+    ) == "knowledge_retrieval"
+    assert ResearchAgent._select_route(
+        "look up this decision in my memory"
+    ) == "knowledge_retrieval"
+    assert ResearchAgent._select_route(
+        "search documents for the project specification"
+    ) == "document_research"

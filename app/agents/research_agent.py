@@ -1,3 +1,5 @@
+import re
+
 from app.agents.base_agent import BaseAgent
 from app.services.research.research_capability_service import ResearchCapabilityService
 
@@ -9,11 +11,39 @@ class ResearchAgent(BaseAgent):
         (("knowledge extraction", "extract knowledge", "extract facts"), "knowledge_extraction"),
         (("evidence gathering", "gather evidence", "evidence for"), "evidence_gathering"),
         (("research summary", "summarize research", "summarise research"), "research_summaries"),
-        (("compare", "comparison", "versus", " vs "), "comparison"),
+        (("compare", "comparison", "versus", "vs"), "comparison"),
         (("market research", "market analysis", "industry research"), "market_research"),
         (("technical research", "technical investigation", "engineering research"), "technical_research"),
         (("document research", "search documents", "find in documents"), "document_research"),
-        (("local", "document", "workspace", "memory", "knowledge base", "saved files"), "knowledge_retrieval"),
+        (
+            (
+                "search my memory",
+                "find in my memory",
+                "in my memory",
+                "search my notes",
+                "find in my notes",
+                "search my documents",
+                "find in my documents",
+                "search my files",
+                "find in my files",
+                "search my workspace",
+                "find in my workspace",
+                "search my project files",
+                "find in my project files",
+                "from my notes",
+                "from my documents",
+                "from my files",
+                "from my workspace",
+                "from my memory",
+                "in my knowledge base",
+                "saved files",
+                "local documents",
+                "local notes",
+                "workspace documents",
+                "project files",
+            ),
+            "knowledge_retrieval",
+        ),
     )
 
     def __init__(self, research: ResearchCapabilityService | None = None):
@@ -37,10 +67,13 @@ class ResearchAgent(BaseAgent):
 
     @staticmethod
     def _select_route(task: str) -> str:
-        normalized = " " + " ".join(task.casefold().split()) + " "
+        normalized = " " + " ".join(re.findall(r"[a-z0-9]+", task.casefold())) + " "
         for phrases, route in ResearchAgent._ROUTES:
-            if any(phrase in normalized for phrase in phrases):
-                return route
+            for phrase in phrases:
+                # Match complete phrases so words such as "vs" or "compare"
+                # do not accidentally match inside unrelated words.
+                if f" {phrase} " in normalized:
+                    return route
         return "web_research"
 
     def execute(self, task: str):
