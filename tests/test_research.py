@@ -239,3 +239,34 @@ def test_research_agent_requires_explicit_owner_workspace_reference_for_local_re
     assert ResearchAgent._select_route(
         "search documents for the project specification"
     ) == "document_research"
+
+def test_research_agent_rejects_oversized_input_instead_of_silently_truncating():
+    from app.agents.research_agent import ResearchAgent
+
+    class MustNotRunResearch:
+        def web_research(self, request):
+            raise AssertionError("oversized request must be rejected before dispatch")
+
+    result = ResearchAgent(research=MustNotRunResearch()).execute("x" * 10_001)
+
+    assert result["success"] is False
+    assert result["status"] == "rejected"
+    assert result["code"] == "invalid_research_request"
+    assert "10000 characters" in result["message"]
+
+
+def test_research_agent_contains_unexpected_capability_errors_without_leaking_details():
+    from app.agents.research_agent import ResearchAgent
+
+    class BrokenResearch:
+        def web_research(self, request):
+            raise RuntimeError("private endpoint https://user:secret@example.test/token")
+
+    result = ResearchAgent(research=BrokenResearch()).execute("research battery technology")
+
+    assert result["success"] is False
+    assert result["status"] == "failed"
+    assert result["code"] == "research_execution_failed"
+    assert "private endpoint" not in str(result)
+    assert "secret" not in str(result)
+    assert "example.test" not in str(result)

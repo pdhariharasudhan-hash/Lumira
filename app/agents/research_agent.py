@@ -76,15 +76,22 @@ class ResearchAgent(BaseAgent):
                     return route
         return "web_research"
 
+    MAX_TASK_LENGTH = 10_000
+
     def execute(self, task: str):
-        if not isinstance(task, str) or not task.strip():
+        if (
+            not isinstance(task, str)
+            or not task.strip()
+            or len(task.strip()) > self.MAX_TASK_LENGTH
+        ):
             return {
                 "success": False,
                 "status": "rejected",
                 "code": "invalid_research_request",
-                "message": "Research task must be non-empty text.",
+                "message": "Research task must contain 1 to 10000 characters.",
             }
 
+        task = task.strip()
         route = self._select_route(task)
         capability = getattr(self.research, route, None)
         if not callable(capability):
@@ -94,10 +101,23 @@ class ResearchAgent(BaseAgent):
                 "code": "research_capability_unavailable",
                 "research_type": route,
                 "message": "The selected research capability is not available.",
-                "task": task.strip()[:10000],
+                "task": task,
             }
 
-        result = capability(task.strip()[:10000])
+        try:
+            result = capability(task)
+        except Exception:
+            # Keep provider paths, credentials and exception details out of
+            # user-visible research responses and agent activity feeds.
+            return {
+                "success": False,
+                "status": "failed",
+                "code": "research_execution_failed",
+                "research_type": route,
+                "message": "The selected research capability failed before returning a result.",
+                "task": task,
+            }
+
         if not isinstance(result, dict):
             return {
                 "success": False,
@@ -109,5 +129,5 @@ class ResearchAgent(BaseAgent):
         return {
             **result,
             "research_type": result.get("research_type", route),
-            "task": task.strip()[:10000],
+            "task": task,
         }
