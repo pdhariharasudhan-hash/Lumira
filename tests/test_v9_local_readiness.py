@@ -4,7 +4,7 @@ from app.services.personal import v9_local_readiness as readiness
 from datetime import UTC,datetime,timedelta
 import pytest
 
-@pytest.mark.parametrize("provider,document,expected",[("ollama",{"models":[{"name":"demo:latest"}]},"demo"),("lm_studio",{"data":[{"id":"demo"}]},"demo")])
+@pytest.mark.parametrize("provider,document,expected",[("ollama",{"models":[{"name":"demo:latest"}]},"demo"),("lm_studio",{"data":[{"id":"demo"}]},"demo"),("llama_cpp",{"data":[{"id":"demo.gguf"}]},"demo.gguf")])
 def test_readiness(provider,document,expected,monkeypatch,tmp_path):
     monkeypatch.chdir(tmp_path)
     seen=[]
@@ -44,7 +44,7 @@ def test_http_read_models():
     from threading import Thread
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            assert self.path=="/models" and self.headers.get("Authorization") is None
+            assert self.path=="/v1/models" and self.headers.get("Authorization") is None
             body=b'{"data":[{"id":"fixture"}]}'
             self.send_response(200)
             self.send_header("Content-Length",str(len(body)))
@@ -54,7 +54,7 @@ def test_http_read_models():
     worker=Thread(target=server.serve_forever,daemon=True)
     worker.start()
     try:
-        assert readiness.read_models(server.server_port,"/models")=={"data":[{"id":"fixture"}]}
+        assert readiness.read_models(server.server_port,"/v1/models")=={"data":[{"id":"fixture"}]}
     finally:
         server.shutdown();server.server_close();worker.join(timeout=2)
 

@@ -87,3 +87,43 @@ def test_new_stores_participate_in_reviewed_backup(client):
     r=client.post("/v9-assurance/selected-backup",json={"stores":names,"confirmed":True})
     assert r.status_code==200,r.text
     assert backup_rehearsal(r.content)["schema_checked"]==3
+
+def test_llama_cpp_model_selection_uses_fixed_loopback_server_port(client,monkeypatch):
+    monkeypatch.setattr(selection,"model_readiness",lambda provider,model:{
+        "model_listed": provider=="llama_cpp" and model=="fixture.gguf",
+    })
+    monkeypatch.setattr(ResourceBudgetService,"execution_guidance",lambda self:{"resource_pressure":"normal"})
+    monkeypatch.setattr(LocalResourceControl,"paused",lambda self:False)
+
+    url="/v9-tools/model-selection"
+    payload={
+        "provider":"llama_cpp",
+        "expected":"fixture.gguf",
+        "review_token":client.get(url).json()["review_token"],
+        "confirmed":True,
+    }
+    response=client.post(url,json=payload)
+    assert response.status_code==200,response.text
+    assert response.json()["model_listed"] is True
+    assert response.json()["selection"]=={"schema_version":1,"provider":"llama_cpp","model":"fixture.gguf"}
+
+    seen=[]
+    monkeypatch.setattr(
+        selection.FixedLocalChat,
+        "request",
+        staticmethod(lambda port,body: seen.append((port,body)) or "Fixture llama.cpp response"),
+    )
+    assert ConversationProviderRouter().chat("Hello from Lumira")=="Fixture llama.cpp response"
+    assert seen[0][0]==8080
+    assert seen[0][1]["model"]=="fixture.gguf"
+
+
+def test_model_selection_rejects_non_loopback_provider_names(client):
+    url="/v9-tools/model-selection"
+    body={
+        "provider":"http://example.test",
+        "expected":"fixture",
+        "review_token":client.get(url).json()["review_token"],
+        "confirmed":True,
+    }
+    assert client.post(url,json=body).status_code==422
