@@ -53,6 +53,7 @@ const V9ModelManagementPanel = lazy(() => import("../components/Common/V9ModelMa
 const V9VisualLearningPanel = lazy(() => import("../components/Common/V9VisualLearningPanel").then(m => ({default:m.V9VisualLearningPanel})));
 const V9CodeLessonPanel = lazy(() => import("../components/Common/V9VisualLearningPanel").then(m => ({default:m.V9CodeLessonPanel})));
 const V9GeometryPanel = lazy(() => import("../components/Common/V9GeometryPanel").then(m => ({default:m.V9GeometryPanel})));
+const GameStudio = lazy(() => import("../game/GameStudio").then(m => ({default:m.GameStudio})));
 const V9SkillsPanel = lazy(() => import("../components/Common/V9SkillsPanel").then(m => ({default:m.V9SkillsPanel})));
 import { AdaptiveStudyPanel, ProductivityInsightPanel, WorkflowFeedbackPanel, EvidenceTypePanel, ProjectIdeaPanel } from "../components/Common/V9InsightsPanel";
 import { ReminderInboxPanel } from "../components/Common/ReminderInboxPanel";
@@ -2196,6 +2197,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
                 {name:"Coding",content:<><LocalWorkbenchPanel /><V9StaticReviewPanel /><V9CodeLessonPanel /><V9SkillsPanel /><WorkflowFeedbackPanel /></>},
                 {name:"Electronics",content:<><ProjectWorkshopPanel /><V9ApproachRankPanel /><IdeaStockPanel /><ProjectIdeaPanel /></>},
                 {name:"CAD",content:<V9GeometryPanel />},
+                {name:"Games",content:<GameStudio />},
                 {name:"Research",content:<><DocumentLibraryPanel /><ResearchAnalyticsPanel /><EvidenceTypePanel /><V9ResearchComparePanel /></>},
                 {name:"Studying",content:<><StudyReviewPanel /><AdaptiveStudyPanel /><V9VisualLearningPanel /><V9StudyPlanPanel /><V9PracticeSessionPanel /><RevisionBuilderPanel /><StudyGridPanel /></>},
                 {name:"Creation",content:<MilestoneStudioPanel />},
