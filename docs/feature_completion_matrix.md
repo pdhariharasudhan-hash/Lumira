@@ -1,6 +1,6 @@
 # Lumira — 28-Feature Completion Matrix
 
-**Purpose:** authoritative completion inventory for the 28 catalog entries. The latest consolidated GitHub verification workflow passed backend and desktop checks on the current audited baseline. This matrix does not treat automated tests as proof that external providers, microphones, hardware, or deployment-only capabilities work in every environment; those operational gates remain explicit below.
+**Purpose:** authoritative legacy inventory for the 28 catalog entries. The separate weighted V1.0 requirements and scoring contract now live in the repository-root `LUMIRA_FEATURE_MATRIX.md`; do not transfer a percentage between these inventories. This matrix does not treat automated tests as proof that external providers, microphones, hardware, or deployment-only capabilities work in every environment; those operational gates remain explicit below.
 
 | # | Feature | Implementation surface found | Current state / remaining gate |
 |---:|---|---|---|
