@@ -1,6 +1,27 @@
 import { useRef, useState } from "react";
 import { api, type JsonObject } from "../../api/client";
 
+type OfficeFormat = "docx" | "xlsx" | "pptx";
+type DownloadedDocument = { filename: string; download_url: string };
+
+function officePayload(format: OfficeFormat, title: string, source: string): JsonObject {
+  if (format === "docx") {
+    const paragraphs = source.split(/\r?\n\s*\r?\n/).map(value => value.trim()).filter(Boolean);
+    return { format, title, paragraphs };
+  }
+  if (format === "xlsx") {
+    const rows = source.split(/\r?\n/).filter(line => line.length > 0).map(line =>
+      line.split("\t").map(value => value.startsWith("=") ? { formula: value.trim() } : value)
+    );
+    return { format, title, sheets: [{ name: "Sheet1", rows }] };
+  }
+  const slides = source.split(/\r?\n\s*\r?\n/).map(block => {
+    const lines = block.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+    return { title: lines[0] ?? "", bullets: lines.slice(1) };
+  }).filter(slide => slide.title);
+  return { format, title, slides };
+}
+
 export function DocumentLibraryPanel() {
   const [file, setFile] = useState<File | null>(null);
   const [query, setQuery] = useState("");
@@ -10,8 +31,13 @@ export function DocumentLibraryPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [officeFormat, setOfficeFormat] = useState<OfficeFormat>("docx");
+  const [officeTitle, setOfficeTitle] = useState("Lumira document");
+  const [officeText, setOfficeText] = useState("");
+  const [downloaded, setDownloaded] = useState<DownloadedDocument | null>(null);
   const pending = useRef(false);
   const input = useRef<HTMLInputElement>(null);
+
   async function action(operation?: () => Promise<JsonObject>, message = "") {
     if (pending.current) return;
     pending.current = true; setBusy(true); setError(""); setNotice("");
@@ -33,6 +59,51 @@ export function DocumentLibraryPanel() {
       setItems(null); setSelected(null);
     } finally {pending.current = false; setBusy(false);}
   }
+
+  async function createOfficeFile() {
+    if (pending.current) return;
+    if (!officeTitle.trim() || !officeText.trim()) {
+      setError("Enter a title and document content before generating.");
+      return;
+    }
+    let payload: JsonObject;
+    try {
+      payload = officePayload(officeFormat, officeTitle.trim(), officeText);
+      if (officeFormat === "xlsx" && !(payload.sheets as Array<{rows: unknown[]}> | undefined)?.[0]?.rows.length) {
+        throw new Error("Add tab-separated rows to create the spreadsheet.");
+      }
+      if (officeFormat === "pptx" && !(payload.slides as Array<{title: string}> | undefined)?.length) {
+        throw new Error("Add a slide title and optional bullet lines.");
+      }
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Document content is invalid.");
+      return;
+    }
+    pending.current = true; setBusy(true); setError(""); setNotice(""); setDownloaded(null);
+    try {
+      const response = await api.generateOfficeDocument(payload);
+      const document = response.document && typeof response.document === "object"
+        ? response.document as JsonObject
+        : null;
+      if (
+        response.success !== true
+        || !document
+        || typeof document.filename !== "string"
+        || typeof document.download_url !== "string"
+        || !document.download_url.startsWith("/artifacts/")
+      ) {
+        throw new Error("The server did not confirm a stored document.");
+      }
+      setDownloaded({ filename: document.filename, download_url: document.download_url });
+      setNotice("Document created and stored in Lumira artifacts.");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Office document generation failed.");
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
   return <section className="goal-decomposition">
     <h3>Personal document library</h3>
     <p>Import text or PDF into the local extracted-text catalog (10 MB input, 100,000 characters). Original files are not modified or stored by this feature. Scanned PDFs need text extraction first.</p>
@@ -50,5 +121,27 @@ export function DocumentLibraryPanel() {
         <input aria-label="New document title" maxLength={300} value={title} disabled={busy} required onChange={event => setTitle(event.target.value)}/>
         <button type="submit" disabled={busy || !title.trim()}>Rename document</button>
       </form></article>}
+
+    <hr />
+    <h3>Create an office document</h3>
+    <p>Generate a Word, Excel or PowerPoint file and save it to Lumira artifacts. Optional office libraries must be installed from <code>requirements-office-documents.txt</code>; no generated code is executed.</p>
+    <div className="goal-form">
+      <label htmlFor="office-format">Format</label>
+      <select id="office-format" value={officeFormat} disabled={busy} onChange={event => setOfficeFormat(event.target.value as OfficeFormat)}>
+        <option value="docx">Word (.docx)</option>
+        <option value="xlsx">Excel (.xlsx)</option>
+        <option value="pptx">PowerPoint (.pptx)</option>
+      </select>
+      <label htmlFor="office-title">Document title</label>
+      <input id="office-title" value={officeTitle} maxLength={200} disabled={busy} onChange={event => setOfficeTitle(event.target.value)} />
+      <label htmlFor="office-content">
+        {officeFormat === "docx" ? "Paragraphs (separate paragraphs with a blank line)" : officeFormat === "xlsx" ? "Spreadsheet rows (tab-separated cells; supported formulas start with =)" : "Slides (blank line separates slides; first line is the slide title)"}
+      </label>
+      <textarea id="office-content" value={officeText} maxLength={100000} rows={8} disabled={busy} onChange={event => setOfficeText(event.target.value)} />
+      <button type="button" disabled={busy || !officeTitle.trim() || !officeText.trim()} onClick={() => void createOfficeFile()}>
+        {busy ? "Working…" : "Create office document"}
+      </button>
+      {downloaded && <p role="status"><a href={downloaded.download_url} download={downloaded.filename}>Download {downloaded.filename}</a></p>}
+    </div>
   </section>;
 }

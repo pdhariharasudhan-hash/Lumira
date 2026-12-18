@@ -143,6 +143,7 @@ export const api = {
 	markAllNotificationsRead: () => request<JsonObject>("/notifications/read-all", {method: "POST"}),
 	listDocuments: (query = "") => request<JsonObject>(query ? `/personal-library/search?item_type=document&limit=20&q=${encodeURIComponent(query)}` : "/personal-library?item_type=document&limit=20"),
 	uploadDocument: (file: File) => {const form = new FormData(); form.append("file", file); return request<JsonObject>("/knowledge/documents", {method: "POST", body: form});},
+	generateOfficeDocument: (payload: JsonObject) => request<JsonObject>("/knowledge/documents/generate", json("POST", payload)),
 	renameDocument: (id: string, title: string) => request<JsonObject>(`/personal-library/${encodeURIComponent(id)}`, json("PATCH", {title})),
 	listTodos: () => request<JsonObject>("/todos"),
 	getTaskPriorityPreference: () => request<JsonObject>("/personal-preferences/task-priority"),

@@ -1,7 +1,8 @@
 import {cleanup,fireEvent,render,screen} from "@testing-library/react";
 import {afterEach,expect,it,vi} from "vitest";
 import {api} from "../api/client";
-import {GameStudio,compileRoad} from "./GameStudio";
+import {GameStudio} from "./GameStudio";
+import {compileRoad} from "./roadCompiler";
 vi.mock("../api/client",()=>({api:{v9Creation:vi.fn()}}));
 afterEach(()=>{cleanup();vi.resetAllMocks();vi.restoreAllMocks();});
 const track={world:"forest",time:"day",weather:"rain",car:"mint",traffic:false,difficulty:"normal",distance:900,seed:31};

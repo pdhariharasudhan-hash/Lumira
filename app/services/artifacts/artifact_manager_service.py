@@ -5,7 +5,12 @@ import os
 import re
 import uuid
 import hashlib
+import zipfile
+import zlib
+from io import BytesIO
+from pathlib import PurePosixPath
 from threading import RLock
+import xml.etree.ElementTree as ET
 
 from app.services.memory.memory_service import (
     MemoryService
@@ -42,11 +47,99 @@ class ArtifactManagerService:
         "images": {"png", "jpg", "jpeg", "webp"},
         "video": {"mp4", "webm"},
         "pdf": {"pdf"},
-        "generated_files": {"zip"},
+        "generated_files": {"zip", "docx", "xlsx", "pptx"},
+    }
+    MAX_OFFICE_PACKAGE_FILES = 500
+    MAX_OFFICE_UNCOMPRESSED_BYTES = 100_000_000
+    OFFICE_PACKAGE_PARTS = {
+        "docx": ("word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"),
+        "xlsx": ("xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"),
+        "pptx": ("ppt/presentation.xml", "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"),
     }
 
-    @staticmethod
-    def _has_binary_signature(artifact_type: str, content: bytes, extension: str) -> bool:
+    @classmethod
+    def _is_valid_office_package(cls, content: bytes, extension: str) -> bool:
+        expected = cls.OFFICE_PACKAGE_PARTS.get(extension)
+        if expected is None:
+            return False
+        main_part, main_type = expected
+        try:
+            with zipfile.ZipFile(BytesIO(content), "r") as archive:
+                infos = archive.infolist()
+                if not infos or len(infos) > cls.MAX_OFFICE_PACKAGE_FILES:
+                    return False
+                total_uncompressed = 0
+                names = set()
+                for info in infos:
+                    name = info.filename
+                    if (
+                        not isinstance(name, str)
+                        or not name
+                        or chr(0) in name
+                        or chr(92) in name
+                        or name.startswith("/")
+                    ):
+                        return False
+                    path = PurePosixPath(name)
+                    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+                        return False
+                    if name in names or info.flag_bits & 0x1:
+                        return False
+                    names.add(name)
+                    total_uncompressed += info.file_size
+                    if info.file_size > cls.MAX_BINARY_CONTENT_BYTES or total_uncompressed > cls.MAX_OFFICE_UNCOMPRESSED_BYTES:
+                        return False
+                required = {"[Content_Types].xml", "_rels/.rels", main_part}
+                if not required.issubset(names):
+                    return False
+                if archive.getinfo("[Content_Types].xml").file_size > 64_000:
+                    return False
+                content_types = archive.read("[Content_Types].xml")
+                if b"<!DOCTYPE" in content_types.upper() or b"<!ENTITY" in content_types.upper():
+                    return False
+                root = ET.fromstring(content_types)
+                if not root.tag.endswith("Types"):
+                    return False
+                office_override = any(
+                    node.tag.endswith("Override")
+                    and node.attrib.get("PartName") == f"/{main_part}"
+                    and node.attrib.get("ContentType") == main_type
+                    for node in root
+                )
+                if not office_override:
+                    return False
+                if archive.getinfo("_rels/.rels").file_size > 64_000:
+                    return False
+                rels = archive.read("_rels/.rels")
+                if b"<!DOCTYPE" in rels.upper() or b"<!ENTITY" in rels.upper():
+                    return False
+                rel_root = ET.fromstring(rels)
+                if not rel_root.tag.endswith("Relationships"):
+                    return False
+                office_relationship = False
+                for node in rel_root:
+                    if node.tag.endswith("Relationship") and node.attrib.get("Type", "").endswith("/officeDocument"):
+                        target = node.attrib.get("Target", "")
+                        if chr(92) not in target and target == main_part and node.attrib.get("TargetMode") != "External":
+                            office_relationship = True
+                            break
+                if not office_relationship:
+                    return False
+                if not 0 < archive.getinfo(main_part).file_size <= 10_000_000:
+                    return False
+                main_xml = archive.read(main_part)
+                if b"<!DOCTYPE" in main_xml.upper() or b"<!ENTITY" in main_xml.upper():
+                    return False
+                main_root = ET.fromstring(main_xml)
+                expected_root = {"docx": "document", "xlsx": "workbook", "pptx": "presentation"}[extension]
+                if not main_root.tag.endswith(expected_root):
+                    return False
+                return True
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile, ET.ParseError, RuntimeError, NotImplementedError, EOFError, zlib.error):
+            return False
+
+    @classmethod
+    def _has_binary_signature(cls, artifact_type: str, content: bytes, extension: str) -> bool:
         if artifact_type == "images":
             return {
                 "png": content.startswith(b"\x89PNG\r\n\x1a\n"),
@@ -67,7 +160,11 @@ class ArtifactManagerService:
         if artifact_type == "pdf":
             return content.startswith(b"%PDF-")
         if artifact_type == "generated_files":
-            return extension == "zip" and content.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"))
+            if not content.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")):
+                return False
+            if extension in {"docx", "xlsx", "pptx"}:
+                return cls._is_valid_office_package(content, extension)
+            return extension == "zip"
         return False
 
     def __init__(self, base_path: str | Path = "artifacts", index_path: str | Path = "memory/artifact_index.json"):

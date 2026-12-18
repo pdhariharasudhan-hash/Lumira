@@ -28,7 +28,10 @@ export function calendarText(item: Record<string, unknown>, now = new Date()) {
   }
   const start = parse(start_at), end = parse(end_at);
   if (end <= start) throw new Error("Event must end after its start.");
-  const summary = title.replace(/[\x00-\x1f\x7f\u2028\u2029]+/g, " ").replace(/[\\,;]/g, c => "\\" + c);
+  const summary = Array.from(title, character => {
+    const code = character.codePointAt(0) ?? 0;
+    return code <= 0x1f || code === 0x7f || code === 0x2028 || code === 0x2029 ? " " : character;
+  }).join("").replace(/[\\,;]/g, c => "\\" + c);
   return ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Lumira//Local Calendar//EN",
     "BEGIN:VEVENT","UID:"+event_id+"@lumira.local","DTSTAMP:"+utc(now),
     "DTSTART:"+start,"DTEND:"+end,"SUMMARY:"+summary,"END:VEVENT","END:VCALENDAR",""]
