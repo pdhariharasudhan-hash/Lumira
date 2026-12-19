@@ -31,15 +31,13 @@ class LocalAuthService:
         return base64.b64decode(encoded, altchars=b"-_", validate=True)
 
     def _signing_key(self) -> bytes:
-        if not self.key_path.exists():
-            key = secrets.token_bytes(32)
-            self.store.write({"schema_version": 1, "key": self._encode(key)})
+        if self.store.initialize_if_missing({"schema_version": 1, "key": self._encode(secrets.token_bytes(32))}):
             try:
                 os.chmod(self.key_path, 0o600)
             except OSError:
                 pass
         document = self.store.read()
-        if not isinstance(document, dict) or document.get("schema_version") != 1 or not isinstance(document.get("key"), str):
+        if not isinstance(document, dict) or type(document.get("schema_version")) is not int or document["schema_version"] != 1 or not isinstance(document.get("key"), str):
             raise PersistenceIntegrityError("Local API signing key is invalid")
         try:
             key = self._decode(document["key"])

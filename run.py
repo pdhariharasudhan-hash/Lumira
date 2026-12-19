@@ -4,7 +4,7 @@ import uvicorn
 
 from app.main import app
 
-print("🚀 Starting backend...")
+print("Starting backend...")
 
 if __name__ == "__main__":
     uvicorn.run(

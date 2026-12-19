@@ -2,6 +2,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 import os
 import uuid
+import hashlib
 
 from app.services.artifacts.artifact_manager_service import (
     ArtifactManagerService
@@ -52,6 +53,7 @@ class VoiceCaptureService:
 
         temporary_path = destination.with_name(f".{destination.name}.tmp")
         total_bytes = 0
+        digest = hashlib.sha256()
         try:
             with temporary_path.open("wb") as buffer:
                 while True:
@@ -61,6 +63,7 @@ class VoiceCaptureService:
                     total_bytes += len(chunk)
                     if total_bytes > self.MAX_UPLOAD_BYTES:
                         raise ValueError(f"Audio upload exceeds {self.MAX_UPLOAD_BYTES} bytes")
+                    digest.update(chunk)
                     buffer.write(chunk)
             if total_bytes == 0:
                 raise ValueError("Audio upload is empty")
@@ -91,11 +94,13 @@ class VoiceCaptureService:
             ),
 
             "timestamp":
-            datetime.now(timezone.utc).isoformat()
+            datetime.now(timezone.utc).isoformat(),
+            "content_bytes": total_bytes,
+            "content_sha256": digest.hexdigest(),
         }
 
         try:
-            self.artifacts.register_artifact(record)
+            record = self.artifacts.register_artifact(record)
         except Exception:
             destination.unlink(missing_ok=True)
             raise

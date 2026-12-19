@@ -13,6 +13,14 @@ from app.services.persistence.atomic_json_store import PersistenceIntegrityError
 from app.services.projects.project_paths import resolve_project_path
 
 
+def _approve_brain(monkeypatch, route):
+    monkeypatch.setattr(
+        route,
+        "run_through_main_brain",
+        lambda *args, **kwargs: {"authorized": True, "brain": {}},
+    )
+
+
 def test_code_service_refuses_missing_or_unaccepted_execution_plan():
     missing = CodeService().generate("Build an expense API", {})
     rejected = CodeService().generate(
@@ -27,6 +35,7 @@ def test_code_service_refuses_missing_or_unaccepted_execution_plan():
 
 
 def test_code_endpoint_does_not_generate_after_execution_refines(monkeypatch):
+    _approve_brain(monkeypatch, code_route)
     called = False
 
     def unexpected_generate(*args, **kwargs):
@@ -46,6 +55,7 @@ def test_code_endpoint_does_not_generate_after_execution_refines(monkeypatch):
 
 
 def test_code_endpoint_validates_generated_source_before_accepting(monkeypatch):
+    _approve_brain(monkeypatch, code_route)
     monkeypatch.setattr(
         code_route.code_service,
         "generate",
@@ -72,6 +82,7 @@ def test_code_endpoint_validates_generated_source_before_accepting(monkeypatch):
 
 
 def test_execute_endpoint_does_not_relabel_invalid_result_as_success(monkeypatch):
+    _approve_brain(monkeypatch, execute_route)
     monkeypatch.setattr(execute_route.execute_service, "execute", lambda *_: {"status": "accept"})
 
     response = execute_route.execute_endpoint(
@@ -87,6 +98,7 @@ def test_autonomous_execute_requires_code_permission_before_service(monkeypatch,
     from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
 
     monkeypatch.chdir(tmp_path)
+    _approve_brain(monkeypatch, route)
     class MustNotRun:
         def execute(self, *args):
             raise AssertionError("autonomous execution must be authorized before planning")
@@ -106,6 +118,7 @@ def test_authorized_autonomous_execute_preserves_plan_contract(monkeypatch, tmp_
     from app.services.autonomy.autonomy_permission_service import AutonomyPermissionService
 
     monkeypatch.chdir(tmp_path)
+    _approve_brain(monkeypatch, route)
     permissions = AutonomyPermissionService(tmp_path / "permissions.json")
     permissions.set_permission("code.execute", True, "bounded test")
     monkeypatch.setattr(route, "AutonomyPermissionService", lambda: permissions)

@@ -10,6 +10,7 @@ import os
 import urllib.error
 import urllib.request
 from urllib.parse import urlparse
+from app.services.resources.local_inference_gate import LocalInferenceGate
 
 
 class OllamaVisionProvider:
@@ -21,6 +22,22 @@ class OllamaVisionProvider:
     MAX_PROMPT_CHARS = 4_000
     MAX_RESPONSE_BYTES = 1_000_000
     MAX_DESCRIPTION_CHARS = 20_000
+
+    def health(self) -> dict:
+        import urllib.request
+        try:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(f"{self.base_url}/api/tags", timeout=5) as response:
+                data = json.loads(response.read(1_000_000).decode("utf-8"))
+            names = {
+                item.get("name")
+                for item in data.get("models", [])
+                if isinstance(item, dict) and isinstance(item.get("name"), str)
+            }
+            available = self.model in names or f"{self.model}:latest" in names
+            return {"success": True, "reachable": True, "model_available": available, "model": self.model}
+        except Exception as exc:
+            return {"success": False, "reachable": False, "model_available": False, "error": type(exc).__name__}
 
     def __init__(self, *, base_url: str | None = None, model: str | None = None, timeout: int = 90) -> None:
         self.base_url = (base_url or os.getenv("LUMIRA_OLLAMA_VISION_BASE_URL", "http://127.0.0.1:11434")).rstrip("/")
@@ -80,8 +97,10 @@ class OllamaVisionProvider:
         try:
             # Bypass HTTP_PROXY/HTTPS_PROXY so a local image cannot be forwarded to an external proxy.
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            with opener.open(request, timeout=self.timeout) as response:
-                raw = response.read(self.MAX_RESPONSE_BYTES + 1)
+            def execute_vision():
+                with opener.open(request, timeout=self.timeout) as response:
+                    return response.read(self.MAX_RESPONSE_BYTES + 1)
+            raw = LocalInferenceGate.run("vision", "ollama", execute_vision)
         except urllib.error.HTTPError as error:
             raise RuntimeError(f"Local Ollama vision endpoint returned HTTP {error.code}.") from None
         except (urllib.error.URLError, TimeoutError, OSError):

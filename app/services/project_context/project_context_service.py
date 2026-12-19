@@ -1,279 +1,118 @@
 from pathlib import Path
-import json
 from datetime import datetime
 
-from app.services.project_context.project_history_service import (
-    ProjectHistoryService
-)
+from app.services.persistence.atomic_json_store import AtomicJsonStore, PersistenceIntegrityError
+from app.services.project_context.project_history_service import ProjectHistoryService
+from app.services.projects.project_paths import PROJECT_VERSION_PATTERN, valid_project_name
 
 
 class ProjectContextService:
+    """Durable project metadata with atomic in-process updates."""
 
-    def __init__(
-        self
-    ):
-
-        self.registry_file = Path(
-            "memory/project_registry.json"
-        )
-
-        self.registry_file.parent.mkdir(
-            parents=True,
-            exist_ok=True
-        )
-
+    def __init__(self):
+        self.registry_file = Path("memory/project_registry.json")
         if not self.registry_file.exists():
+            self._store().update(self._validate, {})
 
-            self._write(
-                {}
-            )
+    def _store(self):
+        return AtomicJsonStore(self.registry_file)
 
-    def _read(
-        self
-    ):
+    @staticmethod
+    def _validate(data):
+        if not isinstance(data, dict) or any(
+            not isinstance(name, str) or not name.strip() or not isinstance(record, dict)
+            for name, record in data.items()
+        ):
+            raise PersistenceIntegrityError("Project registry must map names to records")
+        return data
 
-        content = (
-            self.registry_file
-            .read_text(
-                encoding="utf-8"
-            )
-            .strip()
-        )
+    def _read(self):
+        return self._validate(self._store().read({}))
 
-        if not content:
+    def _write(self, data):
+        self._store().write(self._validate(data))
 
-            return {}
+    def create_project(self, project_name: str, goal: str, workspace: str = "default"):
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-        return json.loads(
-            content
-        )
-
-    def _write(
-        self,
-        data
-    ):
-
-        self.registry_file.write_text(
-            json.dumps(
-                data,
-                indent=2
-            ),
-            encoding="utf-8"
-        )
-
-    def create_project(
-        self,
-        project_name: str,
-        goal: str,
-        workspace: str = "default"
-    ):
-
-        data = (
-            self._read()
-        )
-
-        if project_name in data:
-
-            return {
-
-                "success":
-                False,
-
-                "message":
-                "project exists"
+        def create(data):
+            self._validate(data)
+            if project_name in data:
+                return {"success": False, "message": "project exists"}
+            data[project_name] = {
+                "goal": goal,
+                "workspace": workspace,
+                "path": f"generated/{project_name}",
+                "latest_version": "v1",
+                "created": timestamp,
+                "updated": timestamp,
+                "status": "active",
+                "features": [],
             }
+            self._validate(data)
+            return {"success": True, "project": project_name}
 
-        timestamp = (
-            datetime.now().strftime(
-                "%Y-%m-%d %H:%M:%S"
-            )
-        )
+        result = self._store().update(create, {})
+        if result["success"]:
+            ProjectHistoryService().log_event(project_name, "project_created", {"goal": goal})
+        return result
 
-        data[
-            project_name
-        ] = {
+    def record_saved_version(self, project_name: str, version: str, *, goal: str = ""):
+        """Register a saved project, or advance its version without losing context."""
+        if not valid_project_name(project_name) or not isinstance(version, str) or not PROJECT_VERSION_PATTERN.fullmatch(version):
+            raise ValueError("Invalid saved project or version")
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-            "goal":
-            goal,
+        def record(data):
+            self._validate(data)
+            created = project_name not in data
+            project = data.setdefault(project_name, {
+                "goal": goal if isinstance(goal, str) else "",
+                "workspace": "default",
+                "path": f"generated/{project_name}",
+                "created": timestamp,
+                "status": "active",
+                "features": [],
+            })
+            previous = project.get("latest_version")
+            if not isinstance(previous, str) or not PROJECT_VERSION_PATTERN.fullmatch(previous) or int(version[1:]) >= int(previous[1:]):
+                project["latest_version"] = version
+            project["updated"] = timestamp
+            return {"success": True, "created": created, "latest_version": project["latest_version"]}
 
-            "workspace":
-            workspace,
+        return self._store().update(record, {})
 
-            "path":
-            f"generated/{project_name}",
-
-            "latest_version":
-            "v1",
-
-            "created":
-            timestamp,
-
-            "updated":
-            timestamp,
-
-            "status":
-            "active",
-
-            "features":
-            []
-        }
-
-        self._write(
-            data
-        )
-
-        ProjectHistoryService().log_event(
-
-            project_name,
-
-            "project_created",
-
-            {
-                "goal":
-                goal
-            }
-        )
-
-        return {
-
-            "success":
-            True,
-
-            "project":
-            project_name
-        }
-
-    def get_project(
-        self,
-        project_name: str
-    ):
-
-        data = (
-            self._read()
-        )
-
+    def get_project(self, project_name: str):
+        data = self._read()
         if project_name not in data:
+            return {"success": False, "message": "project not found"}
+        return {"success": True, "project": data[project_name]}
 
-            return {
+    def update_project(self, project_name: str, updates: dict):
+        if not isinstance(updates, dict):
+            raise ValueError("Project updates must be an object")
+        changes = dict(updates)
+        changes["updated"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-                "success":
-                False,
+        def update(data):
+            self._validate(data)
+            if project_name not in data:
+                return {"success": False, "message": "project not found"}
+            data[project_name].update(changes)
+            return {"success": True}
 
-                "message":
-                "project not found"
-            }
+        return self._store().update(update, {})
 
-        return {
+    def delete_project(self, project_name: str):
+        def remove(data):
+            self._validate(data)
+            if project_name not in data:
+                return {"success": False, "message": "project not found"}
+            del data[project_name]
+            return {"success": True}
 
-            "success":
-            True,
+        return self._store().update(remove, {})
 
-            "project":
-            data[
-                project_name
-            ]
-        }
-
-    def update_project(
-        self,
-        project_name: str,
-        updates: dict
-    ):
-
-        data = (
-            self._read()
-        )
-
-        if project_name not in data:
-
-            return {
-
-                "success":
-                False,
-
-                "message":
-                "project not found"
-            }
-
-        updates[
-            "updated"
-        ] = (
-
-            datetime.now().strftime(
-                "%Y-%m-%d %H:%M:%S"
-            )
-        )
-
-        data[
-            project_name
-        ].update(
-            updates
-        )
-
-        self._write(
-            data
-        )
-
-        return {
-
-            "success":
-            True
-        }
-
-    def delete_project(
-        self,
-        project_name: str
-    ):
-
-        data = (
-            self._read()
-        )
-
-        if project_name not in data:
-
-            return {
-
-                "success":
-                False,
-
-                "message":
-                "project not found"
-            }
-
-        del data[
-            project_name
-        ]
-
-        self._write(
-            data
-        )
-
-        return {
-
-            "success":
-            True
-        }
-
-    def list_projects(
-        self
-    ):
-
-        data = (
-            self._read()
-        )
-
-        return {
-
-            "success":
-            True,
-
-            "count":
-            len(
-                data
-            ),
-
-            "projects":
-            list(
-                data.keys()
-            )
-        }
+    def list_projects(self):
+        data = self._read()
+        return {"success": True, "count": len(data), "projects": list(data)}

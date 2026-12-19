@@ -80,7 +80,7 @@ class BackgroundAgentTaskService:
             except PersistenceIntegrityError:
                 return {"success": False, "code": "autonomous_permission_state_unavailable",
                         "message": "Autonomous background execution is blocked because permission state is unavailable."}
-            if not authorization["allowed"]:
+            if authorization.get("allowed") is not True:
                 return {"success": False, "code": authorization["code"], "message": authorization["message"],
                         "authorization": authorization}
         with self._lock:
@@ -104,7 +104,7 @@ class BackgroundAgentTaskService:
         with self._lock:
             return next((item for item in self._load() if item.get("task_id") == task_id), None)
 
-    def execute(self, task_id: str):
+    def execute(self, task_id: str, brain_response=None):
         with self._lock:
             items = self._load()
             item = next((entry for entry in items if entry.get("task_id") == task_id), None)
@@ -121,7 +121,17 @@ class BackgroundAgentTaskService:
             if executor is None:
                 from app.services.brain.brain_agent_orchestrator import BrainAgentOrchestrator
                 executor = BrainAgentOrchestrator()
-            if autonomous:
+            if brain_response is not None:
+                dispatch = getattr(executor, "execute_after_brain", None)
+                if not callable(dispatch):
+                    raise RuntimeError("The background executor cannot consume the approved Brain result.")
+                outcome = dispatch(
+                    task,
+                    brain_response,
+                    agent_name=agent_name,
+                    autonomous=autonomous,
+                )
+            elif autonomous:
                 outcome = executor.execute(task, agent_name=agent_name, autonomous=True)
             else:
                 outcome = executor.execute(task, agent_name=agent_name)

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 
@@ -43,6 +43,13 @@ class ConversationContextService:
             ]
             if safe_items:
                 selected[collection] = safe_items
+        try:
+            from app.services.personal.personal_os_service import PersonalMemory
+            explicit = PersonalMemory().list(query[:500], recall_only=True, limit=3)
+            if explicit:
+                selected["user_confirmed_memories"] = [{k: row[k] for k in ("id", "kind", "title", "text")} for row in explicit]
+        except (ValueError, OSError):
+            pass
         if not selected:
             return ""
 

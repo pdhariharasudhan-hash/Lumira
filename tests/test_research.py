@@ -212,3 +212,69 @@ def test_research_storage_failure_does_not_fake_a_saved_record():
     assert result["success"] is True
     assert result["storage_status"] == "failed"
     assert "research_id" not in result
+
+def test_research_agent_does_not_confuse_local_topics_with_local_knowledge_search():
+    from app.agents.research_agent import ResearchAgent
+
+    assert ResearchAgent._select_route("research local battery technology") == "web_research"
+    assert ResearchAgent._select_route("find local schools for my market analysis") == "market_research"
+    assert ResearchAgent._select_route("compare: battery storage systems") == "comparison"
+    assert ResearchAgent._select_route(
+        "the new battery is comparable to older technology"
+    ) == "web_research"
+
+
+def test_research_agent_requires_explicit_owner_workspace_reference_for_local_retrieval():
+    from app.agents.research_agent import ResearchAgent
+
+    assert ResearchAgent._select_route(
+        "search my local documents for battery test results"
+    ) == "knowledge_retrieval"
+    assert ResearchAgent._select_route(
+        "find in my project files the motor pinout"
+    ) == "knowledge_retrieval"
+    assert ResearchAgent._select_route(
+        "look up this decision in my memory"
+    ) == "knowledge_retrieval"
+    assert ResearchAgent._select_route(
+        "search documents for the project specification"
+    ) == "document_research"
+
+def test_research_agent_rejects_oversized_input_instead_of_silently_truncating():
+    from app.agents.research_agent import ResearchAgent
+
+    class MustNotRunResearch:
+        def web_research(self, request):
+            raise AssertionError("oversized request must be rejected before dispatch")
+
+    result = ResearchAgent(research=MustNotRunResearch()).execute("x" * 10_001)
+
+    assert result["success"] is False
+    assert result["status"] == "rejected"
+    assert result["code"] == "invalid_research_request"
+    assert "10000 characters" in result["message"]
+
+
+def test_research_agent_contains_unexpected_capability_errors_without_leaking_details():
+    from app.agents.research_agent import ResearchAgent
+
+    class BrokenResearch:
+        def web_research(self, request):
+            raise RuntimeError("private endpoint https://user:secret@example.test/token")
+
+    result = ResearchAgent(research=BrokenResearch()).execute("research battery technology")
+
+    assert result["success"] is False
+    assert result["status"] == "failed"
+    assert result["code"] == "research_execution_failed"
+    assert "private endpoint" not in str(result)
+    assert "secret" not in str(result)
+    assert "example.test" not in str(result)
+
+def test_research_agent_routes_natural_in_my_notes_and_files_phrases_to_personal_memory():
+    from app.agents.research_agent import ResearchAgent
+
+    assert ResearchAgent._select_route("find this in my notes") == "knowledge_retrieval"
+    assert ResearchAgent._select_route("look up the pinout in my files") == "knowledge_retrieval"
+    assert ResearchAgent._select_route("find the report in my documents") == "knowledge_retrieval"
+    assert ResearchAgent._select_route("locate this in my workspace") == "knowledge_retrieval"

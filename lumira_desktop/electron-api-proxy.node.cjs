@@ -125,3 +125,59 @@ test('Electron proxy returns a bounded 502 response when the backend is unavaila
     await close(proxy);
   }
 });
+
+
+test('shared proxy forwards scoped local capability requests and rejects unlisted methods', async () => {
+  const requests = [];
+  const backend = http.createServer((req, res) => {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', chunk => {body += chunk;});
+    req.on('end', () => {
+      requests.push([req.method, req.url, body]);
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({success: true}));
+    });
+  });
+  const backendPort = await listen(backend);
+  const proxy = http.createServer((req, res) => {
+    if (!createApiProxyHandler(backendPort)(req, res)) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  const proxyPort = await listen(proxy);
+  try {
+    const allowed = [
+      ['GET', '/calendar?start_at=2026-12-15T00%3A00Z&end_at=2026-12-16T00%3A00Z', ''],
+      ['POST', '/calendar', '{"title":"study"}'],
+      ['PATCH', '/calendar/event-1', '{"title":"updated"}'],
+      ['POST', '/calendar/event-1/cancel', ''],
+      ['POST', '/knowledge/documents', 'sample input'],
+      ['GET', '/personal-library/search?item_type=document&q=study', ''],
+      ['PATCH', '/personal-library/doc-1', '{"title":"Updated"}'],
+      ['GET', '/security/audit/summary?limit=50', ''],
+      ['GET', '/system/learning/registry', ''],
+      ['POST', '/system/learning/knowledge/id-1/review', '{"approved":true}'],
+      ['GET', '/system/learning/knowledge/reviewed?q=study', ''],
+      ['GET', '/research-library/graph', ''],
+      ['POST', '/todos', '{"title":"study"}'],
+      ['PUT', '/personal-preferences', '{"key":"personal_task_default_priority","value":"medium"}'],
+      ['POST', '/reminders/check-due', ''],
+      ['POST', '/notifications/n1/read', ''],
+      ['POST', '/agents/mailbox', '{"messages":[]}'],
+      ['GET', '/agents/mailbox/research_agent?limit=50', ''],
+      ['POST', '/agents/mailbox/research_agent/12345678-1234-1234-1234-123456789abc/acknowledge', ''],
+      ['POST', '/agents/collaborate', '{"tasks":[]}'],
+    ];
+    for (const [method, path, body] of allowed) assert.equal((await request(proxyPort, path, method, body)).status, 200);
+    assert.deepEqual(requests, allowed);
+    for (const [method, path] of [['POST','/security/audit/summary'], ['GET','/system/unlisted'], ['POST','/knowledge/unlisted'], ['GET','/reminders/check-due'], ['DELETE','/calendar/event-1'], ['DELETE','/agents/mailbox'], ['GET','/agents/mailbox/unknown'], ['POST','/agents/unlisted']]) {
+      assert.equal((await request(proxyPort, path, method)).status, 404);
+    }
+    assert.equal(requests.length, allowed.length);
+  } finally {
+    await close(proxy);
+    await close(backend);
+  }
+});

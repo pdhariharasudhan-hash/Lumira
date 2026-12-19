@@ -16,6 +16,7 @@ from app.services.brain.brain_request import (
 from app.services.brain.brain_service import (
     BrainService
 )
+from app.services.brain.brain_authority import is_valid_main_brain_response
 from app.services.brain.brain_agent_orchestrator import BrainAgentOrchestrator
 
 
@@ -226,6 +227,10 @@ def _command_impl(
     except Exception:
         shared_core_context = {}
 
+    requires_execution_ready = (
+        parsed.get("success") is True
+        and parsed.get("capability") != "activate_mode"
+    )
     brain_request = BrainRequest(
         message=request.input,
         project=session.get("active_project"),
@@ -233,6 +238,7 @@ def _command_impl(
         workspace=request.workspace_id,
         metadata={
             "core_context": shared_core_context,
+            "require_execution_ready": requires_execution_ready,
             "active_mode": (
                 parsed["payload"]["mode"]
                 if parsed.get("success") and parsed.get("capability") == "activate_mode"
@@ -254,13 +260,20 @@ def _command_impl(
     )
 
     # Only a literal boolean success may authorize capability execution.
-    if brain_response.success is not True:
+    if is_valid_main_brain_response(
+        brain_response,
+        require_execution_ready=requires_execution_ready,
+    ) is not True:
         return {
             "success": False,
             "brain": {
-                "state": public_brain_state(brain_response.state),
-                "trace": public_brain_trace(brain_response.trace),
-                "error": redact_sensitive_text(brain_response.error) if brain_response.error else None,
+                "state": public_brain_state(getattr(brain_response, "state", None)),
+                "trace": public_brain_trace(getattr(brain_response, "trace", [])),
+                "error": (
+                    redact_sensitive_text(brain_response.error)
+                    if isinstance(getattr(brain_response, "error", None), str)
+                    else None
+                ),
             },
             "context": session,
             "session_id": session["session_id"],

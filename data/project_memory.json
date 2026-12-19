@@ -8115,6 +8115,36 @@
       "timestamp": "2026-11-10T08:09:44.386885+00:00",
       "content_sha256": "fb1d6e798f71fd0d050399fa64ab7b2c99fb992f280a7650fba00de3a7566ea0",
       "content_bytes": 16
+    },
+    {
+      "artifact_id": "e96a84cc-923c-421c-af5d-8ca7baf04b05",
+      "owner_id": "local",
+      "type": "summaries",
+      "source": "test",
+      "file": "C:\\Users\\Administrator\\.copilot\\session-state\\3e5dda37-b8ee-4f57-a8f5-ad490fdfce17\\files\\pytest_m08_artifacts_20261204\\test_artifact_content_integrit0\\artifacts\\summaries\\e96a84cc-923c-421c-af5d-8ca7baf04b05.txt",
+      "timestamp": "2026-12-04T14:26:54.136921+00:00",
+      "content_sha256": "034311adcf7e54dc9c9d35f583590b4c865b4b7ffa132b2acf9812c5a509f779",
+      "content_bytes": 16
+    },
+    {
+      "artifact_id": "26bfb3e2-5006-4356-853f-0e87fbd00387",
+      "owner_id": "local",
+      "type": "audio",
+      "source": "test",
+      "file": "C:\\Users\\Administrator\\.copilot\\session-state\\3e5dda37-b8ee-4f57-a8f5-ad490fdfce17\\files\\pytest_m08_artifacts_20261204\\test_artifact_integrity_metada0\\artifacts\\audio\\26bfb3e2-5006-4356-853f-0e87fbd00387.wav",
+      "timestamp": "2026-12-04T14:26:54.874698+00:00",
+      "content_sha256": "fb1d6e798f71fd0d050399fa64ab7b2c99fb992f280a7650fba00de3a7566ea0",
+      "content_bytes": 16
+    },
+    {
+      "artifact_id": "646e39fd-fc69-496e-bf33-f50d8f05326c",
+      "owner_id": "local",
+      "type": "summaries",
+      "source": "test",
+      "file": "C:\\Users\\Administrator\\.copilot\\session-state\\3e5dda37-b8ee-4f57-a8f5-ad490fdfce17\\files\\pytest_m08_artifacts_20261204\\test_artifact_integrity_reject0\\artifacts\\summaries\\646e39fd-fc69-496e-bf33-f50d8f05326c.txt",
+      "timestamp": "2026-12-04T14:26:55.534074+00:00",
+      "content_sha256": "b4b389c849d799d9331d5937cde7f0dfd297d76083242366cbef53b498cd6051",
+      "content_bytes": 13
     }
   ],
   "feature_history": [],

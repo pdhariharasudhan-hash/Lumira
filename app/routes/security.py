@@ -48,4 +48,14 @@ def security_audit_events(limit: int = Query(default=50, ge=1, le=100)):
         events = SecurityAuditLogService().recent_events(limit)
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Security audit events are unavailable.") from exc
-    return {"events": events, "count": len(events)}
+    from app.services.sessions.session_manager_service import redact_sensitive_value
+    return {"events": redact_sensitive_value(events), "count": len(events), "view": "redacted_local_audit_metadata"}
+
+
+@router.get("/audit/summary")
+def security_audit_summary(limit: int = Query(default=50, ge=1, le=100)):
+    from app.services.sessions.session_manager_service import redact_sensitive_value
+    try:
+        return redact_sensitive_value(SecurityAuditLogService().summary(limit))
+    except (ValueError, OSError, TypeError, KeyError) as exc:
+        raise HTTPException(503, "Security audit summary unavailable or integrity check failed.") from exc

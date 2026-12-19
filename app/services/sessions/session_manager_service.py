@@ -356,6 +356,29 @@ class SessionManagerService:
         self._mutate_session(session_id, append)
         return deepcopy(message)
 
+    def save_voice_turn(self, session_id, content, metadata, artifact_ids):
+        """Atomically link and save one validated artifact set; retries are idempotent within recent history."""
+        safe = redact_sensitive_value(metadata)
+        result = {}
+        def save(session):
+            recent = session.setdefault("recent_messages", [])
+            for entry in recent:
+                if entry.get("metadata", {}).get("voice_capture") == safe.get("voice_capture"):
+                    result.update(entry)
+                    return
+            message = {"message_id": str(uuid4()), "role": "assistant", "content": _redact_secrets(content)[:4000],
+                       "metadata": safe, "created_at": _timestamp()}
+            identifiers = session.setdefault("recent_artifact_ids", [])
+            for identifier in artifact_ids:
+                if identifier not in identifiers:
+                    identifiers.append(identifier)
+            session["recent_artifact_ids"] = identifiers[-20:]
+            recent.append(message)
+            session["recent_messages"] = recent[-MAX_RECENT_MESSAGES:]
+            result.update(message)
+        self._mutate_session(session_id, save)
+        return deepcopy(result)
+
     def update_message_metadata(
         self,
         session_id: str,

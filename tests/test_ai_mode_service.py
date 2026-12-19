@@ -71,3 +71,15 @@ def test_cloud_consent_update_does_not_silently_rewrite_corrupt_mode(tmp_path):
     else:
         raise AssertionError("cloud consent must not silently rewrite a corrupt mode")
     assert json.loads(path.read_text(encoding="utf-8")) == original
+
+
+def test_corrupt_schema_and_consent_cannot_be_silently_rewritten(tmp_path):
+    import pytest
+    path = tmp_path / 'ai_mode.json'
+    for original in ({'schema_version': 2, 'mode': 'hybrid', 'cloud_enabled': False}, {'schema_version': 1, 'mode': 'hybrid', 'cloud_enabled': 'true'}, {'schema_version': True, 'mode': 'offline'}):
+        path.write_text(json.dumps(original), encoding='utf-8')
+        service = AIModeService(path)
+        for operation in (service.get, lambda: service.set('offline'), lambda: service.set_cloud_enabled(True)):
+            with pytest.raises(ValueError):
+                operation()
+        assert json.loads(path.read_text(encoding='utf-8')) == original

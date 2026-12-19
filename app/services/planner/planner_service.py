@@ -17,6 +17,8 @@ Handoff 12 - Planner Intelligence
 
 from datetime import datetime, timezone
 
+from app.services.brain.operation_plans import REGISTERED_PLAN_NAMES
+
 from app.services.decision.decision_models import (
     DecisionState,
 )
@@ -203,6 +205,8 @@ class PlannerService:
         reasoning: ReasoningState,
         state: PlannerState,
         mode: ModeState | None = None,
+        *,
+        capability_plan: str | None = None,
     ) -> PlannerState:
         """
         Convert DecisionState into a Brain execution plan.
@@ -302,7 +306,11 @@ class PlannerService:
         # Normal Planning Path
         # ----------------------------------
 
-        plan = self.create_plan(decision.selected_option)
+        if capability_plan in REGISTERED_PLAN_NAMES:
+            registered = self.registry.get_plan(capability_plan)
+            plan = {"success": bool(registered), "steps": registered or []}
+        else:
+            plan = self.create_plan(decision.selected_option)
         state.parallel_tasks = []
 
         # A missing or malformed plan is a blocker, not an empty successful plan.

@@ -24,6 +24,22 @@ class CommandParserService:
                 "message": "Command cannot be empty",
             }
 
+        # Fixed operation descriptions used by validated local artifact routes.
+        # These describe a plan only; arbitrary user text is not executable.
+        local_intents = {
+            "create a local educational sound artifact": "local_sound_artifact",
+            "create a local educational music artifact": "local_music_artifact",
+            "create a local educational model artifact": "local_geometry_artifact",
+            "create a local copy of selected generated project text files": "local_project_export",
+            "create a narrated audio artifact": "local_speech_artifact",
+            "save selected local voice artifacts to the current conversation": "local_voice_turn",
+            "play voice output in en": "local_speech_artifact",
+            "play voice output in ta": "local_speech_artifact",
+            "play voice output in ta-en": "local_speech_artifact",
+        }
+        if text in local_intents:
+            return {"success": True, "capability": local_intents[text], "payload": {"request": command}}
+
         # Agent delegation is explicit; ordinary commands never auto-dispatch.
         named_agent_prefixes = (
             ("delegate to code_agent: ", "code_agent"),
