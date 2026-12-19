@@ -17,6 +17,8 @@ Handoff 12 - Planner Intelligence
 
 from datetime import datetime, timezone
 
+from app.services.brain.operation_plans import REGISTERED_PLAN_NAMES
+
 from app.services.decision.decision_models import (
     DecisionState,
 )
@@ -304,9 +306,7 @@ class PlannerService:
         # Normal Planning Path
         # ----------------------------------
 
-        if capability_plan in {"document_generation", "video_generation", "technical_research", "knowledge_retrieval", "comparison", "search",
-                               "local_sound_artifact", "local_music_artifact", "local_geometry_artifact", "local_project_export", "local_speech_artifact",
-                               "image_analysis", "image_artifact_analysis", "plugin_execution"}:
+        if capability_plan in REGISTERED_PLAN_NAMES:
             registered = self.registry.get_plan(capability_plan)
             plan = {"success": bool(registered), "steps": registered or []}
         else:

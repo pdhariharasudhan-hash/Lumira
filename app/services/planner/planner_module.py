@@ -14,6 +14,7 @@ from app.services.brain.brain_module import (
 from app.services.brain.brain_state import (
     BrainState,
 )
+from app.services.brain.operation_plans import resolve_operation_plan
 from app.services.command_parser_service import CommandParserService
 
 from app.services.planner.planner_service import (
@@ -46,17 +47,12 @@ class PlannerModule(
         state: BrainState,
     ) -> BrainState:
 
-        parsed = CommandParserService().parse(state.user_input)
-        capability = parsed.get("capability") if parsed.get("success") is True else None
+        meta = getattr(getattr(state, "execution_context", None), "metadata", None)
+        operation = meta.get("operation") if isinstance(meta, dict) else None
+        capability = resolve_operation_plan(operation)
         if capability is None:
-            meta = getattr(getattr(state, "execution_context", None), "metadata", None)
-            operation = meta.get("operation") if isinstance(meta, dict) else None
-            operation_plans = {
-                "image.analyze": "image_analysis",
-                "image.analyze_artifact": "image_artifact_analysis",
-                "plugin.execute": "plugin_execution",
-            }
-            capability = operation_plans.get(operation)
+            parsed = CommandParserService().parse(state.user_input)
+            capability = parsed.get("capability") if parsed.get("success") is True else None
         state.planner = (
             self.service.analyze(
 

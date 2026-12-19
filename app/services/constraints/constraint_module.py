@@ -12,6 +12,7 @@ Handoff 11 - Constraint Analysis
 
 from app.services.brain.brain_module import BrainModule
 from app.services.brain.brain_state import BrainState
+from app.services.brain.operation_plans import NON_CODING_CAPABILITIES, resolve_operation_plan
 from app.services.command_parser_service import CommandParserService
 
 from app.services.constraints.constraint_service import (
@@ -54,11 +55,6 @@ class ConstraintModule(BrainModule):
         capability = parsed.get("capability") if parsed.get("success") is True else None
         meta = getattr(getattr(state, "execution_context", None), "metadata", None)
         operation = meta.get("operation") if isinstance(meta, dict) else None
-        non_coding_operations = {
-            "image.analyze",
-            "image.analyze_artifact",
-            "plugin.execute",
-        }
         state.constraints = self.service.analyze(
             conversation=state.conversation,
             goal=state.goal,
@@ -66,9 +62,8 @@ class ConstraintModule(BrainModule):
             context=state.context,
             state=state.constraints,
             requires_software_stack=(
-                operation not in non_coding_operations
-                and capability not in {"document_generation", "video_generation", "technical_research", "knowledge_retrieval", "comparison", "search",
-                    "local_sound_artifact", "local_music_artifact", "local_geometry_artifact", "local_project_export", "local_speech_artifact", "local_voice_turn"}
+                resolve_operation_plan(operation) is None
+                and capability not in NON_CODING_CAPABILITIES
             ),
         )
 
