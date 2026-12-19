@@ -1,6 +1,7 @@
 import json
 import math
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any, Dict, Optional
 from copy import deepcopy
@@ -850,9 +851,78 @@ class MemoryService:
         except PersistenceIntegrityError as exc:
             raise MemoryValidationError(str(exc)) from exc
 
+    _SEARCH_SHORT_TOKENS = frozenset({
+        "ai", "ui", "ux", "ml", "vr", "ar", "os", "pc", "pi", "hp", "ip", "ev", "3d",
+    })
+    _SEARCH_METADATA_KEYS = frozenset({
+        "owner_id", "schema_version", "created_at", "updated_at",
+        "archived_at", "verified_at", "superseded_record", "source_run",
+    })
+
+    @classmethod
+    def _search_tokens(cls, value: str) -> list[str]:
+        """Tokenize human text consistently across Unicode scripts and punctuation."""
+        normalized = unicodedata.normalize("NFC", value).casefold()
+        tokens: list[str] = []
+        current: list[str] = []
+
+        def flush():
+            if not current:
+                return
+            token = "".join(current)
+            if len(token) > 2 or token in cls._SEARCH_SHORT_TOKENS:
+                tokens.append(token)
+            current.clear()
+
+        for character in normalized:
+            category = unicodedata.category(character)
+            if category[0] in {"L", "N"} or (category[0] == "M" and current):
+                current.append(character)
+            else:
+                flush()
+        flush()
+        return tokens
+
+    @classmethod
+    def _searchable_memory_text(cls, value: Any, *, maximum_characters: int = 20_000) -> str:
+        """Collect bounded user-authored values while excluding record metadata."""
+        chunks: list[str] = []
+        remaining = maximum_characters
+
+        def visit(item: Any, depth: int = 0) -> None:
+            nonlocal remaining
+            if remaining <= 0 or depth > 8:
+                return
+            if isinstance(item, str):
+                selected = item[:min(4_000, remaining)]
+                if selected:
+                    chunks.append(selected)
+                    remaining -= len(selected)
+            elif isinstance(item, list):
+                for child in item[:100]:
+                    visit(child, depth + 1)
+                    if remaining <= 0:
+                        break
+            elif isinstance(item, dict):
+                for key, child in item.items():
+                    normalized_key = str(key).casefold()
+                    if (
+                        normalized_key in cls._SEARCH_METADATA_KEYS
+                        or normalized_key.endswith("_id")
+                    ):
+                        continue
+                    visit(child, depth + 1)
+                    if remaining <= 0:
+                        break
+
+        visit(value)
+        return " ".join(chunks)
+
     def retrieve_relevant(self, query: str = "", project_id: str | None = None, goal_id: str | None = None, limit: int = 20) -> dict:
         memory = self._read_cognitive_memory()
-        tokens = {token for token in query.lower().split() if len(token) > 2}
+        query_tokens = self._search_tokens(query) if isinstance(query, str) else []
+        query_token_set = set(query_tokens)
+        query_phrase = tuple(query_tokens)
         result = {}
         for collection in ("goals", "decisions", "experiences", "learning_records"):
             ranked = []
@@ -867,8 +937,16 @@ class MemoryService:
                 # Historical corrections remain accessible in the audit record,
                 # but must not be fed back into active reasoning/search.
                 active = {key: value for key, value in record.items() if key != "superseded_record"}
-                searchable = json.dumps(active, ensure_ascii=False).lower()
-                score = sum(1 for token in tokens if token in searchable)
+                record_tokens = self._search_tokens(self._searchable_memory_text(active))
+                record_token_set = set(record_tokens)
+                score = len(query_token_set & record_token_set)
+                if query_phrase and len(query_phrase) <= len(record_tokens):
+                    phrase_width = len(query_phrase)
+                    if any(
+                        tuple(record_tokens[index:index + phrase_width]) == query_phrase
+                        for index in range(len(record_tokens) - phrase_width + 1)
+                    ):
+                        score += min(5, phrase_width + 1)
                 if project_id and record_project == project_id:
                     score += 100
                 if goal_id and record.get("goal_id") == goal_id:

@@ -20,6 +20,42 @@ def _execute_agent_process(agent, task, output):
         output.put({"ok": False, "error_type": type(exc).__name__})
 
 
+def _terminate_agent_process(process, grace_seconds: float = 2.0) -> bool:
+    """Stop an agent worker and confirm exit, escalating when terminate is insufficient."""
+    if process is None:
+        return True
+    try:
+        if not process.is_alive():
+            return True
+    except Exception:
+        return False
+
+    try:
+        process.terminate()
+    except Exception:
+        # Still attempt the stronger kill operation below when available.
+        pass
+
+    try:
+        process.join(timeout=grace_seconds)
+    except Exception:
+        pass
+
+    try:
+        if process.is_alive():
+            kill = getattr(process, "kill", None)
+            if callable(kill):
+                kill()
+                process.join(timeout=grace_seconds)
+    except Exception:
+        pass
+
+    try:
+        return not process.is_alive()
+    except Exception:
+        return False
+
+
 class AgentManager:
     """Deterministic, bounded dispatcher for the locally available agents."""
 
@@ -89,8 +125,7 @@ class AgentManager:
                 outcome = output.get(timeout=self.timeout_seconds)
             except Empty:
                 if process.is_alive():
-                    process.terminate()
-                    process.join(timeout=2)
+                    cleanup_confirmed = _terminate_agent_process(process)
                     return {
                         "success": False,
                         "state": "timed_out",
@@ -99,6 +134,7 @@ class AgentManager:
                         "task": task.strip(),
                         "timeout_seconds": self.timeout_seconds,
                         "retry_count": 0,
+                        "process_cleanup": "confirmed" if cleanup_confirmed else "unconfirmed",
                         "duration_ms": round((time.monotonic() - started) * 1000, 2),
                     }
                 return {
@@ -113,8 +149,18 @@ class AgentManager:
                 }
             process.join(timeout=2)
             if process.is_alive():
-                process.terminate()
-                process.join(timeout=2)
+                cleanup_confirmed = _terminate_agent_process(process)
+                if not cleanup_confirmed:
+                    return {
+                        "success": False,
+                        "state": "failed",
+                        "code": "agent_process_cleanup_failed",
+                        "agent": agent_name,
+                        "task": task.strip(),
+                        "process_cleanup": "unconfirmed",
+                        "retry_count": 0,
+                        "duration_ms": round((time.monotonic() - started) * 1000, 2),
+                    }
             if not outcome["ok"]:
                 return {
                     "success": False,
@@ -143,9 +189,8 @@ class AgentManager:
                 "duration_ms": round((time.monotonic() - started) * 1000, 2),
             }
         finally:
-            if process is not None and process.is_alive():
-                process.terminate()
-                process.join(timeout=2)
+            if process is not None:
+                _terminate_agent_process(process)
             if output is not None:
                 output.close()
             self._slots.release()

@@ -20,4 +20,3 @@ export function useLocalFilePreview(file: File | null): string {
   }, [file]);
   return preview?.file === file ? preview?.url ?? "" : "";
 }
-

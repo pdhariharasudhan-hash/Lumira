@@ -358,3 +358,51 @@ def test_memory_evolution_full_app_persists_correction_and_revokes_learning(tmp_
     assert registry["knowledge_updates"][0]["evidence_status"] == "source_changed_or_unavailable"
     assert registry["knowledge_updates"][0]["approved"] is False
     assert client.post("/memory/evolve", json={"collection": "experiences", "record_id": exp["experience_id"], "correction": {"verified": True}}).status_code == 422
+
+def test_memory_search_uses_unicode_tokens_punctuation_and_exact_phrase_ranking(tmp_path):
+    service = MemoryService(str(tmp_path / "memory.json"))
+    phrase = service.record_experience(
+        "success",
+        "Deterministic memory retrieval handles Unicode.",
+        "The ranked result preserves an exact multi-term phrase.",
+    )
+    split = service.record_experience(
+        "success",
+        "Memory retrieval remains predictable.",
+        "A separate deterministic result supports auditability.",
+    )
+
+    results = service.search("DETERMINISTIC, MEMORY!")["experiences"]
+
+    assert [item["experience_id"] for item in results] == [
+        phrase["experience_id"],
+        split["experience_id"],
+    ]
+
+
+def test_memory_search_preserves_short_technical_terms_and_tamil_text(tmp_path):
+    service = MemoryService(str(tmp_path / "memory.json"))
+    ai_record = service.record_experience(
+        "success",
+        "AI assistant memory is stored locally.",
+        "The short technical acronym remains searchable.",
+    )
+    tamil_record = service.record_experience(
+        "success",
+        "விழிப்புணர்வு நினைவகம் சேவை",
+        "தமிழ் பதிவை நினைவக தேடல் கண்டுபிடிக்கிறது",
+    )
+
+    assert service.search("AI")["experiences"][0]["experience_id"] == ai_record["experience_id"]
+    assert service.search("நினைவகம்")["experiences"][0]["experience_id"] == tamil_record["experience_id"]
+
+
+def test_memory_search_does_not_match_inside_unrelated_words(tmp_path):
+    service = MemoryService(str(tmp_path / "memory.json"))
+    service.record_experience(
+        "success",
+        "The startup service begins with a secure start-up sequence.",
+        "No matching standalone token is present in this record.",
+    )
+
+    assert service.search("art")["experiences"] == []

@@ -1,4 +1,4 @@
-from app.agents.agent_manager import AgentManager, _execute_agent_process
+from app.agents.agent_manager import AgentManager, _execute_agent_process, _terminate_agent_process
 from app.main import app
 from fastapi.testclient import TestClient
 from app.agents.workflow_engine import WorkflowEngine
@@ -121,6 +121,7 @@ def test_agent_manager_terminates_work_after_timeout():
     assert result["success"] is False
     assert result["state"] == "timed_out"
     assert result["code"] == "agent_timeout"
+    assert result["process_cleanup"] == "confirmed"
 
 
 def test_agent_manager_drains_large_result_without_deadlock():
@@ -255,3 +256,66 @@ def test_agent_manager_does_not_promote_incomplete_or_failed_state(tmp_path, mon
         manager.register(agent)
         result = manager.run(agent.name, "bounded test")
         assert result["success"] is False
+
+def test_agent_process_cleanup_escalates_to_kill_and_confirms_exit():
+    class StubbornProcess:
+        def __init__(self):
+            self.alive = True
+            self.terminated = 0
+            self.killed = 0
+            self.joins = []
+
+        def is_alive(self):
+            return self.alive
+
+        def terminate(self):
+            self.terminated += 1
+
+        def kill(self):
+            self.killed += 1
+            self.alive = False
+
+        def join(self, timeout=None):
+            self.joins.append(timeout)
+
+    process = StubbornProcess()
+
+    assert _terminate_agent_process(process, grace_seconds=0.01) is True
+    assert process.terminated == 1
+    assert process.killed == 1
+    assert process.is_alive() is False
+    assert len(process.joins) == 2
+
+
+def test_agent_process_cleanup_avoids_kill_when_terminate_succeeds():
+    class CooperativeProcess:
+        def __init__(self):
+            self.alive = True
+            self.killed = 0
+
+        def is_alive(self):
+            return self.alive
+
+        def terminate(self):
+            self.alive = False
+
+        def kill(self):
+            self.killed += 1
+
+        def join(self, timeout=None):
+            pass
+
+    process = CooperativeProcess()
+
+    assert _terminate_agent_process(process, grace_seconds=0.01) is True
+    assert process.killed == 0
+    assert process.is_alive() is False
+
+
+def test_agent_process_cleanup_handles_already_exited_and_missing_process():
+    class ExitedProcess:
+        def is_alive(self):
+            return False
+
+    assert _terminate_agent_process(ExitedProcess()) is True
+    assert _terminate_agent_process(None) is True
