@@ -14,12 +14,49 @@ from app.services.workflow_recovery.run_recovery_service import (
 )
 
 
+def _terminate_workflow_process(process, grace_seconds: float = 2.0) -> bool:
+    """Stop a workflow worker and confirm exit, escalating when terminate is insufficient."""
+    if process is None:
+        return True
+    try:
+        if not process.is_alive():
+            return True
+    except Exception:
+        return False
+
+    try:
+        process.terminate()
+    except Exception:
+        pass
+
+    try:
+        process.join(timeout=grace_seconds)
+    except Exception:
+        pass
+
+    try:
+        if process.is_alive():
+            kill = getattr(process, "kill", None)
+            if callable(kill):
+                kill()
+                process.join(timeout=grace_seconds)
+    except Exception:
+        pass
+
+    try:
+        return not process.is_alive()
+    except Exception:
+        return False
+
+
 def _workflow_stage_worker(step, goal, context, output):
     try:
         result = WorkflowStepRouter().execute_step(step, goal, context)
         output.put({"ok": True, "result": result})
     except BaseException as exc:
-        output.put({"ok": False, "error_type": type(exc).__name__, "error": str(exc)})
+        # Child exceptions can contain secrets, private prompts or local paths.
+        # Only the exception type crosses the process boundary.
+        output.put({"ok": False, "error_type": type(exc).__name__})
 
 
 class WorkflowEngine:
@@ -93,12 +130,12 @@ class WorkflowEngine:
 
     @classmethod
     def cancel(cls, run_id: str) -> bool:
+        """Request cancellation; the owning executor performs and verifies cleanup."""
         with cls._process_lock:
             process = cls._active_processes.get(run_id)
             if process is None or not process.is_alive():
                 return False
             cls._cancelled_runs.add(run_id)
-            process.terminate()
             return True
 
     def execute(self, goal: str, session_id: str | None = None, project_id: str | None = None, goal_id: str | None = None):
@@ -334,45 +371,102 @@ class WorkflowEngine:
                 with self._process_lock:
                     cancelled = run_id in self._cancelled_runs
                 if cancelled:
-                    if process.is_alive():
-                        process.terminate()
-                    return {"success": False, "code": "capability_cancelled", "message": "Capability execution was cancelled."}
+                    cleanup_confirmed = _terminate_workflow_process(process)
+                    return {
+                        "success": False,
+                        "code": "capability_cancelled" if cleanup_confirmed else "capability_process_cleanup_failed",
+                        "message": "Capability execution was cancelled." if cleanup_confirmed else "Capability cancellation was requested, but worker exit could not be confirmed.",
+                        "process_cleanup": "confirmed" if cleanup_confirmed else "unconfirmed",
+                    }
                 try:
                     outcome = output.get(timeout=0.1)
                     break
                 except Empty:
                     if not process.is_alive():
                         break
-            if outcome is None:
-                timed_out = time.monotonic() - started >= self.timeout_seconds and run_id not in self._cancelled_runs
-                if process.is_alive():
-                    process.terminate()
-                process.join(timeout=2)
+            with self._process_lock:
+                cancelled_after_result = run_id in self._cancelled_runs
+                if not cancelled_after_result and outcome is not None:
+                    # Close the cancellation window atomically: a later cancel
+                    # request must not target a result already being accepted.
+                    self._active_processes.pop(run_id, None)
+            if cancelled_after_result:
+                cleanup_confirmed = _terminate_workflow_process(process)
                 return {
                     "success": False,
-                    "code": "capability_timeout" if timed_out else "capability_cancelled" if run_id in self._cancelled_runs else "capability_process_failed",
-                    "message": "Capability execution timed out and was terminated." if timed_out else "Capability execution did not return a result.",
-                    "timeout_seconds": self.timeout_seconds if timed_out else None,
+                    "code": "capability_cancelled" if cleanup_confirmed else "capability_process_cleanup_failed",
+                    "message": "Capability was cancelled before its result could be accepted.",
+                    "process_cleanup": "confirmed" if cleanup_confirmed else "unconfirmed",
                 }
-            process.join(timeout=1)
-            if process.is_alive():
-                process.terminate()
-                process.join(timeout=2)
-            if not outcome.get("ok"):
-                return {"success": False, "code": "capability_execution_failed", "error": {"type": outcome.get("error_type"), "message": outcome.get("error")}}
+            if outcome is None:
+                timed_out = time.monotonic() - started >= self.timeout_seconds and run_id not in self._cancelled_runs
+                cause = (
+                    "capability_timeout" if timed_out
+                    else "capability_cancelled" if run_id in self._cancelled_runs
+                    else "capability_process_failed"
+                )
+                cleanup_confirmed = _terminate_workflow_process(process)
+                return {
+                    "success": False,
+                    "code": cause if cleanup_confirmed else "capability_process_cleanup_failed",
+                    "cause": None if cleanup_confirmed else cause,
+                    "message": (
+                        "Capability execution timed out and the worker was stopped."
+                        if timed_out and cleanup_confirmed
+                        else "Capability execution did not return a result."
+                        if cleanup_confirmed
+                        else "Capability worker exit could not be confirmed; the stage was not accepted."
+                    ),
+                    "timeout_seconds": self.timeout_seconds if timed_out else None,
+                    "process_cleanup": "confirmed" if cleanup_confirmed else "unconfirmed",
+                }
+            cleanup_confirmed = _terminate_workflow_process(process)
+            if not cleanup_confirmed:
+                return {
+                    "success": False,
+                    "code": "capability_process_cleanup_failed",
+                    "message": "Capability returned a result, but worker exit could not be confirmed; the result was rejected.",
+                    "process_cleanup": "unconfirmed",
+                }
+            if not isinstance(outcome, dict) or outcome.get("ok") is not True:
+                error_type = outcome.get("error_type") if isinstance(outcome, dict) else None
+                if not isinstance(error_type, str) or not error_type.isidentifier():
+                    error_type = "WorkerError"
+                return {
+                    "success": False,
+                    "code": "capability_execution_failed",
+                    "error": {
+                        "type": error_type,
+                        "message": "Capability execution failed; internal exception details were withheld.",
+                    },
+                    "process_cleanup": "confirmed",
+                }
             result = outcome.get("result")
             if len(json.dumps(result, ensure_ascii=False, default=str)) > RunRecoveryService.MAX_RESULT_CHARS:
-                return {"success": False, "code": "capability_result_too_large", "message": "Capability result exceeds the persistence limit."}
+                return {"success": False, "code": "capability_result_too_large", "message": "Capability result exceeds the persistence limit.", "process_cleanup": "confirmed"}
             return result
         except Exception as exc:
-            return {"success": False, "code": "capability_process_failed", "error": {"type": type(exc).__name__, "message": str(exc)}}
+            cleanup_confirmed = _terminate_workflow_process(process)
+            return {
+                "success": False,
+                "code": "capability_process_failed" if cleanup_confirmed else "capability_process_cleanup_failed",
+                "error": {
+                    "type": type(exc).__name__,
+                    "message": "Capability process failed; internal exception details were withheld.",
+                },
+                "process_cleanup": "confirmed" if cleanup_confirmed else "unconfirmed",
+            }
         finally:
-            if process is not None and process.is_alive():
-                process.terminate()
-                process.join(timeout=2)
-            with self._process_lock:
-                self._active_processes.pop(run_id, None)
-                self._cancelled_runs.discard(run_id)
-            if output is not None:
-                output.close()
-            self._slots.release()
+            try:
+                if process is not None:
+                    _terminate_workflow_process(process)
+            finally:
+                with self._process_lock:
+                    self._active_processes.pop(run_id, None)
+                    self._cancelled_runs.discard(run_id)
+                if output is not None:
+                    try:
+                        output.close()
+                    except Exception:
+                        pass
+                self._slots.release()
