@@ -147,6 +147,15 @@ class AutonomousDevelopmentService:
         apply -> validate -> fix/retest -> verify execution.
         """
         goal = self._validate_goal(goal)
+        # Fail closed before provider calls, recovery writes, or source edits.
+        # Availability means the real disposable OS Sandbox reports ready.
+        if not self.development_loop.worker._os_sandbox_is_verified():
+            return {
+                "success": False,
+                "state": "blocked",
+                "code": "os_sandbox_unverified",
+                "message": "Autonomous development is blocked before generation or edits because the real Windows Sandbox is unavailable.",
+            }
         if autonomous:
             try:
                 authorization = self.autonomy.authorize("code.execute", autonomous=True)

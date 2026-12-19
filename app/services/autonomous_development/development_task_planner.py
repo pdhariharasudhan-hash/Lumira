@@ -63,16 +63,22 @@ class DevelopmentTaskPlanner:
         goal: str,
         audit: dict[str, Any],
     ) -> dict[str, Any]:
-        existing = self.backlog.latest_program()
+        existing = self.backlog.active_program()
         if existing is not None:
             additions = self.plan(goal, audit)
             refreshed = self.backlog.update_audit(existing["program_id"], audit)
             return self.backlog.append_tasks(existing["program_id"], additions) if additions else refreshed
+
         tasks = self.plan(goal, audit)
         if not tasks:
-            return self.backlog.create_program(
+            empty_program = self.backlog.create_program(
                 goal,
                 [],
                 audit={**audit, "no_actionable_findings": True},
+            )
+            return self.backlog.set_program_status(
+                empty_program["program_id"],
+                "completed",
+                completion_blockers=[],
             )
         return self.backlog.create_program(goal, tasks, audit=audit)

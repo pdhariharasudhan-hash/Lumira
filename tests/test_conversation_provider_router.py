@@ -4,6 +4,8 @@ from app.services.conversation.conversation_provider_router import (
     ConversationProviderRouter,
     ConversationProviderUnavailable,
 )
+from app.services.resources.local_inference_gate import LocalInferenceDeferred
+from app.services.resources.resource_budget_service import ResourceBudgetService
 
 
 class ModeService:
@@ -178,3 +180,82 @@ def test_router_passes_relevant_context_to_a_context_capable_provider():
     )
     assert router.chat("hello", context="remembered project fact") == "ok"
     assert provider.received == "remembered project fact"
+
+def test_local_failure_reports_unreachable_ollama_instead_of_generic_chat_error():
+    class UnavailableProvider(LocalProvider):
+        def health(self):
+            return {
+                "success": False,
+                "reachable": False,
+                "model_available": False,
+                "error": "ConnectionError",
+            }
+
+    provider = UnavailableProvider(error=RuntimeError("connection refused"))
+    router = ConversationProviderRouter(
+        mode_service=ModeService("offline", False),
+        local_provider_factory=lambda: provider,
+    )
+
+    with pytest.raises(ConversationProviderUnavailable) as error:
+        router.chat("Do you know Jarvis?")
+
+    assert error.value.code == "local_provider_unavailable"
+    assert "not reachable at 127.0.0.1:11434" in error.value.user_message
+    assert "Restart Lumira" in error.value.user_message
+
+
+def test_local_failure_reports_missing_model_when_ollama_is_reachable():
+    class MissingModelProvider(LocalProvider):
+        def health(self):
+            return {
+                "success": True,
+                "reachable": True,
+                "model_available": False,
+                "model": "qwen2.5-coder:3b",
+            }
+
+    provider = MissingModelProvider(error=RuntimeError("model missing"))
+    router = ConversationProviderRouter(
+        mode_service=ModeService("offline", False),
+        local_provider_factory=lambda: provider,
+    )
+
+    with pytest.raises(ConversationProviderUnavailable) as error:
+        router.chat("hello")
+
+    assert "Ollama is running" in error.value.user_message
+    assert "qwen2.5-coder:3b" in error.value.user_message
+    assert "does not download models automatically" in error.value.user_message
+
+def test_local_inference_deferral_explains_low_ram_and_never_uses_cloud(monkeypatch):
+    class DeferredProvider(LocalProvider):
+        def chat(self, message, history=None):
+            raise LocalInferenceDeferred(
+                "Local inference was deferred because system memory pressure is constrained."
+            )
+
+    monkeypatch.setattr(
+        ResourceBudgetService,
+        "snapshot",
+        lambda self: {
+            "resource_pressure": "constrained",
+            "memory": {"available_gib": 1.34},
+        },
+    )
+    provider = DeferredProvider()
+    cloud = CloudProvider()
+    router = ConversationProviderRouter(
+        mode_service=ModeService("offline", False),
+        local_provider_factory=lambda: provider,
+        cloud_provider_factory=lambda: cloud,
+    )
+
+    with pytest.raises(ConversationProviderUnavailable) as error:
+        router.chat("Do you know Jarvis?")
+
+    assert error.value.code == "local_inference_deferred"
+    assert "1.34 GiB" in error.value.user_message
+    assert "memory pressure is constrained" in error.value.user_message
+    assert "did not send your message to a cloud provider" in error.value.user_message
+    assert cloud.calls == []

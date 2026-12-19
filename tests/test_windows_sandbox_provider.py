@@ -61,6 +61,7 @@ def test_windows_sandbox_status_fails_when_feature_disabled(monkeypatch, tmp_pat
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(WindowsSandboxProvider, "_sandbox_executable", staticmethod(lambda: executable))
     monkeypatch.setattr(WindowsSandboxProvider, "_dism_executable", staticmethod(lambda: "dism.exe"))
+    monkeypatch.setattr(WindowsSandboxProvider, "_available_memory_mb", staticmethod(lambda: 4096))
     monkeypatch.setattr(
         "app.services.workspace.windows_sandbox_provider.subprocess.run",
         lambda *args, **kwargs: type("R", (), {"returncode": 0, "stdout": "State : Disabled", "stderr": ""})(),

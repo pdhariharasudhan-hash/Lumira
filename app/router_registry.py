@@ -5,6 +5,7 @@ application entry point remains focused on startup, security and middleware.
 """
 
 from app.routes.builder import router as builder_router
+from app.routes.development import router as development_router
 from app.routes.code import router as code_router
 from app.routes.execute import router as execute_router
 from app.routes.validate import router as validate_router
@@ -130,7 +131,7 @@ from app.routes.v9_portfolio import router as v9_portfolio_router
 
 
 ROUTERS = [
-    (builder_router, ["Builder"]), (code_router, ["Code"]), (execute_router, ["Execute"]),
+    (builder_router, ["Builder"]), (development_router, ["Autonomous Development"]), (code_router, ["Code"]), (execute_router, ["Execute"]),
     (validate_router, ["Validate"]), (memory_router, ["Memory"]), (memory_links_router, ["Memory Links"]), (health_router, None),
     (resources_router, None), (brain_router, ["Brain"]), (run_router, ["Run"]),
     (project_insights_router, ["Project Insights"]), (projects_router, ["Projects"]),

@@ -86,7 +86,23 @@ def _service(
     }
 
     worker = service.development_loop.worker
-    # Unit tests inject a fake command runner; production remains blocked without OS isolation.
+    # Unit tests inject a fake Sandbox provider. Production uses the real Windows Sandbox.
+    class TestSandboxProvider:
+        def status(self):
+            from types import SimpleNamespace
+            return SimpleNamespace(available=True, provider="test-sandbox", reason="verified")
+
+        def run(self, command, project_path, *, timeout):
+            return subprocess.run(
+                list(command),
+                cwd=project_path,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                shell=False,
+            )
+
+    worker.sandbox_provider = TestSandboxProvider()
     monkeypatch.setattr(worker, "_os_sandbox_is_verified", lambda: True)
     apply_worker_changes = worker.apply_changes
     generation_contexts: list[dict] = []
@@ -140,13 +156,14 @@ def test_validation_is_blocked_without_verified_os_sandbox(tmp_path: Path, monke
     def forbidden_run(*args, **kwargs):
         pytest.fail("project-controlled validation command must not run without OS isolation")
 
+    monkeypatch.setattr(worker, "_os_sandbox_is_verified", lambda: False)
     monkeypatch.setattr(subprocess, "run", forbidden_run)
 
     result = worker.run_validation(1)
 
     assert result.status == "blocked"
     assert result.return_code is None
-    assert "OS-level sandboxing is not implemented" in result.output
+    assert "Windows Sandbox provider is not ready" in result.output
 
 
 def test_autonomous_development_requires_code_permission_before_creating_workflow(
@@ -187,7 +204,7 @@ def test_authorized_autonomous_development_records_start_before_workflow_creatio
     assert permissions.status()["recent_events"][-1]["state"] == "started"
 
 
-def test_blocked_validation_stops_autonomous_loop_without_diagnosis_or_retry(
+def test_unavailable_sandbox_blocks_before_generation_or_repository_changes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -202,17 +219,12 @@ def test_blocked_validation_stops_autonomous_loop_without_diagnosis_or_retry(
 
     result = service.execute("Add a harmless operational test")
 
-    workflow = service.work_items.get_workflow(result["workflow_id"])
-    recovery = service.recovery.get_run(result["recovery_run_id"])
     assert result["success"] is False
     assert result["state"] == "blocked"
     assert result["code"] == "os_sandbox_unverified"
-    assert len(generation_contexts) == 1
-    assert workflow["status"] == "blocked"
-    assert workflow["tasks"][3]["status"] == "blocked"
-    assert all(task["status"] != "pending" for task in workflow["tasks"])
-    assert recovery["status"] == "blocked"
-    assert recovery["resume_allowed"] is False
+    assert generation_contexts == []
+    assert service.work_items.list_workflows() == []
+    assert not list(tmp_path.glob("generated_iteration_*.txt"))
 
 
 def test_write_file_limit_rejects_before_creating_extra_file(tmp_path: Path) -> None:
@@ -959,7 +971,12 @@ def test_change_applier_requires_exact_old_content_and_workspace_boundary(
 
 
 def test_worker_can_create_new_file_inside_workspace(tmp_path: Path) -> None:
-    worker = DevelopmentWorker(tmp_path)
+    class TestSandbox:
+        def status(self):
+            from types import SimpleNamespace
+            return SimpleNamespace(available=True, provider="test-sandbox", reason="verified")
+
+    worker = DevelopmentWorker(tmp_path, sandbox_provider=TestSandbox())
     worker.begin_iteration(1)
 
     result = worker.apply_changes(

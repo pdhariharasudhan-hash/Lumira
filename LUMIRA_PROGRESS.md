@@ -65,3 +65,49 @@ The historical 90.24% scoped V9 estimate in `LUMIRA_HANDOFF.md` is a different i
 ## Next task
 
 The next critical dependency is safe behavioral verification of the Windows Sandbox provider and production terminal route. Recheck memory first; only launch the guest when the readiness probe confirms at least 3 GiB free. While that dependency is blocked, continue independent static review and low-resource work without weakening isolation.
+
+## 2026-12-18 — Detached local development worker architecture checkpoint
+
+Repository: E:\Hari\personal_ai_core
+Branch: codex/w02-mediator-next
+Last source HEAD before this checkpoint: 3244655c364291975d4f3c06c8f50fd8f682ce9a
+
+### Implemented in the working tree (not yet committed at the time of this note)
+
+- Added a SQLite-backed local worker run-state/event journal with persisted deadlines, process identity, status, heartbeat, active task, worktree/branch and last checkpoint fields.
+- Added a detached Windows process manager using subprocess.Popen, DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP, stdin=DEVNULL and an on-disk worker log. It is not a ChatGPT-session background task.
+- Added an idempotent queue seeder for each unchecked module in LUMIRA_FEATURE_MATRIX.md; it retains original criterion text and adds the evidence/Sandbox acceptance conditions.
+- Added worker lifecycle endpoints and Lumira desktop controls for full development, three-hour development, remaining modules, bug fixes, application testing, release preparation, pause, resume and stop.
+- Added isolated local Git worktree/branch support. Each worker run uses a lumira/local-dev-* branch based on the committed source HEAD; the owner's existing working tree and uncommitted runtime stores are not the worker workspace.
+- Added per-task local checkpoints and an explicit rollback endpoint/control for the last isolated checkpoint. Checkpoint staging excludes personal data/ and memory/ state, reports/artifacts, generated project data, build outputs, secrets and files outside the worktree.
+- Added task-specific Main Brain authorization, existing code.execute permission, resource-pressure gate and real Windows Sandbox gate.
+- Tightened the old development path: it now refuses before generation or source edits when the real Sandbox is unavailable. Validation delegates to the actual Windows Sandbox provider rather than running project commands directly on the host.
+- Added an absolute worker deadline propagated into the Sandbox result/shutdown window; the worker reserves guest shutdown/cleanup time and will not start another task unless enough time remains for a bounded task.
+- Reused installed Ollama/OpenAI-compatible provider and faster-whisper integration; no second coding agent or duplicate assistant application was introduced.
+- Installed the repo's pinned optional Office packages in the existing virtual environment: python-docx 1.2.0, openpyxl 3.1.5 and python-pptx 1.0.2.
+
+### Verification evidence and limitations
+
+- Python py_compile: PASS for the changed worker, manager, state, Git, route, Sandbox, service and test files.
+- git diff --check: PASS.
+- A disposable temporary Git repository smoke test performed real worktree creation, dedicated branch creation, source checkpoint commit, exclusion of a private-memory file, rollback and primary-checkout unchanged verification: 5/5 checks passed.
+- The combined 100-test host-side backend run completed with exit code 0. It is diagnostic only, not accepted as behavioral verification: the Lumira handoff requires project-controlled tests/builds to run inside a real disposable Windows Sandbox. No such guest was available.
+- Earlier host-side Office test suite: 18 passed; diagnostic only, not isolated acceptance.
+- Earlier host-side Windows Sandbox provider suite: 20 passed; diagnostic only, not isolated acceptance.
+- Earlier desktop panel suite: 3 passed and Oxlint reported 0 warnings/0 errors before the final rollback UI edits. These were host-side diagnostics and do not cover the final changed UI in an isolated run.
+- Ollama 0.40.24 and cached models qwen2.5-coder:3b and moondream:latest were discovered. ollama ps showed no loaded model; no inference was started.
+- faster-whisper 1.2.1 is installed and existing Lumira provider code uses it.
+- Current host memory during this mission was approximately 0.86 GiB free. Windows Sandbox needs 3 GiB free (2-GiB guest plus 1-GiB reserve). No Sandbox guest was launched.
+
+### Explicitly not verified
+
+- The detached worker has not yet completed a real start/disconnect/reattach/stop/deadline lifecycle against the live Lumira backend.
+- No end-to-end model-generated source change, sandbox test, diagnosis/fix loop or development-task checkpoint was executed.
+- No real local-model inference, microphone, wake-word, camera, screen-control or external device journey was accepted.
+- No full backend/desktop acceptance inside Windows Sandbox, TypeScript production build, Electron packaging, installer build or shortcut upgrade was run.
+- The three-hour timer has not been exercised to expiry.
+- No current V1.0 weighted completion score has been computed. All 14 modules remain PARTIAL until criterion-level evidence is accepted.
+
+### Preservation and Git policy
+
+The pre-existing modified user runtime JSON files and untracked owner data remain excluded from staging. No GitHub push was made. The prior installation and desktop shortcut were not changed. Create a local source checkpoint only from an explicit allowlist of source/docs/tests; never stage the user's data stores, probes, snapshots, generated reports, or AGENTS.md.

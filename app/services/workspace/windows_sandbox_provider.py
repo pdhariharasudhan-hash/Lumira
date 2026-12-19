@@ -56,6 +56,7 @@ class WindowsSandboxProvider:
         if memory_mb < 2048 or memory_mb > 4096:
             raise ValueError("Windows Sandbox memory must be between 2048 and 4096 MB")
         self.memory_mb = memory_mb
+        self.deadline_epoch: float | None = None
 
     @staticmethod
     def _sandbox_executable() -> Path:
@@ -103,6 +104,17 @@ class WindowsSandboxProvider:
         executable = self._sandbox_executable()
         if not executable.is_file():
             return SandboxStatus(False, None, "windows_sandbox_not_installed")
+
+        # Check RAM before invoking DISM or systeminfo. These host diagnostics
+        # are relatively expensive, and a low-memory machine must fail closed
+        # immediately rather than paying that cost on every worker poll.
+        available_memory_mb = self._available_memory_mb()
+        if available_memory_mb is None:
+            return SandboxStatus(False, "windows_sandbox", "windows_memory_status_unavailable")
+        minimum_memory_mb = self.memory_mb + 1024
+        if available_memory_mb < minimum_memory_mb:
+            return SandboxStatus(False, "windows_sandbox", "windows_sandbox_host_memory_low")
+
         dism = self._dism_executable()
         if not dism:
             return SandboxStatus(False, "windows_sandbox", "windows_feature_check_unavailable")
@@ -122,13 +134,6 @@ class WindowsSandboxProvider:
 
         if not re.search(r"State\s*:\s*Enabled", result.stdout, re.IGNORECASE):
             return SandboxStatus(False, "windows_sandbox", "windows_sandbox_feature_disabled")
-
-        available_memory_mb = self._available_memory_mb()
-        if available_memory_mb is None:
-            return SandboxStatus(False, "windows_sandbox", "windows_memory_status_unavailable")
-        minimum_memory_mb = self.memory_mb + 1024
-        if available_memory_mb < minimum_memory_mb:
-            return SandboxStatus(False, "windows_sandbox", "windows_sandbox_host_memory_low")
 
         systeminfo = shutil.which("systeminfo.exe") or shutil.which("systeminfo")
         if not systeminfo:
@@ -623,6 +628,13 @@ if ($jobHandle -ne [IntPtr]::Zero) { [LumiraJob]::Close($jobHandle) }
             raise ValueError("Command is not allowlisted for Windows Sandbox")
         if not isinstance(timeout, int) or timeout < 1 or timeout > 120:
             raise ValueError("Sandbox timeout must be between 1 and 120 seconds")
+        deadline_monotonic = None
+        if self.deadline_epoch is not None:
+            remaining = self.deadline_epoch - time.time()
+            if remaining <= self.STARTUP_GRACE_SECONDS + self.SHUTDOWN_GRACE_SECONDS + 10:
+                raise RuntimeError("configured_development_deadline_reached")
+            timeout = min(timeout, max(1, int(remaining - self.STARTUP_GRACE_SECONDS - self.SHUTDOWN_GRACE_SECONDS - 10)))
+            deadline_monotonic = time.monotonic() + remaining
         source = Path(project_path).resolve(strict=True)
         if not source.is_dir():
             raise ValueError("Sandbox project path must be a directory")
@@ -708,6 +720,11 @@ if ($jobHandle -ne [IntPtr]::Zero) { [LumiraJob]::Close($jobHandle) }
             result_path = output / "result.json"
             vm_start_deadline = time.monotonic() + self.STARTUP_GRACE_SECONDS
             result_deadline = vm_start_deadline + timeout + 30
+            if deadline_monotonic is not None:
+                result_deadline = min(
+                    result_deadline,
+                    deadline_monotonic - self.SHUTDOWN_GRACE_SECONDS - 10,
+                )
             result = None
             while time.monotonic() < result_deadline:
                 vm_started = self._vmmem_pids() - vm_before
@@ -725,6 +742,8 @@ if ($jobHandle -ne [IntPtr]::Zero) { [LumiraJob]::Close($jobHandle) }
                 raise RuntimeError("windows_sandbox_result_timeout")
 
             shutdown_deadline = time.monotonic() + self.SHUTDOWN_GRACE_SECONDS
+            if deadline_monotonic is not None:
+                shutdown_deadline = min(shutdown_deadline, deadline_monotonic - 10)
             while time.monotonic() < shutdown_deadline:
                 remaining = self._vmmem_pids() - vm_before
                 if not remaining:

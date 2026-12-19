@@ -389,3 +389,52 @@ Reviewed workspace preferences, revision rollback, opt-in pointer swipe pad and 
 - The historical 90.24% V9 scoped estimate remains a historical metric and is not the weighted V1.0 score. The new 14-module weighted score is not yet computed because each master-prompt bullet must be mapped to criterion-level evidence first.
 - Immediate next action: recheck host RAM; once the sandbox readiness probe reports at least 3 GiB free, run the Windows Sandbox provider and production terminal integration regression tests inside the disposable guest. Keep project terminal execution disabled until real isolation acceptance passes.
 - Follow-up static Python scan used encoding-aware `tokenize.open` and parsed 813 of 815 discovered files under `app/` and `tests/`; zero syntax errors were found. Two `__init__.py` files remained unreadable due to Windows ACL `PermissionError`; no permissions were changed.
+
+## 2026-12-18 — Detached worker, worktree isolation and open-source integration handoff
+
+- Work branch at inspection: codex/w02-mediator-next; last verified base HEAD before this mission's edits: 3244655c364291975d4f3c06c8f50fd8f682ce9a.
+- New detached worker modules: local_development_state.py, feature_matrix_queue.py, local_development_worker.py, local_development_worker_manager.py, local_git_checkpoint_service.py.
+- API routes live under /development/local-worker/*; desktop controls are mounted in the Operations workspace in AutonomousDevelopmentPanel.tsx.
+- Worker is a separate Windows process with persistent SQLite state and a deadline; each run is assigned a dedicated lumira/local-dev-* Git worktree/branch. It must not write into the owner's primary working tree.
+- The queue seeder parses unchecked criteria from all 14 weighted V1.0 module sections (one task per incomplete module) and records evidence requirements. It also adds bounded audit findings after a read-only repository audit.
+- Development code generation, source edits and tests remain unavailable until all of these gates pass: specific Main Brain authorization, existing autonomous code.execute permission, normal resource pressure and live Windows Sandbox readiness. No host fallback is allowed.
+- The worker's local provider uses Lumira's existing OpenAI-compatible provider, which defaults to local Ollama. The manager does not inherit remote coding API endpoint/key environment variables; local model inference is preferred. Remote provider use remains disabled absent a separately approved consent path.
+- OPEN_SOURCE_INTEGRATION_DECISIONS.md records candidate licenses and reuse decisions. Selected current local components include Ollama, faster-whisper and the existing optional Office libraries. No monolithic assistant framework was forked.
+- The dedicated Git worktree/commit/rollback primitive passed a five-check smoke test in a disposable temporary Git repository. Full worker-generated patch/test/disconnect acceptance has not yet been demonstrated.
+- Host-side test batches reached 100 backend tests, 18 Office tests and 20 Sandbox provider tests; all are diagnostics only because the project policy requires tests inside a real Windows Sandbox. Do not promote these to VERIFIED.
+- Host had approximately 0.86 GiB free RAM, below the Sandbox threshold of 3 GiB. No guest was launched. The detached worker has not yet been started against the live backend, the configured three-hour expiry has not been exercised, and no real model inference occurred.
+- Production build/installer/current shortcut upgrade was not run; preserve the existing installation and shortcut until fresh package verification passes.
+- The 14-module weighted V1.0 score remains NOT COMPUTED and all modules stay PARTIAL until criterion-level acceptance evidence exists. Historical V9 scoped percentages remain historical only.
+- Preserve all existing modified runtime JSON, AGENTS.md, probes, V11 snapshots, generated reports and temporary user data; use explicit staging paths only. No GitHub push.
+
+
+## 2026-12-18 — Local provider lifecycle and factual-grounding increment
+
+### Changes in this increment
+- `lumira_desktop/ollama-runtime.cjs`: added Lumira-owned Ollama process tracking, bounded readiness polling, executable discovery, and a shutdown API. A pre-existing Ollama service is reused without claiming ownership. Missing models are reported; no automatic download is attempted.
+- `lumira_desktop/electron-main.cjs`: Electron quit now waits for cleanup of the HTTP server and Lumira-owned backend, then requests shutdown of only the Ollama process started by this Lumira instance.
+- `app/services/identity/system_prompt_service.py`: added protected factual-grounding instructions for fictional-vs-real entities, JARVIS, and accurate disclosure of Lumira's application/model architecture.
+- `app/services/conversation/conversation_provider_router.py`: distinguishes provider unavailability from resource-gate deferrals and reports actionable local-model/RAM guidance without silently using cloud in offline mode.
+- `lumira_desktop/package.json`: includes the Ollama runtime test in `test:runtime`.
+- Added regressions in `lumira_desktop/ollama-runtime.node.cjs`, `tests/test_conversation_provider_router.py`, and `tests/test_system_prompt_service.py`.
+
+### Verification performed on the Windows host
+- `node --check lumira_desktop/ollama-runtime.cjs`: PASS.
+- `node --check lumira_desktop/electron-main.cjs`: PASS.
+- `npm run test:runtime`: 9 passed, 0 failed (includes 7 Ollama lifecycle tests and 2 backend-runtime tests).
+- `python -m pytest tests/test_system_prompt_service.py tests/test_conversation_provider_router.py -q`: 13 passed.
+- Live Ollama API discovery: ready; `qwen2.5-coder:3b` is installed.
+- The running Ollama process was already present before Lumira startup. The helper reported `managed=false`; shutdown correctly reported `not_owned` and did not terminate it.
+- `git diff --check` and `git diff --cached --check`: PASS.
+
+### Acceptance limitations
+- The Python/Node behavioral checks above were run on the host as diagnostics. They are not formal acceptance under the repository's Windows-Sandbox-only behavioral test policy.
+- No Lumira-owned Ollama start/stop live lifecycle was tested.
+- No live model inference was attempted.
+- Last observed host RAM was approximately 7.7 GiB total and 1.34 GiB free. The Sandbox guest requires at least 3 GiB free, so no guest was launched.
+- Electron package startup, installer, shortcut, upgrade and restart acceptance remain outstanding.
+
+### Parallel work allocation
+- This implementation workstream owns the current provider lifecycle, conversation router, identity prompt, and their focused tests.
+- The parallel coordinator workstream owns the 14-module audit, voice/UI worktree review, architecture/dependency mapping, open-source license research, and golden test specification.
+- Do not have both workstreams edit the same files. Integrate separately reviewed branches/worktrees after the current source checkpoint is committed.

@@ -4,6 +4,8 @@ from app.services.modes.ai_mode_service import AIModeService
 from app.services.providers.ollama_chat_provider import OllamaChatProvider
 from app.services.providers.openai_compatible_chat_provider import OpenAICompatibleChatProvider
 from app.services.providers.provider_access_policy_service import ProviderAccessDenied, ProviderAccessPolicyService
+from app.services.resources.local_inference_gate import LocalInferenceDeferred
+from app.services.resources.resource_budget_service import ResourceBudgetService
 
 
 class ConversationProviderUnavailable(RuntimeError):
@@ -37,6 +39,87 @@ class ConversationProviderRouter:
             raise ConversationProviderUnavailable("local_selection_invalid","Review the local model selection before continuing.") from None
         return OllamaChatProvider() if data["provider"] is None else FixedLocalChat(data["provider"],data["model"])
 
+    @staticmethod
+    def _local_unavailable_message(provider=None) -> str:
+        """Return an actionable local-provider status without exposing internals."""
+        health = getattr(provider, "health", None)
+        if callable(health):
+            try:
+                status = health()
+            except Exception:
+                status = None
+            if isinstance(status, dict):
+                if status.get("reachable") is False:
+                    return (
+                        "The local Ollama server is not reachable at 127.0.0.1:11434. "
+                        "Lumira Desktop attempts to start its managed Ollama server when it launches. "
+                        "Restart Lumira and check its startup log if the server still does not appear."
+                    )
+                if status.get("reachable") is True and status.get("model_available") is False:
+                    model = status.get("model")
+                    model_label = str(model)[:160] if isinstance(model, str) else "the configured chat model"
+                    return (
+                        "Ollama is running, but the configured model " + model_label +
+                        " is not installed. Install that model in Ollama or select an installed model "
+                        "in Lumira's local model settings. Lumira does not download models automatically."
+                    )
+
+        selected_provider = getattr(provider, "provider", None)
+        selected_model = getattr(provider, "model", None)
+        if selected_provider in {"ollama", "lm_studio"} and isinstance(selected_model, str):
+            try:
+                from app.services.personal.v9_local_readiness import model_readiness
+                readiness = model_readiness(selected_provider, selected_model)
+                if readiness.get("model_listed") is False:
+                    label = "Ollama" if selected_provider == "ollama" else "LM Studio"
+                    return (
+                        label + " is not reachable with the selected model " + selected_model[:160] +
+                        ". Check that the local server is running and that the model is installed. "
+                        "Lumira will not silently switch to a cloud provider."
+                    )
+            except Exception:
+                pass
+
+        return (
+            "The configured local model did not produce a response. Check local provider health, "
+            "the selected model and available system memory. Cloud use remains disabled unless you "
+            "explicitly enable it in Lumira settings."
+        )
+
+    @staticmethod
+    def _local_inference_deferred_message(error: LocalInferenceDeferred) -> str:
+        reason = str(error).lower()
+        if "paused by the user" in reason:
+            return "Local AI inference is paused in Lumira's resource controls. Resume local inference in settings to continue."
+        if "another local model request" in reason:
+            return "Another local model request is already running. Wait for it to finish, then retry your message."
+
+        try:
+            snapshot = ResourceBudgetService().snapshot()
+            pressure = snapshot.get("resource_pressure")
+            memory = snapshot.get("memory", {})
+            available = memory.get("available_gib") if isinstance(memory, dict) else None
+            if pressure in {"critical", "constrained"}:
+                if isinstance(available, (int, float)):
+                    return (
+                        "Lumira found the local model, but is temporarily protecting Windows from memory exhaustion. "
+                        "Only " + str(round(available, 2)) + " GiB of RAM is currently available and memory pressure is "
+                        + str(pressure) + ". Close unused applications or choose a smaller local model, then retry. "
+                        "Lumira did not send your message to a cloud provider."
+                    )
+                return (
+                    "Lumira found the local model, but is protecting Windows because system memory pressure is "
+                    + str(pressure) + ". Free some memory or choose a smaller local model, then retry. "
+                    "No cloud provider was used."
+                )
+        except Exception:
+            pass
+
+        return (
+            "Local inference was deferred by Lumira's safety/resource controls. Check available RAM and local inference "
+            "settings, then retry. No cloud provider was used."
+        )
+
     def chat(self, message: str, history=None, context: str | None = None) -> str:
         try:
             policy = self.mode_service.get()
@@ -55,6 +138,7 @@ class ConversationProviderRouter:
                 )
             return self._validated_chat(self._cloud_chat(message, history, context))
 
+        local_provider = None
         try:
             local_provider = self.local_provider_factory()
             self.provider_policy.authorize(local_provider, "chat")
@@ -63,12 +147,17 @@ class ConversationProviderRouter:
             raise ConversationProviderUnavailable(error.code, error.user_message) from None
         except ConversationProviderUnavailable:
             raise
+        except LocalInferenceDeferred as error:
+            raise ConversationProviderUnavailable(
+                "local_inference_deferred",
+                self._local_inference_deferred_message(error),
+            ) from None
         except Exception:
             if mode == "hybrid" and cloud_enabled:
                 return self._validated_chat(self._cloud_chat(message, history, context))
             raise ConversationProviderUnavailable(
                 "local_provider_unavailable",
-                "No local chat model is available. Start and configure Ollama, or explicitly enable cloud providers and configure a cloud chat provider.",
+                self._local_unavailable_message(local_provider),
             ) from None
 
     @staticmethod
