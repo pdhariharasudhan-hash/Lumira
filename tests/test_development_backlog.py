@@ -721,3 +721,59 @@ def test_audit_blocks_repeated_sandbox_recovery_until_os_isolation_exists(tmp_pa
     assert "missing verified OS sandbox" in historical["runs"][0]["reason"]
     assert audit["completion_ready"] is False
     assert any("OS sandbox" in blocker for blocker in audit["completion_blockers"])
+
+def test_security_audit_detects_dynamic_python_evaluation_and_import_aliases(tmp_path):
+    unsafe_path = "app/services/dynamic_eval.py"
+    target = tmp_path / unsafe_path
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        "import builtins as runtime\n"
+        "from builtins import exec as run_source\n"
+        "value = eval(user_input)\n"
+        "runtime.eval(other_input)\n"
+        "run_source(untrusted_source)\n",
+        encoding="utf-8",
+    )
+    audit = DevelopmentAuditService(
+        DevelopmentWorker(tmp_path),
+        work_items=WorkItemService(tmp_path / "work_items.json"),
+        recovery=RunRecoveryService(tmp_path / "workflow_runs.json"),
+    )
+    checks = {}
+
+    findings = audit._security_findings([unsafe_path], checks)
+
+    assert len(findings) == 3
+    assert {item["category"] for item in findings} == {"dynamic_code_execution"}
+    assert checks["security_risk_scan"]["finding_count"] == 3
+    assert all(item["evidence"]["line"] for item in findings)
+
+
+def test_security_audit_flags_unsafe_deserialization_but_allows_safe_yaml_loaders(tmp_path):
+    unsafe_path = "app/services/unsafe_deserialization.py"
+    target = tmp_path / unsafe_path
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        "import pickle as p\n"
+        "import yaml as y\n"
+        "from yaml import SafeLoader as Loader\n"
+        "first = p.loads(payload)\n"
+        "second = y.load(payload)\n"
+        "third = y.load(payload, Loader=y.SafeLoader)\n"
+        "fourth = y.load(payload, Loader=Loader)\n"
+        "fifth = y.safe_load(payload)\n",
+        encoding="utf-8",
+    )
+    audit = DevelopmentAuditService(
+        DevelopmentWorker(tmp_path),
+        work_items=WorkItemService(tmp_path / "work_items.json"),
+        recovery=RunRecoveryService(tmp_path / "workflow_runs.json"),
+    )
+    checks = {}
+
+    findings = audit._security_findings([unsafe_path], checks)
+
+    assert len(findings) == 2
+    assert {item["category"] for item in findings} == {"unsafe_deserialization"}
+    assert checks["security_risk_scan"]["finding_count"] == 2
+    assert {item["evidence"]["line"] for item in findings} == {4, 5}

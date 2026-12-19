@@ -12,8 +12,9 @@ export function ResearchAnalyticsPanel() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [node, setNode] = useState("");
+  const [exported, setExported] = useState("");
   const pending = useRef(false);
-  function reset() { setResult(null); setError(""); setNode(""); }
+  function reset() { setResult(null); setError(""); setNode(""); setExported(""); }
   async function load() {
     if (pending.current) return;
     pending.current = true; setBusy(true); reset();
@@ -25,6 +26,18 @@ export function ResearchAnalyticsPanel() {
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Research analysis unavailable.");
     } finally { pending.current = false; setBusy(false); }
+  }
+  async function exportReport() {
+    if (!result || pending.current) return;
+    pending.current = true; setBusy(true); setError(""); setExported("");
+    try {
+      const content = JSON.stringify({type:kind, filters:{tag:tag.trim(),project_id:project.trim(),limit}, note:"Local saved research observations, not independent fact verification.", analysis:result}, null, 2);
+      const response = await api.createArtifact({type:"reports", extension:"json", source:"research_analytics", content});
+      if (response.success !== true) throw new Error("Report storage was not confirmed.");
+      setExported("Research analysis saved to Artifact Manager.");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not save research analysis.");
+    } finally {pending.current=false;setBusy(false);}
   }
   const periods = rows(result?.periods);
   const nodes = rows(result?.nodes);
@@ -44,6 +57,7 @@ export function ResearchAnalyticsPanel() {
     {error && <p role="alert">{error}</p>}
     {result && <section className="memory-results">
       <p role="status">{Number(result.total_records ?? 0)} of {Number(result.matching_records ?? 0)} matching records analyzed.</p>
+      <button type="button" disabled={busy || Boolean(exported)} onClick={()=>void exportReport()}>Save research analysis report</button>{exported&&<p>{exported}</p>}
       {result.truncated === true && <p>Only the latest matching records are included.</p>}
       {kind === "trends" ? <>
         <h4>Monthly activity (UTC)</h4>

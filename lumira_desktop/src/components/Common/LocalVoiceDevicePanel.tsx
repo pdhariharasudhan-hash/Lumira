@@ -1,5 +1,6 @@
 import {SensorMonitor} from "./SensorMonitor";
 import {bindTalk} from "./voiceCapture";
+import {useLocalFilePreview} from "./useLocalFilePreview";
 import {useRef,useState,useEffect} from "react";
 import {api,type JsonObject} from "../../api/client";
 const object=(value:unknown):JsonObject=>value&&typeof value==="object"&&!Array.isArray(value)?value as JsonObject:{};
@@ -27,8 +28,10 @@ export function LocalVoiceDevicePanel(){
  const id=typeof session?.id==="string"?session.id:"";
  const telemetry=object(device?.telemetry);
  const validFile=recording&&recording.size<=2_000_000&&recording.name.toLowerCase().endsWith(".wav");
+ const playback=useLocalFilePreview(validFile?recording:null);
  return <section className="goal-decomposition"><h3>Local voice sessions and laptop bridge</h3>
  <p>Use a selected mono 16-bit PCM WAV at 16 kHz, up to 20 seconds. A cached multilingual tiny model is required. Microphone access is optional. Recognition requires confirmation. Recognized text never runs as a command.</p>
+ <div className="entity-actions" aria-live="polite" aria-label="Voice activity"><span className="status-pill">{working?"Processing selected request":capturing?"Microphone session active":recording?"Recording selected":mic?"Push-to-talk ready":"Microphone disabled"}</span><span>{working?"Waiting for local recognition or device response.":capturing?notice:recording?"Review, recognize or discard.":"No background recording."}</span></div>
  <label>Speech language<select value={language} disabled={busy||!!id} onChange={e=>{setLanguage(e.target.value);setResult(null);}}><option value="en">English</option><option value="es">Spanish</option><option value="hi">Hindi</option><option value="ta">Tamil</option><option value="fr">French</option></select></label>
  <label><input type="checkbox" checked={mic} disabled={working} onChange={e=>{
    setMic(e.target.checked);setCapturing(false);setNotice("");setRecording(null);setResult(null);
@@ -43,6 +46,7 @@ export function LocalVoiceDevicePanel(){
    setNotice("");setRecording(null);setResult(null);if(picker.current)picker.current.value="";
  }}>Discard {recording.name}</button>}
  <input ref={picker} aria-label="Local speech recording" type="file" accept=".wav,audio/wav" disabled={busy} onChange={e=>{setNotice("");setRecording(e.target.files?.[0]??null);setResult(null);}}/>
+ {playback&&<div><p>Review your recording locally before recognition.</p><audio controls preload="none" src={playback} aria-label="Selected recording preview"/></div>}
  <button disabled={busy||!validFile} onClick={()=>{if(recording&&window.confirm("Analyze the selected recording locally?"))void run(async()=>setResult(await api.localSpeechRecording("/recognize",recording,language)));}}>Recognize selected speech</button>
  {result&&<div><p>{result.speech_present===true?"Estimated speech present":"No speech detected"}</p><p>{result.wake_detected===true?"Lumira greeting detected; no command executed.":"No Lumira greeting detected."}</p><pre>{String(result.text??"")}</pre></div>}
  <h4>Consecutive voice turns</h4>

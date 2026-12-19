@@ -61,3 +61,22 @@ it("updates only the owned battery indicator after confirmation",async()=>{
  expect(await screen.findByText("Battery: 52%; Battery rule: normal")).toBeTruthy();
  expect(api.desktopTools).toHaveBeenCalledWith("/companion/owned/battery-rule","POST",{confirmed:true,threshold:25});
 });
+
+it("retains the owned companion when closure is not confirmed",async()=>{
+ vi.mocked(api.desktopTools).mockResolvedValueOnce({success:true,session_id:"owned",view}).mockResolvedValueOnce({success:false,closed:false});
+ render(<DesktopToolsPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Open notes companion"}));
+ await screen.findByText("Lumira Notes Companion / Visible");
+ fireEvent.click(screen.getByRole("button",{name:"Close companion"}));
+ expect((await screen.findByRole("alert")).textContent).toContain("closure was not confirmed");
+ expect(screen.getByText("Lumira Notes Companion / Visible")).toBeTruthy();
+});
+it("does not claim a broken release was validated",async()=>{
+ vi.mocked(api.desktopTools).mockResolvedValue({success:true,release_commit:"commit123"});
+ render(<DesktopToolsPanel/>);
+ fireEvent.change(screen.getByLabelText("Study page title"),{target:{value:"Algebra"}});
+ fireEvent.change(screen.getByLabelText("Study page notes"),{target:{value:"Review equations"}});
+ fireEvent.click(screen.getByRole("button",{name:"Build local study release"}));
+ expect((await screen.findByRole("alert")).textContent).toContain("not validated");
+ expect(screen.queryByRole("link",{name:"Save release ZIP"})).toBeNull();
+});

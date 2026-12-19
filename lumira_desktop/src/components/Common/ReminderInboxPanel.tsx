@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type JsonObject } from "../../api/client";
+import { FocusTimer } from "./FocusTimer";
 
 function list(response: JsonObject, key: string): JsonObject[] {
   const value = response[key];
@@ -57,6 +58,7 @@ export function ReminderInboxPanel() {
   }, [auto]);
   return <section className="goal-decomposition">
     <h3>Reminders and notification inbox</h3>
+    <FocusTimer />
     <p>Times are entered in your computer's local timezone. Notifications appear inside Lumira; delivery when the app is closed is not supported.</p>
     <form className="goal-form" onSubmit={(event) => {
       event.preventDefault();

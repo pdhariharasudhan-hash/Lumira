@@ -5,7 +5,7 @@ from datetime import datetime,UTC,timedelta
 from time import monotonic
 from app.services.personal.calendar_service import CalendarService
 
-ENDPOINTS={"ollama":(11434,"/api/tags","models","name"),"lm_studio":(1234,"/v1/models","data","id")}
+ENDPOINTS={"ollama":(11434,"/api/tags","models","name"),"lm_studio":(1234,"/v1/models","data","id"),"llama_cpp":(8080,"/v1/models","data","id")}
 
 def read_models(port,path):
     conn=HTTPConnection("127.0.0.1",port,timeout=2)

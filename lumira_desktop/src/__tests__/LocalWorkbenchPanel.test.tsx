@@ -45,3 +45,18 @@ it("replays existing audio and resumes a saved voice conversation",async()=>{
   await waitFor(()=>expect(screen.getByRole("button",{name:"Pause voice conversation"})).toBeTruthy());
   expect(api.localWorkbench).toHaveBeenCalledWith("/voice/session-1/resume","POST",{confirmed:true});
 });
+
+it("does not claim static-only analysis for an unconfirmed result",async()=>{
+  vi.mocked(api.localWorkbench).mockResolvedValue({success:true,job:{id:"job-1",pid:123,state:"completed",result:{executed:true,findings:[]}}});
+  render(<LocalWorkbenchPanel/>);
+  fireEvent.change(screen.getByLabelText("Python source"),{target:{value:"print(1)"}});
+  fireEvent.click(screen.getByRole("button",{name:"Start diagnostic job"}));
+  expect((await screen.findByRole("alert")).textContent).toContain("not confirmed as static analysis");
+  expect(screen.queryByText(/submitted code was not executed/)).toBeNull();
+});
+it("refuses malformed local collection responses",async()=>{
+  vi.mocked(api.localWorkbench).mockResolvedValue({success:true,items:null});
+  render(<LocalWorkbenchPanel/>);pick("mail");
+  fireEvent.click(screen.getByRole("button",{name:"Search local mail"}));
+  expect((await screen.findByRole("alert")).textContent).toContain("collection response not confirmed");
+});

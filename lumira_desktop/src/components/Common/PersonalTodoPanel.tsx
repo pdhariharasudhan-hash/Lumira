@@ -34,6 +34,8 @@ export function PersonalTodoPanel() {
   }
   const [blocker, setBlocker] = useState("");
   const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [order, setOrder] = useState("original");
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -56,6 +58,10 @@ export function PersonalTodoPanel() {
       setError((saved ? "Change saved, but refresh failed: " : "") + (failure instanceof Error ? failure.message : "Task store unavailable."));
     } finally { pending.current = false; setBusy(false); }
   }
+  const rank: Record<string, number> = {critical:0, high:1, medium:2, low:3};
+  const visible = (tasks ?? []).filter(item => (filter === "all" || item.status === filter) && (item.title + " " + (item.blocker ?? "")).toLowerCase().includes(search.trim().toLowerCase()));
+  if (order === "priority") visible.sort((a,b)=>(rank[a.priority]??4)-(rank[b.priority]??4));
+  if (order === "title") visible.sort((a,b)=>a.title.localeCompare(b.title));
   return <section className="goal-decomposition">
     <h3>Personal task list</h3>
     <p>Create tasks, record progress, and resolve blockers explicitly. Tasks do not run automatically.</p>
@@ -75,14 +81,14 @@ export function PersonalTodoPanel() {
     </form>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {tasks && <><label>Task status filter<select value={filter} onChange={(event) => setFilter(event.target.value)}>{["all", "pending", "in_progress", "blocked", "completed", "paused"].map((value) => <option key={value}>{value}</option>)}</select></label>
-      {tasks.filter((item) => filter === "all" || item.status === filter).map((item) => <article className="memory-results" key={item.task_id}>
+    {tasks && <><p>{tasks.filter(item=>item.status==="completed").length} completed of {tasks.length} tasks · {visible.length} shown</p><label>Search tasks<input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Title or blocker"/></label><label>Sort tasks<select value={order} onChange={event=>setOrder(event.target.value)}><option value="original">Original order</option><option value="priority">Priority</option><option value="title">Title</option></select></label><label>Task status filter<select value={filter} onChange={(event) => setFilter(event.target.value)}>{["all", "pending", "in_progress", "blocked", "completed", "paused"].map((value) => <option key={value}>{value}</option>)}</select></label>
+      {visible.map((item) => <article className="memory-results" key={item.task_id}>
         <strong>{item.title}</strong><p>{item.status} · {item.priority} priority · {item.progress}%</p>
         {item.blocker && <><p>Blocker: {item.blocker}</p><button type="button" disabled={busy} onClick={() => void action(() => api.resolveTodoBlocker(item.task_id), "Blocker resolved.")}>Resolve blocker for {item.title}</button></>}
         <label>Progress for {item.title}<input type="number" min={0} max={100} value={progress[item.task_id] ?? item.progress} disabled={busy} onChange={(event) => setProgress((old) => ({...old, [item.task_id]: Number(event.target.value)}))}/></label>
         <button type="button" disabled={busy || !Number.isInteger(progress[item.task_id] ?? item.progress) || (progress[item.task_id] ?? item.progress) < 0 || (progress[item.task_id] ?? item.progress) > 100 || (!!item.blocker && (progress[item.task_id] ?? item.progress) === 100)} onClick={() => void action(() => api.updateTodoProgress(item.task_id, progress[item.task_id] ?? item.progress), "Progress saved.")}>Save progress for {item.title}</button>
       </article>)}
-      {tasks.filter((item) => filter === "all" || item.status === filter).length === 0 && <p>No matching personal tasks.</p>}
+      {visible.length === 0 && <p>No matching personal tasks.</p>}
     </>}
   </section>;
 }

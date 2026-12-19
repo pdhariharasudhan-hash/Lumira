@@ -13,6 +13,13 @@ describe("SecurityAuditPanel", () => {
     expect((await screen.findByRole("status")).textContent).toContain("1 recorded events");
     expect(screen.getByText("review · allowed")).toBeTruthy();
   });
+  it("rejects malformed audit metadata instead of rendering a success", async () => {
+    vi.mocked(api.securityAuditSummary).mockResolvedValue({success:true, integrity_valid:true, event_count:1, events:[null]});
+    render(<SecurityAuditPanel />);
+    fireEvent.click(screen.getByRole("button", {name:"Check audit integrity"}));
+    expect((await screen.findByRole("alert")).textContent).toContain("could not be confirmed");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
   it("does not claim integrity when the API fails", async () => {
     vi.mocked(api.securityAuditSummary).mockRejectedValue(new Error("Integrity check failed"));
     render(<SecurityAuditPanel />);

@@ -171,7 +171,7 @@ def static_review(body:StaticSource):
 
 
 class ModelReadiness(Confirm):
-    provider:str=Field(pattern="^(ollama|lm_studio)$")
+    provider:str=Field(pattern="^(ollama|lm_studio|llama_cpp)$")
     expected:str=Field(min_length=1,max_length=160)
 class CallReminder(Confirm):
     label:str=Field(min_length=1,max_length=200)
