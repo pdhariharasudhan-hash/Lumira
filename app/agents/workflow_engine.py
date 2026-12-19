@@ -1,12 +1,13 @@
 import json
 import multiprocessing
 from multiprocessing.queues import Empty
-from threading import BoundedSemaphore, Lock
+from threading import Lock
 import time
 
 from app.agents.planner_agent import PlannerAgent
 from app.agents.workflow_step_router import WorkflowStepRouter
 from app.services.persistence.atomic_json_store import PersistenceIntegrityError
+from app.services.resources.local_execution_gate import LocalExecutionGate
 from app.services.sessions.session_manager_service import SessionManagerService, redact_sensitive_value
 from app.services.workflow_recovery.run_recovery_service import (
     RunRecoveryService,
@@ -71,8 +72,8 @@ class WorkflowEngine:
         "generate_image", "save_artifact",
     }
     DEFAULT_STAGE_TIMEOUT_SECONDS = 30.0
-    MAX_CONCURRENT_CAPABILITIES = 2
-    _slots = BoundedSemaphore(MAX_CONCURRENT_CAPABILITIES)
+    # The global local-worker gate applies the live host resource profile.
+    MAX_CONCURRENT_CAPABILITIES = LocalExecutionGate.MAX_SUPPORTED_CONCURRENCY
     _active_processes = {}
     _cancelled_runs = set()
     _process_lock = Lock()
@@ -350,8 +351,17 @@ class WorkflowEngine:
                 return {"success": False, "code": "capability_input_too_large", "message": "Workflow context exceeds the execution limit."}
         except (TypeError, ValueError, RecursionError):
             return {"success": False, "code": "invalid_capability_input", "message": "Workflow context is not serializable."}
-        if not self._slots.acquire(blocking=False):
-            return {"success": False, "code": "capability_capacity_reached", "message": "At most two capabilities may execute concurrently."}
+        admission = LocalExecutionGate.acquire("workflow.stage")
+        if admission.get("allowed") is not True:
+            return {
+                "success": False,
+                "code": "capability_capacity_reached",
+                "message": admission.get("message", "Local execution capacity is occupied."),
+                "resource_pressure": admission.get("resource_pressure", "unknown"),
+                "active_local_workers": admission.get("active"),
+                "max_concurrent_local_workers": admission.get("capacity", 1),
+            }
+        admission_token = admission["token"]
         process = None
         output = None
         started = time.monotonic()
@@ -458,8 +468,7 @@ class WorkflowEngine:
             }
         finally:
             try:
-                if process is not None:
-                    _terminate_workflow_process(process)
+                cleanup_confirmed = process is None or _terminate_workflow_process(process)
             finally:
                 with self._process_lock:
                     self._active_processes.pop(run_id, None)
@@ -469,4 +478,8 @@ class WorkflowEngine:
                         output.close()
                     except Exception:
                         pass
-                self._slots.release()
+                if cleanup_confirmed:
+                    LocalExecutionGate.release(admission_token)
+                else:
+                    # Hold capacity closed while an unconfirmed child may survive.
+                    LocalExecutionGate.quarantine(admission_token)

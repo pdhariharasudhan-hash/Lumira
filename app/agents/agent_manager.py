@@ -1,13 +1,12 @@
 import time
 import multiprocessing
 from queue import Empty
-from threading import BoundedSemaphore
 
 from app.agents.agent_registry import AgentRegistry
 from app.agents.code_agent import CodeAgent
 from app.agents.planner_agent import PlannerAgent
 from app.agents.research_agent import ResearchAgent
-from app.services.resources.resource_budget_service import ResourceBudgetService
+from app.services.resources.local_execution_gate import LocalExecutionGate
 from app.services.multi_model.multi_model_orchestrator import MultiModelIntelligenceOrchestrator
 
 
@@ -60,10 +59,6 @@ class AgentManager:
     """Deterministic, bounded dispatcher for the locally available agents."""
 
     MAX_TASK_LENGTH = 10000
-    # Lumira's current target host has 8 GiB RAM. Keep direct callers bounded
-    # to one child process as well as the higher-level orchestrator path.
-    MAX_CONCURRENT_AGENTS = 1
-    _slots = BoundedSemaphore(MAX_CONCURRENT_AGENTS)
 
     def __init__(self, timeout_seconds: float = 30.0):
         if timeout_seconds <= 0:
@@ -99,15 +94,20 @@ class AgentManager:
             return {"success": False, "state": "rejected", "code": "agent_not_found", "message": "agent not found"}
 
         started = time.monotonic()
-        if not self._slots.acquire(blocking=False):
+        admission = LocalExecutionGate.acquire("agent.dispatch")
+        if admission.get("allowed") is not True:
             return {
                 "success": False,
-                "state": "rejected",
+                "state": "deferred",
                 "code": "agent_capacity_reached",
-                "message": f"At most {self.MAX_CONCURRENT_AGENTS} agents may run at once.",
+                "message": admission.get("message", "Local execution capacity is occupied."),
                 "task": task.strip(),
                 "retry_count": 0,
+                "resource_pressure": admission.get("resource_pressure", "unknown"),
+                "active_local_workers": admission.get("active"),
+                "max_concurrent_local_workers": admission.get("capacity", 1),
             }
+        admission_token = admission["token"]
         process = None
         output = None
         try:
@@ -189,11 +189,17 @@ class AgentManager:
                 "duration_ms": round((time.monotonic() - started) * 1000, 2),
             }
         finally:
-            if process is not None:
-                _terminate_agent_process(process)
+            cleanup_confirmed = process is None or _terminate_agent_process(process)
             if output is not None:
-                output.close()
-            self._slots.release()
+                try:
+                    output.close()
+                except Exception:
+                    pass
+            if cleanup_confirmed:
+                LocalExecutionGate.release(admission_token)
+            else:
+                # Do not admit more work when this child may still be alive.
+                LocalExecutionGate.quarantine(admission_token)
         if not isinstance(result, dict):
             return {
                 "success": False,

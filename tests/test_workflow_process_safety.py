@@ -120,10 +120,32 @@ def _make_isolated_engine(monkeypatch, outcome, cleanup_confirmed):
         "_terminate_workflow_process",
         lambda process, grace_seconds=2.0: cleanup_confirmed,
     )
+    gate_state = {"released": 0, "quarantined": 0}
+    monkeypatch.setattr(
+        workflow_module.LocalExecutionGate,
+        "acquire",
+        lambda operation: {
+            "allowed": True,
+            "token": "test-workflow-token",
+            "capacity": 1,
+            "active": 1,
+        },
+    )
+    monkeypatch.setattr(
+        workflow_module.LocalExecutionGate,
+        "release",
+        lambda token: gate_state.__setitem__("released", gate_state["released"] + 1) or True,
+    )
+    monkeypatch.setattr(
+        workflow_module.LocalExecutionGate,
+        "quarantine",
+        lambda token: gate_state.__setitem__("quarantined", gate_state["quarantined"] + 1) or True,
+    )
     engine = WorkflowEngine.__new__(WorkflowEngine)
     engine.isolated = True
     engine.timeout_seconds = 1
     engine.worker_target = lambda *args: None
+    engine._test_gate_state = gate_state
     return engine
 
 
@@ -161,6 +183,7 @@ def test_workflow_stage_rejects_success_when_process_exit_is_unconfirmed(monkeyp
     assert result["code"] == "capability_process_cleanup_failed"
     assert result["process_cleanup"] == "unconfirmed"
     assert "result was rejected" in result["message"]
+    assert engine._test_gate_state == {"released": 0, "quarantined": 1}
 
 
 def test_workflow_cancel_records_request_for_executor_owned_cleanup():

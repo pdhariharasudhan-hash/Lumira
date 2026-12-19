@@ -122,3 +122,10 @@ Expose a read-only catalog first. Do not let catalog registration itself authori
 3. Implement a read-only capability catalog and contract validation.
 4. Connect capability selection to Brain authorization and per-operation permission checks.
 5. Add end-to-end acceptance tests before enabling autonomous dispatch of additional capabilities.
+
+## Progress evidence — 19 December 2026
+
+- Workflow worker exception sanitization, terminate/kill escalation, exit confirmation and cancellation race handling: implemented; Sandbox behavioral verification pending.
+- Shared in-process agent/workflow worker admission with live RAM-profile capacity and fail-closed quarantine: implemented; Sandbox behavioral verification pending.
+- Read-only runtime diagnostics for active worker slots and quarantined operations: implemented; endpoint acceptance pending.
+- Not yet solved: distributed coordination across multiple API worker processes, admission control for every heavy media/provider consumer, and owner-facing recovery of quarantined workers after independent process-exit verification.

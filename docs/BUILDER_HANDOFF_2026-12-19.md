@@ -7,7 +7,7 @@
 - Builder branch: `codex/lumira-builder-session-20261219`
 - Starting commit: `c9f17600d346f9750a5dff7014ef9158f074db90`
 - Role: isolated Builder implementation only; do not merge into Integration here.
-- The current branch tip is the handoff commit. Resolve its exact hash with `git rev-parse HEAD`.
+- The handoff is committed on this branch. Resolve the latest batch hash with `git rev-parse HEAD`.
 
 ## Completed in this batch
 
@@ -57,3 +57,36 @@ Seven focused regression tests were added for exception sanitization, terminate/
 ## Known limitations
 
 This work does not make Lumira equivalent to ChatGPT or a general Jarvis system. It closes one reliability/security gap in workflow execution. The broader roadmap is in `docs/LUMIRA_BUILDER_ROADMAP.md`. Provider availability, planning quality, long-term memory accuracy, tool contracts, multimodal interaction, device integration, evaluations and desktop UX still require separate implementation and acceptance.
+
+## Additional completed batch — shared local execution budget
+
+The next commit consolidates local worker concurrency across agents and workflow stages:
+
+- Added `app/services/resources/local_execution_gate.py`.
+- Updated `app/agents/agent_manager.py` and `app/agents/workflow_engine.py` to acquire/release the same in-process admission token.
+- Updated `app/routes/resources.py` so `GET /resources/runtime` exposes `local_execution` occupancy, resource pressure, configured limit, active operation names and bounded runtime events.
+- Added `tests/test_local_execution_gate.py`.
+
+Policy behavior:
+1. Verified normal resource pressure uses the existing `ResourceBudgetService` guidance: one slot on the low-memory profile; up to two only where the resource policy allows it.
+2. Constrained, critical or unknown/unavailable resource telemetry fails closed to one active local worker.
+3. Agent and workflow workers now contend for the same process-wide gate instead of independent semaphores. This is process-wide within one Lumira server process; it is not a distributed multi-process lock.
+4. Admission is non-blocking. A task that cannot acquire capacity is deferred; Lumira does not queue work invisibly or terminate an already-running task to make room.
+5. The gate records operation metadata only. It does not store task prompts or generated content.
+
+Additional verification:
+- Python syntax compilation passed for `local_execution_gate.py`, both executors, `resources.py`, and `test_local_execution_gate.py`.
+- `git diff --check` passed.
+- The new behavioral tests have not been executed; use the same approved disposable Windows Sandbox acceptance process described above.
+
+### Fail-closed worker quarantine hardening
+
+- If an executor cannot confirm that its child process has exited after the termination/kill attempts, it now quarantines the shared local-execution token instead of releasing capacity.
+- Quarantined slots are not releasable through the normal API and remain visible in `GET /resources/runtime` as `quarantined: true`. This intentionally trades temporary capacity loss for preventing additional workers from launching while a child may still be alive.
+- The shared gate remains in-process only. It coordinates AgentManager and WorkflowEngine inside one server process; it is not a distributed lock for multiple API worker processes.
+- Resource-policy documentation now distinguishes enforced agent/workflow admission from other consumers that remain outside this gate.
+
+Latest focused Sandbox acceptance command:
+`pytest tests/test_local_execution_gate.py tests/test_workflow_process_safety.py tests/test_agents.py tests/test_workflow_optimization.py`
+
+Remote branch plan: after explicit-file review and commit, publish this isolated Builder history to `origin/codex/lumira-builder-next`. The remote Builder branch was absent during the latest `git ls-remote` check; the remote Integration branch tip was `c33e4b0` and was fetched only as a read-only reference.
