@@ -305,7 +305,8 @@ class PlannerService:
         # ----------------------------------
 
         if capability_plan in {"document_generation", "video_generation", "technical_research", "knowledge_retrieval", "comparison", "search",
-                               "local_sound_artifact", "local_music_artifact", "local_geometry_artifact", "local_project_export", "local_speech_artifact"}:
+                               "local_sound_artifact", "local_music_artifact", "local_geometry_artifact", "local_project_export", "local_speech_artifact",
+                               "image_analysis", "image_artifact_analysis", "plugin_execution"}:
             registered = self.registry.get_plan(capability_plan)
             plan = {"success": bool(registered), "steps": registered or []}
         else:

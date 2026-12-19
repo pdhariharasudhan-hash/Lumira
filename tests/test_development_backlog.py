@@ -12,6 +12,26 @@ from app.services.workflow_recovery.run_recovery_service import RunRecoveryServi
 from app.services.work_items.work_item_service import WorkItemService
 
 
+class _FakeSandboxProvider:
+    def __init__(self, calls: list | None = None) -> None:
+        self.calls = calls
+
+    def status(self):
+        from types import SimpleNamespace
+        return SimpleNamespace(available=True, provider="test-sandbox", reason="verified")
+
+    def run(self, command, project_path, *, timeout):
+        if self.calls is not None:
+            self.calls.append(list(command))
+        return subprocess.CompletedProcess(list(command), 0, "ok", "")
+
+
+def _enable_fake_sandbox(service: AutonomousDevelopmentService, calls: list | None = None) -> None:
+    worker = service.development_loop.worker
+    worker.sandbox_provider = _FakeSandboxProvider(calls)
+    worker._os_sandbox_is_verified = lambda: True
+
+
 def _task(objective: str, *, priority: int = 50, dependencies: list = None) -> dict:
     return {
         "objective": objective,
@@ -181,6 +201,7 @@ def test_continue_resumes_persisted_task_and_does_not_create_duplicate_program(t
         recovery=recovery,
         backlog=DevelopmentBacklogService(backlog_path),
     )
+    _enable_fake_sandbox(service)
     service.audit_service.run = lambda: {
         "workspace": str(tmp_path),
         "file_count": 0,
@@ -500,6 +521,7 @@ def test_continuation_retries_provider_failure_then_blocks_without_duplicates(tm
         recovery=recovery,
         backlog=DevelopmentBacklogService(backlog_path),
     )
+    _enable_fake_sandbox(service)
     service.audit_service.run = lambda: {
         "workspace": str(tmp_path),
         "file_count": 0,
@@ -545,6 +567,7 @@ def test_bounded_audit_without_whole_program_coverage_never_marks_complete(tmp_p
         recovery=RunRecoveryService(tmp_path / "workflow_runs.json"),
         backlog=DevelopmentBacklogService(backlog_path),
     )
+    _enable_fake_sandbox(service)
     service.audit_service.run = lambda: {
         "workspace": str(tmp_path),
         "file_count": 1,
@@ -585,6 +608,7 @@ def test_continuation_reclassifies_old_resume_limit_blocker_without_retry(tmp_pa
         recovery=RunRecoveryService(tmp_path / "workflow_runs.json"),
         backlog=DevelopmentBacklogService(backlog_path),
     )
+    _enable_fake_sandbox(service)
     service.audit_service.run = lambda: {
         "workspace": ".",
         "file_count": 0,
@@ -629,8 +653,8 @@ def test_fresh_backlog_execution_links_recovery_run_and_task_checkpoint(tmp_path
         "plan": {"steps": ["inspect", "plan", "implement", "test", "verify"]},
     }
     worker = service.development_loop.worker
-    # This unit test injects a fake runner to exercise the success path without launching code.
-    monkeypatch.setattr(worker, "_os_sandbox_is_verified", lambda: True)
+    validation_calls = []
+    _enable_fake_sandbox(service, validation_calls)
 
     def generate(**kwargs):
         worker.begin_iteration(kwargs["iteration"])
@@ -645,14 +669,6 @@ def test_fresh_backlog_execution_links_recovery_run_and_task_checkpoint(tmp_path
         }
 
     worker.generate_changes = generate
-    validation_calls = []
-    monkeypatch.setattr(
-        "app.services.autonomous_development.worker.development_worker.subprocess.run",
-        lambda command, **kwargs: (
-            validation_calls.append(command)
-            or __import__("subprocess").CompletedProcess(command, 0, "ok", "")
-        ),
-    )
 
     result = service.execute("Continue")
     program = service.backlog.get_program(result["program_id"])

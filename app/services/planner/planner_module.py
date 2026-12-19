@@ -48,6 +48,15 @@ class PlannerModule(
 
         parsed = CommandParserService().parse(state.user_input)
         capability = parsed.get("capability") if parsed.get("success") is True else None
+        if capability is None:
+            meta = getattr(getattr(state, "execution_context", None), "metadata", None)
+            operation = meta.get("operation") if isinstance(meta, dict) else None
+            operation_plans = {
+                "image.analyze": "image_analysis",
+                "image.analyze_artifact": "image_artifact_analysis",
+                "plugin.execute": "plugin_execution",
+            }
+            capability = operation_plans.get(operation)
         state.planner = (
             self.service.analyze(
 

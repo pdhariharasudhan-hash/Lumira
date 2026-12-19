@@ -111,3 +111,20 @@ Last source HEAD before this checkpoint: 3244655c364291975d4f3c06c8f50fd8f682ce9
 ### Preservation and Git policy
 
 The pre-existing modified user runtime JSON files and untracked owner data remain excluded from staging. No GitHub push was made. The prior installation and desktop shortcut were not changed. Create a local source checkpoint only from an explicit allowlist of source/docs/tests; never stage the user's data stores, probes, snapshots, generated reports, or AGENTS.md.
+
+
+## 2026-12-19 — Master Build, Sibling Branch Reconciliation & Live Verification
+
+- **Repository & Branch:** `E:\Hari\personal_ai_core` on `codex/w02-mediator-next`.
+- **Rollback checkpoint:** `backup/pre-master-integration-20261219` created at `d85c8d9`.
+- **Merged sibling branches (zero conflicts):**
+  - `codex/lumira-voice-ui-parallel` (`c33e4b0` -> merge `48535cb`): local voice & image previews, offline game/productivity/research/document workflows, confirmed desktop/local release results, desktop workflow hardening, calendar/audit metadata validation, optional `llama.cpp` adapter docs, Unicode memory search, and research routing.
+  - `codex/lumira-builder-session-20261219` (`eafdec0` -> merge `f422433`): workflow worker exception sanitization, terminate/kill escalation, exit confirmation, cancellation race handling, and unified RAM-aware `local_execution_gate.py` with fail-closed worker quarantine across `AgentManager` and `WorkflowEngine`.
+- **Real defects discovered and fixed:**
+  1. `tests/test_local_development_worker.py` contained pasted Markdown (`OPEN_SOURCE_INTEGRATION_DECISIONS.md`) instead of Python tests -> replaced with 3 real tests covering `LocalDevelopmentStateStore`, `FeatureMatrixQueueSeeder`, and `LocalGitCheckpointService` (worktree isolation, private-path exclusion, checkpoint commit, rollback).
+  2. `lumira_desktop` TypeScript build failed with 4 errors in `AutonomousDevelopmentPanel.tsx` and `AutonomousDevelopmentPanel.test.tsx`, plus 1 Oxlint warning in `ProviderDiagnosticsPanel.tsx` -> fixed cleanly (`0 warnings, 0 errors`; Vite build exited `0` in 606ms).
+  3. `DevelopmentTaskPlanner.create_or_resume_program()` skipped the latest completed program when a follow-up audit had `completion_ready=False`, returning `no_verified_work_items` instead of `final_audit_incomplete` -> patched while preserving empty-audit completion semantics.
+  4. `tests/test_development_backlog.py` was not updated with a fake sandbox provider after `d85c8d9` added the fail-closed OS sandbox gate -> added `_FakeSandboxProvider` strictly inside those unit tests without weakening production guards.
+  5. **Production HTTP 409 regression:** `ConstraintModule`, `PlannerModule`, `PlannerService`, and `PlanRegistry` ignored `metadata={"operation": ...}` for `image.analyze`, `image.analyze_artifact`, and `plugin.execute`, demanding a programming language/framework and rejecting all real requests -> added explicit non-coding operation handling and registered bounded plans while preserving all 10 Brain stages and downstream authorization/policy/sandbox checks.
+- **New/updated required root documentation:** `LUMIRA_ARCHITECTURE.md`, `LUMIRA_KNOWN_ISSUES.md`, `OPEN_SOURCE_COMPONENTS.md`, `LUMIRA_RELEASE_CHECKLIST.md`, `LUMIRA_PROGRESS.md`, `LUMIRA_TEST_REPORT.md`, `LUMIRA_FEATURE_MATRIX.md`.
+- **Remaining blockers preserved honestly:** Windows Sandbox host-memory gate (`windows_sandbox_host_memory_low`: 1.51–2.48 GiB free < 3.00 GiB required), stale packaged executables (`2026-12-03`) & shortcut (`2026-11-10`), remaining non-coding Brain operation audit (`image.generate`, `web.fetch`, `electronics.*`, `voice.transcribe`, `goals.list`), live multilingual/voice/hardware acceptance, and full 14-module V1.0 weighted score calculation.

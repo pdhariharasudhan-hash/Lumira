@@ -39,6 +39,9 @@ class PlanRegistry:
             "technical_research": ["validate_research_request", "authorize_provider", "retrieve_sources", "validate_evidence"],
             "knowledge_retrieval": ["validate_research_request", "retrieve_saved_knowledge", "validate_evidence"],
             "comparison": ["validate_research_request", "retrieve_sources", "compare_evidence"],
+            "image_analysis": ["validate_image_request", "authorize_provider", "analyze_image"],
+            "image_artifact_analysis": ["validate_artifact_request", "authorize_provider", "analyze_image"],
+            "plugin_execution": ["validate_plugin_policy", "authorize_plugin_permissions", "execute_plugin_sandbox"],
             "search": [
                 "search"
             ]

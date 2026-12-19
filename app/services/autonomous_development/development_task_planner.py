@@ -71,6 +71,14 @@ class DevelopmentTaskPlanner:
 
         tasks = self.plan(goal, audit)
         if not tasks:
+            latest = self.backlog.latest_program()
+            if (
+                latest is not None
+                and latest.get("tasks")
+                and isinstance(audit, dict)
+                and audit.get("completion_ready") is not True
+            ):
+                return self.backlog.update_audit(latest["program_id"], audit)
             empty_program = self.backlog.create_program(
                 goal,
                 [],

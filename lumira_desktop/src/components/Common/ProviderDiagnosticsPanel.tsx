@@ -66,7 +66,11 @@ export function ProviderDiagnosticsPanel() {
     }
   }
 
-  useEffect(() => { void refresh(); return () => { generation.current++; }; }, []);
+  useEffect(() => {
+    const gen = generation;
+    void refresh();
+    return () => { gen.current++; };
+  }, []);
 
   const names = Object.keys(providers).sort((left, right) => left.localeCompare(right));
   const registeredCount = names.filter((name) => providers[name].registered).length;

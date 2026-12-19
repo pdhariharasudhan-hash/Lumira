@@ -78,3 +78,27 @@ Not run: full application test in Sandbox, real model inference, complete detach
 - These host-side test runs are diagnostics only and do not count as the project's required disposable-Windows-Sandbox behavioral acceptance.
 - No real model inference, managed Ollama startup/shutdown, Sandbox guest, packaged Electron launch or installer verification was performed.
 - Host memory at the latest probe: approximately 7.7 GiB total and 1.34 GiB free; Sandbox remains blocked below the 3-GiB requirement.
+
+
+## 2026-12-19 — Master Integration & Verification Run
+
+| Check | Command / method | Result |
+|---|---|---|
+| Sibling branch merges | `git merge --no-ff codex/lumira-voice-ui-parallel` + `codex/lumira-builder-session-20261219` | PASS — zero conflicts (`48535cb`, `f422433`) |
+| Python AST scan | `ast.parse` across `app/` and `tests/` | PASS — 828 scanned, 0 syntax errors, 2 ACL-blocked `__init__.py` (`app\services\response\__init__.py`, `app\services\search\__init__.py`) |
+| Desktop runtime tests | `npm --prefix lumira_desktop run test:runtime` | PASS — 9/9 passed (1.13s) |
+| Desktop API proxy tests | `node --test lumira_desktop/electron-api-proxy.node.cjs` | PASS — 4/4 passed (0.85s) |
+| Desktop lint | `npm --prefix lumira_desktop run lint` | PASS — 0 warnings, 0 errors (160 files, 78ms) |
+| Desktop production build | `npm --prefix lumira_desktop run build` (`tsc -b && vite build`) | PASS — exit 0 (606ms; 19 split chunks; `index-*.js` 658.59 kB warning) |
+| Desktop Vitest (merged/fixed suites) | `npx vitest run --maxWorkers=1` (10 files incl. `AutonomousDevelopmentPanel`, `DesktopReliabilityExpansion`, `DesktopWorkflowExpansion`, `MultimodalPreview`, `GameStudio`) | PASS — 10/10 files, 44/44 tests passed (22.27s) |
+| Local dev worker tests (repaired) | `pytest -q tests/test_local_development_worker.py` | PASS — 3/3 passed (24.51s) |
+| Merged backend suite (initial) | 16 modules (excl. corrupt worker test) | 209 passed, 1 skipped, 5 failed (all 5 in `test_development_backlog.py` due to missing fake sandbox fixture after `d85c8d9`) |
+| Core subsystem backend suite (initial) | 24 modules | 236 passed, 2 skipped, 7 failed (1 in `test_plugin_registry.py`, 6 in `test_image_understanding.py` — caught real Brain 409 regression) |
+| Final targeted fix verification | `pytest -q tests/test_plugin_registry.py tests/test_image_understanding.py tests/test_development_backlog.py tests/test_development_backlog_api.py tests/test_main_brain_authority_routes.py tests/test_specialized_route_authority.py tests/test_pipeline_guard.py tests/test_lumira_core_brain.py` | PASS — **89/89 passed** (30.96s) |
+| Live FastAPI backend smoke | `uvicorn app.main:app --host 127.0.0.1 --port 8000` | PASS — `/health`, `/ai-mode`, `/core/features`, `/resources/runtime`, `/plugins`, `/artifacts/stats`, `/projects`, `/capabilities/phase-zero`, `/development/local-worker/status` all returned HTTP 200 |
+| Live security & route probes | `TestClient(app)` | PASS — untrusted `Origin: https://evil.example` on `/ai-mode` -> **403**; trusted `Origin: http://127.0.0.1:5000` -> **200**; `/images/analyze` bad base64 -> **422**; `/resources/runtime` `local_execution` gate reports `max_concurrent: 1, resource_pressure: constrained` |
+| Live Ollama API probe | `GET http://127.0.0.1:11434/api/tags` | PASS — `qwen2.5-coder:3b` (1.93 GB), `moondream:latest` (1.74 GB) reachable |
+| Live Windows Sandbox readiness | `WindowsSandboxProvider().status()` | BLOCKED — `windows_sandbox_host_memory_low` (1.51–2.48 GiB free < 3.00 GiB required) |
+| Packaged Electron build check | `Get-Item` metadata | STALE — `win-unpacked\Lumira.exe` & `Lumira Setup 1.0.0.exe` dated 2026-12-03; `Desktop\Lumira.lnk` points to `acceptance-install-20261110\Lumira.exe` (2026-11-10) |
+
+Note: Host-side pytest/Vitest/HTTP runs verify merged functionality and bug fixes, but under repository evidence policy they do **not** replace Windows Sandbox isolation acceptance, live model/voice/hardware acceptance, or fresh NSIS installer verification.

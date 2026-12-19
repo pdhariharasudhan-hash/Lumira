@@ -187,3 +187,14 @@ A mocked provider test does not verify a live provider. A route test does not ve
 3. Complete the real production-route sandbox journey and verify filesystem/network/resource/cleanup boundaries before enabling terminal execution.
 4. Run focused V11 game, desktop UI, backend and integration acceptance in their prescribed isolated environments.
 5. Continue through provider, voice, multilingual, office-file, packaged-app and 8-GB resource acceptance; update criterion statuses only with evidence.
+
+
+## 2026-12-19 — Reconciliation Update (No Unverified Score Promotion)
+
+- Both sibling branches (`codex/lumira-voice-ui-parallel` and `codex/lumira-builder-session-20261219`) are now merged into `codex/w02-mediator-next`.
+- Legacy phase-zero inventory queried live at `GET /capabilities/phase-zero`: **88/99 VERIFIED, 11 BLOCKED** (`88.89%` scoped legacy count).
+- **V1.0 14-module weighted score remains NOT YET COMPUTED** pending Windows Sandbox isolation acceptance (currently blocked at `1.51–2.48 GiB` free < `3.00 GiB` required), live model/multilingual/voice/hardware acceptance, and fresh Electron installer repackaging.
+- Concrete progress verified on host in this session:
+  - **M01 / M09 / M13:** Main Brain authorization bug fixed for `image.analyze`, `image.analyze_artifact`, and `plugin.execute` (`89/89` targeted tests passed; live `/images/analyze` returns `422` on invalid input instead of false `409`).
+  - **M03 / M06 / M12:** Unified RAM-aware `local_execution_gate.py` live and reporting `max_concurrent: 1, resource_pressure: constrained`; workflow worker cleanup/sanitization merged; `tests/test_local_development_worker.py` repaired (`3/3` passed); `DevelopmentTaskPlanner` resume/incomplete-audit bug fixed.
+  - **M11:** Desktop lint (`0 warnings, 0 errors`), runtime tests (`9/9`), API proxy tests (`4/4`), production build (`tsc -b && vite build`, exit `0`), and 10 merged Vitest files (`44/44`) passed.

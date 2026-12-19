@@ -63,7 +63,7 @@ describe("AutonomousDevelopmentPanel", () => {
     });
     render(<AutonomousDevelopmentPanel />);
 
-    const auditButton = await screen.findByRole("button", {name: "Audit repository"});
+    const auditButton = await screen.findByRole("button", {name: "Audit repository"}) as HTMLButtonElement;
     await waitFor(() => expect(auditButton.disabled).toBe(false));
     fireEvent.click(auditButton);
     expect(await screen.findByText((_, element) => element?.textContent === "42 files inspected")).toBeTruthy();
@@ -112,7 +112,7 @@ describe("AutonomousDevelopmentPanel", () => {
     fireEvent.change(screen.getByLabelText("Development objective"), {
       target: {value: "Create a development panel"},
     });
-    const planButton = await screen.findByRole("button", {name: "Create development plan"});
+    const planButton = await screen.findByRole("button", {name: "Create development plan"}) as HTMLButtonElement;
     await waitFor(() => expect(planButton.disabled).toBe(false));
     fireEvent.click(planButton);
 

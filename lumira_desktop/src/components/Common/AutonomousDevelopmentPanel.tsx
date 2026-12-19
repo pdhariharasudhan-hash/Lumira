@@ -291,7 +291,7 @@ export function AutonomousDevelopmentPanel() {
         {workerActive && workerState !== "paused" && <button className="secondary-action" type="button" disabled={busy !== null} onClick={() => void controlLocalWorker("pause")}>PAUSE</button>}
         {["paused", "crashed", "failed"].includes(workerState) && <button className="secondary-action" type="button" disabled={busy !== null} onClick={() => void controlLocalWorker("resume")}>RESUME</button>}
         {(workerActive || workerState === "crashed") && <button className="secondary-action" type="button" disabled={busy !== null} onClick={() => void controlLocalWorker("stop")}>STOP</button>}
-        {["paused", "crashed", "stopped", "failed", "completed", "deadline_reached"].includes(workerState) && worker.base_commit && worker.last_checkpoint && worker.last_checkpoint !== worker.base_commit && <button className="secondary-action" type="button" disabled={busy !== null} onClick={() => void rollbackLocalWorker()}>ROLL BACK LAST CHECKPOINT</button>}
+        {["paused", "crashed", "stopped", "failed", "completed", "deadline_reached"].includes(workerState) && Boolean(stringValue(worker.base_commit)) && Boolean(stringValue(worker.last_checkpoint)) && worker.last_checkpoint !== worker.base_commit && <button className="secondary-action" type="button" disabled={busy !== null} onClick={() => void rollbackLocalWorker()}>ROLL BACK LAST CHECKPOINT</button>}
       </div>
       <small>Each run edits a dedicated local Git worktree/branch, never the owner's primary working tree. Queue and checkpoints are persisted locally. The worker only edits or runs project code when code.execute permission is granted, Main Brain authorizes the specific task, host resource pressure is normal and the real Windows Sandbox reports ready. No host-side fallback is enabled.</small>
       {workerEvents.length > 0 && <details>
@@ -322,7 +322,7 @@ export function AutonomousDevelopmentPanel() {
       </button>
     </div>
 
-    {program.program_id && <section className="memory-results">
+    {Boolean(stringValue(program.program_id)) && <section className="memory-results">
       <h4>Active development program</h4>
       <p>{stringValue(program.goal)}</p>
       <div className="metric-strip">
@@ -343,7 +343,7 @@ export function AutonomousDevelopmentPanel() {
           </article>;
         })}
       </div>}
-      {status?.execution_available === true && task.task_id
+      {status?.execution_available === true && Boolean(stringValue(task.task_id))
         ? <div className="entity-actions">
             <span>Next ready: {stringValue(task.objective)}</span>
             <button className="primary-action" type="button" disabled={busy !== null} onClick={() => void executeNext()}>
