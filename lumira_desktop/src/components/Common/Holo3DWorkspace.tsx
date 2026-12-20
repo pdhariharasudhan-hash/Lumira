@@ -43,6 +43,10 @@ export function Holo3DWorkspace() {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [drawingUrl, setDrawingUrl] = useState("");
+	const [importFormat, setImportFormat] = useState<"obj" | "stl">("obj");
+	const [importText, setImportText] = useState("");
+	const [voiceOn, setVoiceOn] = useState(false);
+	const recognitionRef = useRef<{ stop: () => void } | null>(null);
 	const drag = useRef<{ x: number; y: number; pan: boolean } | null>(null);
 
 	useEffect(() => {
@@ -115,6 +119,56 @@ export function Holo3DWorkspace() {
 		} finally {
 			setBusy(false);
 		}
+	}
+
+	async function importModel() {
+		if (busy || !importText.trim()) return;
+		setBusy(true);
+		setError("");
+		setSelected(null);
+		try {
+			const result = await api.v9Creation("/import", "POST", { format: importFormat, content: importText });
+			const part = meshToPart("imported", `imported ${importFormat.toUpperCase()}`, result, [0, 0, 0], [0, 0, 1]);
+			if (!part) throw new Error("Imported mesh could not be rendered.");
+			setParts([part]);
+			setVolume(typeof result.volume === "number" ? result.volume : null);
+		} catch (exc) {
+			setError(exc instanceof Error ? exc.message : "Import failed.");
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	function toggleVoice() {
+		const w = window as unknown as { SpeechRecognition?: new () => { lang: string; interimResults: boolean; onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void }; webkitSpeechRecognition?: new () => never };
+		const Ctor = w.SpeechRecognition ?? (w.webkitSpeechRecognition as never);
+		if (!Ctor) { setError("Voice recognition is not available in this environment."); return; }
+		if (voiceOn) {
+			recognitionRef.current?.stop();
+			setVoiceOn(false);
+			return;
+		}
+		const rec = new Ctor();
+		rec.lang = "en-US";
+		rec.interimResults = false;
+		rec.onresult = (e) => {
+			const text = e.results?.[0]?.[0]?.transcript?.toLowerCase() ?? "";
+			setCamera((c) => {
+				if (text.includes("left")) return { ...c, yaw: c.yaw - 15 };
+				if (text.includes("right")) return { ...c, yaw: c.yaw + 15 };
+				if (text.includes("up")) return { ...c, pitch: Math.min(85, c.pitch + 15) };
+				if (text.includes("down")) return { ...c, pitch: Math.max(-85, c.pitch - 15) };
+				if (text.includes("zoom in")) return { ...c, zoom: Math.min(220, c.zoom + 20) };
+				if (text.includes("zoom out")) return { ...c, zoom: Math.max(45, c.zoom - 20) };
+				return c;
+			});
+			if (text.includes("explode")) setExplode((v) => (v > 0 ? 0 : 60));
+			if (text.includes("reset")) { setCamera(DEFAULT_CAMERA); setExplode(0); }
+		};
+		rec.onend = () => setVoiceOn(false);
+		recognitionRef.current = rec;
+		rec.start();
+		setVoiceOn(true);
 	}
 
 	const size = useMemo(() => {
@@ -211,6 +265,31 @@ export function Holo3DWorkspace() {
 				<button disabled={!valid} onClick={() => void preview()}>Build 3D preview</button>
 				<button disabled={!valid} onClick={() => void exportDrawing()}>Export SVG technical drawing</button>
 				{drawingUrl && <a href={drawingUrl} target="_blank" rel="noreferrer">Open drawing artifact</a>}
+				<button onClick={toggleVoice}>{voiceOn ? "Stop voice commands" : "Voice commands"}</button>
+
+				<details>
+					<summary>Import OBJ / ASCII STL model</summary>
+					<label>Format<select value={importFormat} onChange={(e) => setImportFormat(e.target.value as "obj" | "stl")}>
+						<option value="obj">OBJ</option>
+						<option value="stl">ASCII STL</option>
+					</select></label>
+					<label>Or load file<input type="file" accept=".obj,.stl" onChange={(e) => {
+						const file = e.target.files?.[0];
+						if (!file) return;
+						if (file.name.toLowerCase().endsWith(".stl")) setImportFormat("stl");
+						void file.text().then(setImportText).catch(() => setError("Could not read file."));
+					}} /></label>
+					<textarea
+						aria-label="Model file content"
+						rows={6}
+						style={{ width: "100%" }}
+						placeholder="Paste OBJ or ASCII STL content here"
+						value={importText}
+						onChange={(e) => setImportText(e.target.value)}
+					/>
+					<button disabled={busy || !importText.trim()} onClick={() => void importModel()}>Import and preview</button>
+					<p role="note">Imported meshes are validated for closed oriented topology. Project-linked storage and revision history for imports are not yet implemented.</p>
+				</details>
 
 				{parts.length > 0 && <>
 					<label>Display mode<select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as "standard" | "cinematic")}>

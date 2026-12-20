@@ -314,3 +314,119 @@ def svg_plot(result, width=640, height=360):
         "</svg>",
     ]
     return "\n".join(svg) + "\n"
+
+
+def rlc_transient(params):
+    """Series RLC step response to a DC voltage source.
+    Analytic solution for underdamped/critically damped/overdamped cases.
+    Assumptions: zero initial current/charge, ideal L/C/R, series circuit,
+    step at t=0. capacitor_voltage trace returned."""
+    r = _num(params, "resistance", 0.0, 1e9)
+    l = _num(params, "inductance", 1e-9, 1e6)
+    c = _num(params, "capacitance", 1e-15, 1)
+    vs = _num(params, "source_voltage", 0.001, 1e6)
+    duration = _num(params, "duration", 1e-6, 1e6, None) if "duration" in params else None
+    alpha = r / (2 * l)
+    omega0 = 1 / math.sqrt(l * c)
+    zeta = alpha / omega0
+    if duration is None:
+        duration = min(10 / max(alpha, 1e-12), 10 * 2 * math.pi / omega0)
+    duration = min(duration, 1e6)
+
+    def vc(t):
+        if zeta < 1:
+            wd = omega0 * math.sqrt(1 - zeta * zeta)
+            return vs * (1 - math.exp(-alpha * t) * (math.cos(wd * t) + alpha / wd * math.sin(wd * t)))
+        if abs(zeta - 1) < 1e-9:
+            return vs * (1 - math.exp(-alpha * t) * (1 + alpha * t))
+        s = math.sqrt(zeta * zeta - 1)
+        r1, r2 = -alpha + alpha * s, -alpha - alpha * s
+        return vs * (1 - (r2 * math.exp(r1 * t) - r1 * math.exp(r2 * t)) / (r2 - r1))
+
+    ts = _series(0, duration, 60)
+    trace = [[round(t, 9), round(vc(t), 9)] for t in ts]
+    regime = "underdamped" if zeta < 1 else ("critically_damped" if abs(zeta - 1) < 1e-9 else "overdamped")
+    out = {"kind": "rlc_transient", "damping_ratio": round(zeta, 6), "regime": regime,
+           "alpha": round(alpha, 9), "omega0_rad_s": round(omega0, 6),
+           "trace": trace, "assumptions": "series RLC, ideal components, zero initial state, DC step",
+           "units": {"t": "s", "v": "V"}}
+    if regime == "underdamped":
+        wd = omega0 * math.sqrt(1 - zeta * zeta)
+        overshoot = math.exp(-math.pi * zeta / math.sqrt(1 - zeta * zeta)) if zeta > 0 else 1.0
+        out["damped_frequency_rad_s"] = round(wd, 6)
+        out["overshoot_fraction"] = round(overshoot, 6)
+    return out
+
+
+def ac_impedance(params):
+    """Series RLC AC impedance at a single frequency (steady-state phasor).
+    Assumptions: linear components, sinusoidal steady state, series circuit.
+    Returns magnitude, phase, real/imag parts; resonance info when applicable."""
+    r = _num(params, "resistance", 0, 1e9)
+    l = _num(params, "inductance", 0, 1e6, 0)
+    c = _num(params, "capacitance", 0, 1, 0)
+    freq = _num(params, "frequency_hz", 0.000001, 1e9)
+    if l == 0 and c == 0:
+        raise ValueError("provide inductance and/or capacitance")
+    w = 2 * math.pi * freq
+    xl = w * l
+    xc = 1 / (w * c) if c > 0 else 0.0
+    z_real = r
+    z_imag = xl - xc
+    mag = math.hypot(z_real, z_imag)
+    phase = math.degrees(math.atan2(z_imag, z_real)) if mag else 0.0
+    out = {"kind": "ac_impedance", "frequency_hz": freq,
+           "impedance_ohm": round(mag, 6), "phase_deg": round(phase, 4),
+           "resistive_ohm": r, "inductive_reactance_ohm": round(xl, 6),
+           "capacitive_reactance_ohm": round(xc, 6),
+           "assumptions": "series RLC, sinusoidal steady state, ideal components"}
+    if l > 0 and c > 0:
+        f_res = 1 / (2 * math.pi * math.sqrt(l * c))
+        q = (1 / r) * math.sqrt(l / c) if r > 0 else None
+        out["resonant_frequency_hz"] = round(f_res, 6)
+        out["quality_factor"] = round(q, 6) if q is not None else None
+        out["note"] = "at resonance XL=XC; impedance is purely resistive" if abs(freq - f_res) / f_res < 0.01 else None
+    return {kind: v for kind, v in out.items() if v is not None}
+
+
+SIMULATORS.update({"rlc_transient": rlc_transient, "ac_impedance": ac_impedance})
+
+
+def ac_sweep(params):
+    """Frequency sweep of series RLC impedance magnitude (and phase).
+    Deterministic log/linear spaced points; same assumptions as ac_impedance."""
+    r = _num(params, "resistance", 0, 1e9)
+    l = _num(params, "inductance", 0, 1e6, 0)
+    c = _num(params, "capacitance", 0, 1, 0)
+    f_start = _num(params, "f_start_hz", 0.000001, 1e9)
+    f_stop = _num(params, "f_stop_hz", 0.000001, 1e9)
+    points_n = params.get("points", 50)
+    if isinstance(points_n, bool) or not isinstance(points_n, int) or not 2 <= points_n <= 500:
+        raise ValueError("points must be an integer 2-500")
+    if f_stop <= f_start:
+        raise ValueError("f_stop_hz must exceed f_start_hz")
+    if l == 0 and c == 0:
+        raise ValueError("provide inductance and/or capacitance")
+    log_sweep = params.get("log", True)
+    if not isinstance(log_sweep, bool):
+        raise ValueError("log must be a boolean")
+    ratio = math.log(f_stop / f_start) if log_sweep else None
+    sweep = []
+    for i in range(points_n):
+        frac = i / (points_n - 1)
+        f = f_start * math.exp(ratio * frac) if log_sweep else f_start + (f_stop - f_start) * frac
+        w = 2 * math.pi * f
+        xl = w * l
+        xc = 1 / (w * c) if c > 0 else 0.0
+        mag = math.hypot(r, xl - xc)
+        phase = math.degrees(math.atan2(xl - xc, r)) if mag else 0.0
+        sweep.append([round(f, 6), round(mag, 6), round(phase, 4)])
+    out = {"kind": "ac_sweep", "sweep": sweep, "points": points_n,
+           "frequency_range_hz": [f_start, f_stop], "spacing": "log" if log_sweep else "linear",
+           "assumptions": "series RLC, sinusoidal steady state, ideal components"}
+    if l > 0 and c > 0:
+        out["resonant_frequency_hz"] = round(1 / (2 * math.pi * math.sqrt(l * c)), 6)
+    return out
+
+
+SIMULATORS["ac_sweep"] = ac_sweep

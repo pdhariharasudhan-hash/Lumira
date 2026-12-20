@@ -315,3 +315,159 @@ def print_check(source):
             "warnings": warnings, "closed_mesh": True,
             "scope": "Geometric checks only; slicing, materials, tolerances and "
                      "manufacturing suitability require a slicer and review."}
+
+
+def interference(parts):
+    """Conservative axis-aligned bounding-box interference report between
+    assembly parts. AABB overlap is necessary but NOT sufficient for real
+    interference — curved/rotated parts need mesh-level checks. Honest scope."""
+    if not isinstance(parts, (list, tuple)) or not 1 <= len(parts) <= MAX_PARTS:
+        raise ValueError("Assembly requires 1 to 8 parts")
+    boxes = []
+    for index, part in enumerate(parts):
+        shape, dims, offset = _check_part(part)
+        m = mesh(shape, *dims)
+        b = _bounds(m["vertices"])
+        boxes.append({
+            "index": index, "shape": shape,
+            "min": [b["min"][k] + offset[k] for k in range(3)],
+            "max": [b["max"][k] + offset[k] for k in range(3)],
+        })
+    pairs = []
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            a, b = boxes[i], boxes[j]
+            overlap = [max(0.0, min(a["max"][k], b["max"][k]) - max(a["min"][k], b["min"][k]))
+                       for k in range(3)]
+            volume = overlap[0] * overlap[1] * overlap[2]
+            if volume > 0:
+                pairs.append({"parts": [i, j], "shapes": [a["shape"], b["shape"]],
+                              "overlap_axes": [round(o, 6) for o in overlap],
+                              "bbox_overlap_volume": round(volume, 6)})
+    return {"success": True, "kind": "interference_check", "part_count": len(boxes),
+            "interfering_pairs": pairs, "interference_detected": bool(pairs),
+            "scope": "Axis-aligned bounding-box overlap only; false positives possible "
+                     "for curved or nested parts. Not a collision-detection proof."}
+
+
+def save_import(content, filename="imported_model", fmt="obj"):
+    """Persist imported CAD content as an artifact for project linking."""
+    if fmt not in ("obj", "stl"):
+        raise ValueError("format must be obj or stl")
+    safe = "".join(c if c.isalnum() or c in "-_ ." else "_" for c in filename)[:80] or "imported_model"
+    artifact = ArtifactManagerService().create_artifact("exports", content,
+                                                      f"lumira_{safe}", fmt)
+    return {"success": True, "artifact": artifact, "filename": safe + "." + fmt,
+            "scope": "Stored import for project linking; re-import to re-validate."}
+
+
+def _point_in_mesh(point, vertices, faces):
+    """Ray-casting point-in-polyhedron: +X ray vs each triangle (Moller-Trumbore).
+    Deterministic; used for sampled mesh-level interference checks."""
+    px, py, pz = point
+    crossings = 0
+    for face in faces:
+        idx = [face[k] - 1 for k in range(len(face))]
+        for i in range(1, len(idx) - 1):
+            a = vertices[idx[0]]
+            b = vertices[idx[i]]
+            c = vertices[idx[i + 1]]
+            e1 = [b[k] - a[k] for k in range(3)]
+            e2 = [c[k] - a[k] for k in range(3)]
+            pvec = [0.0, -e2[2], e2[1]]  # dir(1,0,0) x e2
+            det = sum(e1[k] * pvec[k] for k in range(3))
+            if abs(det) < 1e-12:
+                continue
+            inv = 1.0 / det
+            tvec = [px - a[0], py - a[1], pz - a[2]]
+            u = sum(tvec[k] * pvec[k] for k in range(3)) * inv
+            if u < -1e-9 or u > 1 + 1e-9:
+                continue
+            qvec = [tvec[1] * e1[2] - tvec[2] * e1[1],
+                    tvec[2] * e1[0] - tvec[0] * e1[2],
+                    tvec[0] * e1[1] - tvec[1] * e1[0]]
+            v = qvec[0] * inv  # dir . qvec = qvec[0] since dir=(1,0,0)
+            if v < -1e-9 or u + v > 1 + 1e-9:
+                continue
+            t = sum(e2[k] * qvec[k] for k in range(3)) * inv
+            if t > 1e-9:
+                crossings += 1
+    return crossings % 2 == 1
+
+
+def interference_mesh(parts, samples=3):
+    """Mesh-level interference: tests whether sampled vertices of each part lie
+    inside another part's closed mesh (point-in-polyhedron). Sampling is
+    deterministic (grid over bounding box); misses thin features — reported
+    honestly. Falls back to reporting AABB pairs as 'possible'."""
+    if not isinstance(parts, (list, tuple)) or not 1 <= len(parts) <= MAX_PARTS:
+        raise ValueError("Assembly requires 1 to 8 parts")
+    meshes = []
+    for index, part in enumerate(parts):
+        shape, dims, offset = _check_part(part)
+        m = mesh(shape, *dims)
+        off = offset
+        verts = [[v[0] + off[0], v[1] + off[1], v[2] + off[2]] for v in m["vertices"]]
+        faces = [[v + 0 for v in f] for f in m["faces"]]
+        meshes.append({"index": index, "shape": shape, "vertices": verts,
+                       "faces": faces, "bounds": _bounds(verts)})
+    hits = []
+    possible = []
+    for i in range(len(meshes)):
+        for j in range(len(meshes)):
+            if i == j:
+                continue
+            a, b = meshes[i], meshes[j]
+            ab, bb = a["bounds"], b["bounds"]
+            # quick AABB reject
+            if any(ab["max"][k] <= bb["min"][k] or ab["min"][k] >= bb["max"][k] for k in range(3)):
+                continue
+            # sample vertices of a inside b's mesh
+            inside = 0
+            tested = 0
+            for v in a["vertices"][:: max(1, len(a["vertices"]) // 200)]:
+                tested += 1
+                if _point_in_mesh(v, b["vertices"], b["faces"]):
+                    inside += 1
+            if inside:
+                hits.append({"part_inside": i, "container": j,
+                             "vertices_inside": inside, "vertices_tested": tested})
+            elif tested:
+                possible.append({"parts": [i, j]})
+    return {"success": True, "kind": "mesh_interference", "confirmed_intersections": hits,
+            "possible_overlaps": possible, "interference_detected": bool(hits or possible),
+            "scope": "Point-in-polyhedron on sampled vertices; detects containment, "
+                     "may miss edge/face crossings without contained vertices."}
+
+
+def design_template(name, params=None):
+    """Parametric engineering templates built from verified primitives.
+    Deterministic geometry — real assemblies, not placeholders."""
+    params = params or {}
+    if name == "motor_mount":
+        # base plate + 4 standoff cylinders + center boss (abstract units 1-30)
+        w = int(params.get("width", 24)); d = int(params.get("depth", 24)); t = int(params.get("thickness", 4))
+        hole = int(params.get("hole_spacing", 18)); sh = int(params.get("standoff_height", 8))
+        r = int(params.get("boss_radius", 6))
+        parts = [
+            {"shape": "cuboid", "width": w, "depth": d, "height": t, "offset": [0, 0, 0]},
+            {"shape": "cylinder", "width": int(r * 2), "depth": int(r * 2), "height": sh, "offset": [w // 2 - r, d // 2 - r, t]},
+        ]
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                parts.append({"shape": "cylinder", "width": 6, "depth": 6, "height": sh,
+                              "offset": [int(w / 2 + sx * hole / 2) - 3,
+                                         int(d / 2 + sy * hole / 2) - 3, t]})
+        return {"success": True, "kind": "design_template", "template": name, "parts": parts,
+                "scope": "Plate + standoffs layout; holes are implied by spacing, "
+                         "not boolean-cut. Verify mechanically before use."}
+    if name == "l_bracket":
+        w = int(params.get("width", 24)); d = int(params.get("depth", 16)); h = int(params.get("height", 20)); t = int(params.get("thickness", 3))
+        parts = [
+            {"shape": "cuboid", "width": w, "depth": d, "height": t, "offset": [0, 0, 0]},
+            {"shape": "cuboid", "width": t, "depth": d, "height": h, "offset": [0, 0, t]},
+        ]
+        return {"success": True, "kind": "design_template", "template": name, "parts": parts,
+                "mates": [{"type": "coincident", "part": 1, "target": 0}],
+                "scope": "Two-plate L bracket; sharp internal corner, no fillets."}
+    raise ValueError("unsupported template; supported: motor_mount, l_bracket")

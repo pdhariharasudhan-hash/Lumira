@@ -157,3 +157,84 @@ def test_firmware():
         generate("esp32", {"led_pin": 99})
     with pytest.raises(ValueError):
         generate("arduino_due", {})
+
+
+def test_rlc_and_ac():
+    rlc = simulate("rlc_transient", {"resistance": 10, "inductance": 0.1,
+                                     "capacitance": 1e-6, "source_voltage": 5})
+    assert rlc["regime"] in ("underdamped", "critically_damped", "overdamped")
+    assert len(rlc["trace"]) == 60 and rlc["trace"][-1][1] > rlc["trace"][0][1]
+    ac = simulate("ac_impedance", {"resistance": 100, "inductance": 0.01,
+                                   "capacitance": 1e-6, "frequency_hz": 1591.55})
+    assert ac["resonant_frequency_hz"] == pytest.approx(1591.55, rel=0.01)
+    pure_r = simulate("ac_impedance", {"resistance": 50, "inductance": 0,
+                                       "capacitance": 1e-6, "frequency_hz": 1000})
+    assert math.isclose(pure_r["impedance_ohm"], math.hypot(50, 1 / (2 * math.pi * 1000 * 1e-6)), rel_tol=1e-6)
+    with pytest.raises(ValueError):
+        simulate("ac_impedance", {"resistance": 50, "inductance": 0, "capacitance": 0, "frequency_hz": 100})
+
+
+def test_interference_route(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    c = TestClient(app)
+    parts = [{"shape": "cuboid", "width": 4, "depth": 4, "height": 4, "offset": [0, 0, 0]},
+             {"shape": "cuboid", "width": 2, "depth": 2, "height": 2, "offset": [1, 1, 1]}]
+    r = c.post("/v9-creation/interference", json={"parts": parts})
+    assert r.status_code == 200, r.text
+    assert r.json()["interference_detected"] is True
+    clear = c.post("/v9-creation/interference", json={"parts": [
+        {"shape": "cuboid", "width": 2, "depth": 2, "height": 2, "offset": [0, 0, 0]},
+        {"shape": "cuboid", "width": 2, "depth": 2, "height": 2, "offset": [10, 0, 0]}]})
+    assert clear.json()["interference_detected"] is False
+
+
+def test_import_route(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    c = TestClient(app)
+    obj = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\n" + \
+          "\n".join(f"f {a} {b} {c} {d}" for a, b, c, d in
+                    [(4,3,2,1),(5,6,7,8),(1,2,6,5),(2,3,7,6),(3,4,8,7),(4,1,5,8)]) + "\n"
+    r = c.post("/v9-creation/import", json={"format": "obj", "content": obj})
+    assert r.status_code == 200, r.text
+    assert r.json()["vertex_count"] == 8
+    bad = c.post("/v9-creation/import", json={"format": "obj", "content": "v 0 0 0\n"})
+    assert bad.status_code in (200, 422)
+
+
+def test_ac_sweep_and_templates(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    sweep = simulate("ac_sweep", {"resistance": 100, "inductance": 0.01,
+                                  "capacitance": 1e-6, "f_start_hz": 100,
+                                  "f_stop_hz": 10000, "points": 20})
+    assert len(sweep["sweep"]) == 20 and sweep["resonant_frequency_hz"] == pytest.approx(1591.55, rel=0.01)
+    mags = [p[1] for p in sweep["sweep"]]
+    assert min(mags) < max(mags)  # impedance varies across sweep
+    c = TestClient(app)
+    d = c.post("/v9-creation/design", json={"template": "motor_mount", "params": {}})
+    assert d.status_code == 200, d.text
+    assert len(d.json()["parts"]) == 6
+    a = c.post("/v9-creation/assembly", json={"parts": d.json()["parts"]})
+    assert a.status_code == 200 and a.json()["part_count"] == 6
+    lb = c.post("/v9-creation/design", json={"template": "l_bracket"})
+    assert lb.status_code == 200
+    assert c.post("/v9-creation/design", json={"template": "nope"}).status_code in (200, 422)
+
+
+def test_mesh_interference_and_import_save(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    from app.services.artifacts.artifact_manager_service import ArtifactManagerService
+    nested = [{"shape": "cuboid", "width": 10, "depth": 10, "height": 10, "offset": [0, 0, 0]},
+              {"shape": "cuboid", "width": 4, "depth": 4, "height": 4, "offset": [3, 3, 3]}]
+    c = TestClient(app)
+    r = c.post("/v9-creation/interference-mesh", json={"parts": nested})
+    assert r.status_code == 200, r.text
+    assert r.json()["interference_detected"] is True
+    assert r.json()["confirmed_intersections"], "nested cube vertices should test inside"
+    obj = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\n" + \
+          "\n".join(f"f {a} {b} {cc} {dd}" for a, b, cc, dd in
+                    [(4,3,2,1),(5,6,7,8),(1,2,6,5),(2,3,7,6),(3,4,8,7),(4,1,5,8)]) + "\n"
+    s = c.post("/v9-creation/import", json={"format": "obj", "content": obj, "save": True, "name": "test_cube"})
+    assert s.status_code == 200, s.text
+    assert s.json()["saved"]["artifact"]["artifact_id"]
+    path = ArtifactManagerService().get_artifact_path(s.json()["saved"]["artifact"]["artifact_id"])
+    assert "v 0 0 0" in path.read_text()

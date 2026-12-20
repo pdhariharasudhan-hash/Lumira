@@ -48,6 +48,12 @@ class ImportRequest(BaseModel):
     model_config=ConfigDict(extra="forbid")
     format:Literal["obj","stl"]
     content:str=Field(min_length=1,max_length=50_000_000)
+    save:StrictBool=False
+    name:str|None=Field(default=None,max_length=100)
+class DesignRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    template:str=Field(min_length=1,max_length=40)
+    params:dict=Field(default_factory=dict,max_length=20)
 class PrintCheckRequest(BaseModel):
     model_config=ConfigDict(extra="forbid")
     mesh:dict|None=None
@@ -79,10 +85,27 @@ def simulate_plot(body:SimPlotRequest):
                 "generated_sha256":hashlib.sha256(content.encode("utf-8")).hexdigest(),
                 "result_summary":{k:result[k] for k in result if k not in ("trajectory","trace","displacement")}}
     return perform(go)
+@router.post("/interference")
+def interference_check(body:AssemblyRequest):
+    from app.services.creator.v9_cad_service import interference
+    return perform(lambda:interference([p.model_dump() for p in body.parts]))
 @router.post("/import")
 def cad_import(body:ImportRequest):
-    from app.services.creator.v9_cad_service import import_obj,import_stl
-    return perform(lambda:(import_obj if body.format=="obj" else import_stl)(body.content))
+    from app.services.creator.v9_cad_service import import_obj,import_stl,save_import
+    def go():
+        result=(import_obj if body.format=="obj" else import_stl)(body.content)
+        if body.save:
+            result["saved"]=save_import(body.content,body.name or "imported_model",body.format)
+        return result
+    return perform(go)
+@router.post("/design")
+def design_template(body:DesignRequest):
+    from app.services.creator.v9_cad_service import design_template as build
+    return perform(lambda:build(body.template,body.params))
+@router.post("/interference-mesh")
+def interference_mesh(body:AssemblyRequest):
+    from app.services.creator.v9_cad_service import interference_mesh as check
+    return perform(lambda:check([p.model_dump() for p in body.parts]))
 @router.post("/print-check")
 def print_check(body:PrintCheckRequest):
     from app.services.creator.v9_cad_service import print_check as check,assembly
