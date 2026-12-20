@@ -74,6 +74,24 @@ export function Holo3DWorkspace() {
 		return () => window.removeEventListener("keydown", onKey);
 	}, []);
 
+	useEffect(() => {
+		function onGesture(event: Event) {
+			const detail = (event as CustomEvent<{ gesture?: string }>).detail;
+			const gesture = detail?.gesture;
+			setCamera((c) => {
+				switch (gesture) {
+					case "pinch": return { ...c, zoom: Math.min(220, c.zoom + 12) };
+					case "fist": return { ...c, zoom: Math.max(45, c.zoom - 12) };
+					case "open_palm": return DEFAULT_CAMERA;
+					default: return c;
+				}
+			});
+			if (gesture === "point") setExplode((v) => (v > 0 ? 0 : 60));
+		}
+		window.addEventListener("lumira:gesture", onGesture);
+		return () => window.removeEventListener("lumira:gesture", onGesture);
+	}, []);
+
 	const valid = [width, depth, height].every((v) => Number.isInteger(v) && v >= 1 && v <= 30);
 
 	async function preview() {

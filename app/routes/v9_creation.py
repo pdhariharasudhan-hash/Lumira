@@ -245,3 +245,18 @@ def game_engine_modify(game_id:str,body:GameModifyRequest):
         result=generate(game["genre"],merged["params"])
         return {"success":True,"game_id":game_id,"revisions":merged["revisions"],"filename":result["filename"],"content_length":len(result["content"])}
     return perform(go)
+
+class StepExport(Shape):
+    confirmed:StrictBool
+class StepImport(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    content:str=Field(min_length=20,max_length=50_000_000)
+@router.post("/step-export")
+def step_export(body:StepExport):
+    if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
+    from app.services.creator.v9_step_service import export_step
+    return perform(lambda:export_step(body.model_dump()))
+@router.post("/step-import")
+def step_import(body:StepImport):
+    from app.services.creator.v9_step_service import import_step
+    return perform(lambda:import_step(body.content))

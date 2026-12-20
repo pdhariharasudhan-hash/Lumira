@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type JsonObject } from "../../api/client";
+import { HandTracker } from "../../gesture/handTracker";
 
 type CameraStatus = {
 	success?: boolean;
@@ -7,9 +8,6 @@ type CameraStatus = {
 	camera?: { capture?: string; note?: string };
 };
 
-function asObject(value: unknown): JsonObject {
-	return value && typeof value === "object" ? (value as JsonObject) : {};
-}
 function asString(value: unknown): string {
 	return typeof value === "string" ? value : "";
 }
@@ -17,6 +15,9 @@ function asString(value: unknown): string {
 export function CameraVisionPanel() {
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const streamRef = useRef<MediaStream | null>(null);
+	const trackerRef = useRef<HandTracker | null>(null);
+	const [gestureOn, setGestureOn] = useState(false);
+	const [gestureStatus, setGestureStatus] = useState("");
 	const [enabled, setEnabled] = useState(false);
 	const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
 	const [deviceId, setDeviceId] = useState("");
@@ -68,9 +69,38 @@ export function CameraVisionPanel() {
 	}, [refreshDevices]);
 
 	const stop = useCallback(() => {
+		trackerRef.current?.stop();
+		setGestureOn(false);
 		stopStream();
 		setEnabled(false);
 	}, [stopStream]);
+
+	const toggleGestures = useCallback(async () => {
+		const video = videoRef.current;
+		if (!video) return;
+		if (gestureOn) {
+			trackerRef.current?.stop();
+			setGestureOn(false);
+			setGestureStatus("Hand tracking off");
+			return;
+		}
+		setGestureStatus("Loading hand tracker…");
+		try {
+			const tracker = new HandTracker({
+				onGesture: (ev) => {
+					setGestureStatus(`${ev.gesture} (${Math.round(ev.confidence * 100)}%)`);
+					window.dispatchEvent(new CustomEvent("lumira:gesture", { detail: ev }));
+				},
+			});
+			await tracker.start(video);
+			trackerRef.current = tracker;
+			setGestureOn(true);
+			setGestureStatus("Hand tracking on — pinch, open palm, fist, point");
+		} catch (exc) {
+			setGestureStatus("");
+			setError(exc instanceof Error ? `Hand tracking unavailable: ${exc.message}` : "Hand tracking unavailable (model/WASM fetch failed)");
+		}
+	}, [gestureOn]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -129,12 +159,14 @@ export function CameraVisionPanel() {
 				</label>
 			)}
 			<video ref={videoRef} autoPlay playsInline muted style={{ width: "100%", maxWidth: 640, background: "#000", display: enabled ? "block" : "none" }} />
-			{enabled && (
+			{enabled && (<>
 				<div className="camera-vision-actions">
 					<button type="button" disabled={busy} onClick={() => void capture("analyze")}>{busy ? "Analyzing…" : "Analyze frame"}</button>
 					<button type="button" disabled={busy} onClick={() => void capture("identify")}>{busy ? "Identifying…" : "Identify component"}</button>
+					<button type="button" onClick={() => void toggleGestures()}>{gestureOn ? "Stop gestures" : "Hand gestures"}</button>
 				</div>
-			)}
+				{gestureStatus && <p role="status">{gestureStatus}</p>}
+			</>)}
 			{analysis && <pre className="camera-vision-result" aria-label="Image analysis">{analysis}</pre>}
 			{componentResult && (
 				<section aria-label="Component identification">

@@ -608,3 +608,105 @@ def multibody_2d(params):
 
 
 SIMULATORS["multibody_2d"] = multibody_2d
+
+
+def fea_truss(params):
+    """2D linear-elastic truss FEA: bar elements, direct stiffness method.
+    nodes: [{x,y,fixed?}], elements: [{n1,n2 (1-based indices), area, E}].
+    loads: [{node, fx, fy}]. Solves K*u=F with fixed DOFs removed.
+    Returns nodal displacements, member axial forces, support reactions.
+    Assumptions: small deformations, linear elastic, pin-jointed truss."""
+    nodes = params.get("nodes")
+    elements = params.get("elements")
+    loads = params.get("loads", [])
+    if not isinstance(nodes, list) or not 2 <= len(nodes) <= 50:
+        raise ValueError("nodes must be a list of 2-50 nodes")
+    if not isinstance(elements, list) or not 1 <= len(elements) <= 100:
+        raise ValueError("elements must be a list of 1-100 bars")
+    if not isinstance(loads, list) or len(loads) > 50:
+        raise ValueError("loads must be a list of at most 50 entries")
+    pts = []
+    fixed = []
+    for n in nodes:
+        if not isinstance(n, dict):
+            raise ValueError("each node must be an object")
+        pts.append((_num(n, "x", -1e6, 1e6), _num(n, "y", -1e6, 1e6)))
+        fx = _num(n, "fixed_x", 0, 1, 0)
+        fy = _num(n, "fixed_y", 0, 1, 0)
+        fixed += [bool(fx), bool(fy)]
+    ndof = 2 * len(pts)
+    K = [[0.0] * ndof for _ in range(ndof)]
+    F = [0.0] * ndof
+    member_data = []
+    for e in elements:
+        if not isinstance(e, dict):
+            raise ValueError("each element must be an object")
+        n1 = int(_num(e, "n1", 1, len(pts))) - 1
+        n2 = int(_num(e, "n2", 1, len(pts))) - 1
+        if n1 == n2:
+            raise ValueError("element connects a node to itself")
+        area = _num(e, "area", 1e-9, 1e6)
+        E = _num(e, "youngs_modulus", 1e3, 1e15)
+        x1, y1 = pts[n1]
+        x2, y2 = pts[n2]
+        L = math.hypot(x2 - x1, y2 - y1)
+        if L < 1e-9:
+            raise ValueError("zero-length element")
+        c, s = (x2 - x1) / L, (y2 - y1) / L
+        k = E * area / L
+        ke = [[k * c * c, k * c * s, -k * c * c, -k * c * s],
+              [k * c * s, k * s * s, -k * c * s, -k * s * s],
+              [-k * c * c, -k * c * s, k * c * c, k * c * s],
+              [-k * c * s, -k * s * s, k * c * s, k * s * s]]
+        dofs = [2 * n1, 2 * n1 + 1, 2 * n2, 2 * n2 + 1]
+        for a in range(4):
+            for b_ in range(4):
+                K[dofs[a]][dofs[b_]] += ke[a][b_]
+        member_data.append({"n1": n1 + 1, "n2": n2 + 1, "L": L, "k": k, "dofs": dofs, "c": c, "s": s})
+    for ld in loads:
+        if not isinstance(ld, dict):
+            raise ValueError("each load must be an object")
+        ni = int(_num(ld, "node", 1, len(pts))) - 1
+        F[2 * ni] += _num(ld, "fx", -1e12, 1e12, 0.0)
+        F[2 * ni + 1] += _num(ld, "fy", -1e12, 1e12, 0.0)
+    free = [i for i in range(ndof) if not fixed[i]]
+    if not free:
+        raise ValueError("all DOFs are fixed; structure cannot deform")
+    # solve reduced system K_ff u = F_f via Gaussian elimination
+    n = len(free)
+    A = [[K[free[i]][free[j]] for j in range(n)] for i in range(n)]
+    bvec = [F[free[i]] for i in range(n)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(A[r][col]))
+        if abs(A[piv][col]) < 1e-12:
+            raise ValueError("singular stiffness matrix — check supports/elements")
+        A[col], A[piv] = A[piv], A[col]
+        bvec[col], bvec[piv] = bvec[piv], bvec[col]
+        for r in range(col + 1, n):
+            f = A[r][col] / A[col][col]
+            for cc in range(col, n):
+                A[r][cc] -= f * A[col][cc]
+            bvec[r] -= f * bvec[col]
+    u = [0.0] * ndof
+    for i in range(n - 1, -1, -1):
+        u[free[i]] = (bvec[i] - sum(A[i][j] * u[free[j]] for j in range(i + 1, n))) / A[i][i]
+    # reactions at fixed DOFs: R = K*u - F
+    reactions = {}
+    for i in range(ndof):
+        if fixed[i]:
+            reactions[i] = sum(K[i][j] * u[j] for j in range(ndof)) - F[i]
+    members = []
+    for m in member_data:
+        d = [u[d_] for d_ in m["dofs"]]
+        strain = ((d[2] - d[0]) * m["c"] + (d[3] - d[1]) * m["s"]) / m["L"]
+        force = m["k"] * m["L"] * strain  # N = EA*strain
+        members.append({"n1": m["n1"], "n2": m["n2"], "length": round(m["L"], 6),
+                        "axial_force": round(force, 6)})
+    max_u = max((abs(u[i]) for i in range(ndof)), default=0.0)
+    return {"kind": "fea_truss", "displacements": [round(x, 8) for x in u],
+            "reactions": {str(k): round(v, 6) for k, v in reactions.items()},
+            "members": members, "max_displacement": round(max_u, 8),
+            "assumptions": "linear elastic, small strain, pin-jointed, direct stiffness method"}
+
+
+SIMULATORS["fea_truss"] = fea_truss

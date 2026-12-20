@@ -248,3 +248,75 @@ def kicad_sch(circuit, title="lumira_circuit"):
     lines.append(f'  (sheet_instances (path "/" (page "1")))')
     lines.append(")")
     return "\n".join(lines) + "\n"
+
+
+_FOOTPRINTS = {
+    "resistor": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+    "capacitor": "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm",
+    "inductor": "Inductor_THT:L_Axial_L12.5mm_D4.2mm_P15.24mm_Horizontal",
+    "vsource": "Connector:TestPoint",
+    "isource": "Connector:TestPoint",
+    "vsource_ac": "Connector:TestPoint",
+}
+
+
+def kicad_pcb(circuit, title="lumira_board"):
+    """Minimal but valid .kicad_pcb: Edge.Cuts rectangle outline plus through-
+    hole footprints placed in a row from the circuit's elements. Nets are
+    recorded as net declarations; copper routing is left to KiCad's router —
+    documented honestly, not fabricated."""
+    import uuid
+    nodes = circuit.get("nodes") if isinstance(circuit, dict) else None
+    elements = circuit.get("elements") if isinstance(circuit, dict) else None
+    if not isinstance(nodes, list) or not isinstance(elements, list):
+        raise ValueError("circuit requires nodes and elements lists")
+    clean = [_node_name(n) for n in nodes]
+    if "0" not in clean:
+        clean.append("0")
+    uid = lambda: str(uuid.uuid4())
+    comps = []
+    for i, e in enumerate(elements):
+        if not isinstance(e, dict):
+            continue
+        etype = str(e.get("type", "")).lower()
+        if etype in _FOOTPRINTS:
+            comps.append((str(e.get("ref", f"U{i+1}"))[:12], etype, _FOOTPRINTS[etype],
+                          str(e.get("a", "")), str(e.get("b", ""))))
+    w = max(60.0, len(comps) * 12.0 + 20.0)
+    lines = [
+        "(kicad_pcb (version 20240108) (generator 'lumira')",
+        f'  (uuid "{uid()}")',
+        "  (paper 'A4')",
+        "  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (36 \"B.SilkS\" user) "
+        "(37 \"F.SilkS\" user) (44 \"Edge.Cuts\" user))",
+        "  (setup (pad_to_mask_clearance 0) (grid_origin 0 0))",
+        f'  (net 0 "")',
+    ]
+    net_codes = {}
+    for code, n in enumerate(clean, start=1):
+        net_codes[n] = code
+        lines.append(f'  (net {code} "{n}")')
+    # board outline
+    lines.append(f'  (gr_line (start 0 0) (end {w:.1f} 0) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts") (uuid "{uid()}"))')
+    lines.append(f'  (gr_line (start {w:.1f} 0) (end {w:.1f} 60) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts") (uuid "{uid()}"))')
+    lines.append(f'  (gr_line (start {w:.1f} 60) (end 0 60) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts") (uuid "{uid()}"))')
+    lines.append(f'  (gr_line (start 0 60) (end 0 0) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts") (uuid "{uid()}"))')
+    # footprints in a row
+    for i, (ref, etype, fp, na, nb) in enumerate(comps):
+        x, y = 15.0 + i * 12.0, 30.0
+        pads = []
+        for pno, node in (("1", na), ("2", nb)):
+            nn = _node_name(node) if node else ""
+            code = net_codes.get(nn, 0)
+            pads.append(
+                f'(pad "{pno}" thru_hole circle (at {"-3.81" if pno=="1" else "3.81"} 0) '
+                f'(size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask") '
+                f'(net {code} "{nn}") (uuid "{uid()}"))')
+        lines.append(
+            f'  (footprint "{fp}" (layer "F.Cu") (uuid "{uid()}") '
+            f'(at {x:.1f} {y:.1f}) '
+            f'(property "Reference" "{ref}" (at 0 -3 0) (layer "F.SilkS") (uuid "{uid()}")) '
+            f'(property "Value" "{etype}" (at 0 3 0) (layer "F.Fab") (uuid "{uid()}")) '
+            f'{" ".join(pads)} (uuid "{uid()}") )')
+    lines.append(")")
+    return "\n".join(lines) + "\n"

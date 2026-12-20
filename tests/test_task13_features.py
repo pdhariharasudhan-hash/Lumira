@@ -143,3 +143,51 @@ def test_kicad_schematic():
     s = kicad_sch(c, "test")
     assert s.startswith("(kicad_sch") and s.count("(lib_symbols") == 1
     assert '"Device:R"' in s and "(label" in s
+
+
+def test_step_roundtrip_all_shapes():
+    from app.services.creator.v9_step_service import export_step, import_step
+    for shape in ("cuboid", "cylinder", "cone", "sphere", "torus", "pyramid", "triangular_prism"):
+        r = export_step({"shape": shape, "width": 10, "depth": 8, "height": 6})
+        assert "ISO-10303-21" in r["content"] and "MANIFOLD_SOLID_BREP" in r["content"]
+        assert r["volume_mm3"] > 0
+    imp = import_step(export_step({"shape": "cuboid", "width": 10, "depth": 8, "height": 6})["content"])
+    assert imp["success"] and len(imp["vertices"]) >= 8 and len(imp["faces"]) >= 6
+    assert abs(imp["volume_mm3"] - 480) < 1
+    try:
+        import_step("not a step file")
+        raise AssertionError("should reject")
+    except ValueError:
+        pass
+
+
+def test_kicad_pcb():
+    from app.services.inventor.spice_service import kicad_pcb
+    c = {"nodes": ["n1", "n2", "0"],
+         "elements": [{"type": "resistor", "ref": "R1", "ohm": 100, "a": "n1", "b": "n2"},
+                      {"type": "capacitor", "ref": "C1", "farad": 1e-6, "a": "n2", "b": "0"}]}
+    s = kicad_pcb(c)
+    assert s.startswith("(kicad_pcb") and "Edge.Cuts" in s and "footprint" in s
+    assert '"R1"' in s and '"C1"' in s
+
+
+def test_fea_truss_solver():
+    from app.services.creator.v9_simulation_service import simulate
+    r = simulate("fea_truss", {
+        "nodes": [{"x": 0, "y": 0, "fixed_x": 1, "fixed_y": 1},
+                  {"x": 1, "y": 0, "fixed_y": 1},
+                  {"x": 0.5, "y": 1}],
+        "elements": [{"n1": 1, "n2": 3, "area": 0.01, "youngs_modulus": 200e9},
+                     {"n1": 2, "n2": 3, "area": 0.01, "youngs_modulus": 200e9},
+                     {"n1": 1, "n2": 2, "area": 0.01, "youngs_modulus": 200e9}],
+        "loads": [{"node": 3, "fy": -1000}]})
+    # symmetric truss: load splits evenly, vertical reactions sum to 1000
+    reacs = [v for k, v in r["reactions"].items() if k in ("1", "3")]
+    assert abs(sum(reacs) - 1000) < 1e-6
+    assert r["members"] and all(m["axial_force"] != 0 for m in r["members"])
+    try:
+        simulate("fea_truss", {"nodes": [{"x": 0, "y": 0, "fixed_x": 1, "fixed_y": 1}],
+                               "elements": [{"n1": 1, "n2": 1, "area": 1, "youngs_modulus": 1e9}]})
+        raise AssertionError("should reject")
+    except ValueError:
+        pass
