@@ -290,3 +290,35 @@ def test_spice_netlist(tmp_path, monkeypatch):
     assert "V1 a 0 DC 10" in net and "R1 a b 1000" in net and ".END" in net
     bad = c.post("/electronics/spice-netlist", json={"nodes": ["a"], "elements": []})
     assert bad.status_code in (200, 409, 422)
+
+
+def test_collision_drag_spice_reactive(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    elastic = simulate("collision_1d", {"mass1": 1, "mass2": 1, "velocity1": 2, "velocity2": 0})
+    assert math.isclose(elastic["velocity1_after"], 0.0)
+    assert math.isclose(elastic["velocity2_after"], 2.0)
+    inelastic = simulate("collision_1d", {"mass1": 2, "mass2": 1, "velocity1": 3,
+                                           "velocity2": -1, "restitution": 0})
+    assert inelastic["kinetic_energy_final_j"] <= inelastic["kinetic_energy_initial_j"] + 1e-9
+    fall = simulate("free_fall_drag", {"mass": 80, "area": 0.5, "drag_coefficient": 1.0, "height": 100})
+    assert 3 < fall["fall_time_s"] < 10 and fall["impact_velocity_m_s"] > 0
+    from app.services.inventor.spice_service import netlist, kicad_net
+    c = {"nodes": ["gnd", "a"], "elements": [
+        {"type": "vsource_ac", "a": "a", "b": "gnd", "volts": 5, "freq_hz": 1000},
+        {"type": "inductor", "a": "a", "b": "gnd", "henry": 0.01},
+        {"type": "capacitor", "a": "a", "b": "gnd", "farad": 1e-6}]}
+    net = netlist(c)
+    assert "AC 5 1000" in net and "L1" in net and "C2" in net
+    kn = kicad_net(c)
+    assert "(export" in kn and "INDUCTOR" in kn and "CAPACITOR" in kn
+    with pytest.raises(ValueError):
+        netlist({"nodes": ["gnd"], "elements": [{"type": "resistor", "a": "gnd", "b": "gnd", "ohm": 1}]})
+
+
+def test_video_provider_unconfigured():
+    from app.services.providers.openai_compatible_video_provider import OpenAICompatibleVideoProvider
+    p = OpenAICompatibleVideoProvider(api_key="")
+    r = p.generate("a cat", seconds=4)
+    assert r["success"] is False and r["status"] == "unconfigured"
+    with pytest.raises(ValueError):
+        p.generate("x" * 5000)

@@ -46,7 +46,102 @@ def netlist(circuit, title="lumira_circuit"):
                 raise ValueError("vsource volts must be -1e6 to 1e6")
             vs_count += 1
             lines.append(f"V{vs_count} {a} {b} DC {v:.8g}")
+        elif etype == "inductor":
+            lv = e.get("henry")
+            if isinstance(lv, bool) or not isinstance(lv, (int, float)) or not 1e-12 <= lv <= 1e6:
+                raise ValueError("inductor henry must be 1e-12 to 1e6")
+            r_count += 1
+            lines.append(f"L{r_count} {a} {b} {lv:.8g}")
+        elif etype == "capacitor":
+            cv = e.get("farad")
+            if isinstance(cv, bool) or not isinstance(cv, (int, float)) or not 1e-15 <= cv <= 1e3:
+                raise ValueError("capacitor farad must be 1e-15 to 1e3")
+            r_count += 1
+            lines.append(f"C{r_count} {a} {b} {cv:.8g}")
+        elif etype == "isource":
+            iv = e.get("amps")
+            if isinstance(iv, bool) or not isinstance(iv, (int, float)) or not -1e6 <= iv <= 1e6:
+                raise ValueError("isource amps must be -1e6 to 1e6")
+            vs_count += 1
+            lines.append(f"I{vs_count} {a} {b} DC {iv:.8g}")
+        elif etype == "vsource_ac":
+            v = e.get("volts")
+            f = e.get("freq_hz", 1000)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not -1e6 <= v <= 1e6:
+                raise ValueError("vsource_ac volts must be -1e6 to 1e6")
+            if isinstance(f, bool) or not isinstance(f, (int, float)) or not 0.001 <= f <= 1e12:
+                raise ValueError("vsource_ac freq_hz must be 0.001-1e12")
+            vs_count += 1
+            lines.append(f"V{vs_count} {a} {b} AC {v:.8g} {f:.8g}")
         else:
-            raise ValueError("element type must be resistor or vsource (reactive elements unsupported)")
+            raise ValueError("element type must be resistor, vsource, inductor, capacitor, isource or vsource_ac")
     lines += ["", ".END", ""]
     return "\n".join(lines)
+
+
+def kicad_net(circuit, title="lumira_circuit"):
+    """KiCad-compatible .net netlist (legacy format importable by KiCad).
+    Same element model as netlist(); emits (export ...) s-expression blocks."""
+    nodes = circuit.get("nodes") if isinstance(circuit, dict) else None
+    elements = circuit.get("elements") if isinstance(circuit, dict) else None
+    if not isinstance(nodes, list) or not isinstance(elements, list):
+        raise ValueError("circuit requires nodes and elements lists")
+    clean = [_node_name(n) for n in nodes]
+    if "0" not in clean:
+        raise ValueError("circuit must include a ground node")
+    comps, nets = [], []
+    net_names = {n: f"Net-{i}" for i, n in enumerate(clean)}
+    for i, e in enumerate(elements):
+        if not isinstance(e, dict):
+            raise ValueError("each element must be an object")
+        etype = e.get("type")
+        ref = f"U{i+1}"
+        a, b = _node_name(e.get("a")), _node_name(e.get("b"))
+        if etype == "resistor":
+            val = e.get("ohm")
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not 1e-9 <= val <= 1e12:
+                raise ValueError("resistor ohm out of range")
+            comps.append((ref, "RES", [(a, "1"), (b, "2")], f"{val:.6g}ohm"))
+        elif etype == "vsource":
+            val = e.get("volts")
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not -1e6 <= val <= 1e6:
+                raise ValueError("vsource volts out of range")
+            comps.append((ref, "VOLTAGE", [(a, "1"), (b, "2")], f"{val:.6g}V"))
+        elif etype in ("vsource_ac", "isource"):
+            val = e.get("volts", e.get("amps"))
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not -1e6 <= val <= 1e6:
+                raise ValueError("source value out of range")
+            typ = "VOLTAGE" if etype == "vsource_ac" else "CURRENT"
+            comps.append((ref, typ, [(a, "1"), (b, "2")], f"{val:.6g}AC"))
+        elif etype == "inductor":
+            val = e.get("henry")
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not 1e-12 <= val <= 1e6:
+                raise ValueError("inductor henry out of range")
+            comps.append((ref, "INDUCTOR", [(a, "1"), (b, "2")], f"{val:.6g}H"))
+        elif etype == "capacitor":
+            val = e.get("farad")
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not 1e-15 <= val <= 1e3:
+                raise ValueError("capacitor farad out of range")
+            comps.append((ref, "CAPACITOR", [(a, "1"), (b, "2")], f"{val:.6g}F"))
+        else:
+            raise ValueError("unsupported element for KiCad .net export")
+    out = ["(export (version \"E\")", f'  (design "{title[:50]}")', "  (components"]
+    for ref, typ, pins, val in comps:
+        pinstr = " ".join(f'(pin "{p[1]}" (uuid "{ref}-{p[0]}"))' for p in pins)
+        out.append(f'    (comp (ref "{ref}") (value "{val}") (footprint "") '
+                   f'(libsource "Device:{typ}" ""))')
+    out.append("  )")
+    out.append("  (nets")
+    seen = {}
+    for ref, typ, pins, val in comps:
+        for node, pin in pins:
+            key = node
+            seen.setdefault(key, []).append(f"{ref}.{pin}")
+    for node, members in seen.items():
+        out.append(f'    (net (code "{net_names[node]}") (name "{net_names[node]}")')
+        for m in members:
+            out.append(f'      (node "{m}" (pinref "{m.split(".")[0]}" "{m.split(".")[1]}"))')
+        out.append("    )")
+    out.append("  )")
+    out.append(")")
+    return "\n".join(out) + "\n"

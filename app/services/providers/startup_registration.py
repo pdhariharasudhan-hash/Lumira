@@ -11,6 +11,7 @@ from app.services.providers.faster_whisper_transcription_provider import FasterW
 from app.services.providers.openai_compatible_speech_provider import OpenAICompatibleSpeechProvider
 from app.services.providers.windows_sapi_speech_provider import WindowsSapiSpeechProvider
 from app.services.providers.openai_compatible_image_provider import OpenAICompatibleImageProvider
+from app.services.providers.openai_compatible_video_provider import OpenAICompatibleVideoProvider
 from app.services.providers.openai_compatible_vision_provider import OpenAICompatibleVisionProvider
 from app.services.providers.tavily_research_provider import TavilyResearchProvider
 from app.services.providers.picovoice_wake_word_provider import PicovoiceWakeWordProvider
@@ -67,6 +68,9 @@ def register_configured_providers() -> None:
     # Local Ollama vision takes precedence over the remote vision adapter when enabled.
     if _enabled("LUMIRA_OLLAMA_VISION_ENABLED"):
         _register_optional_provider("image_understanding", OllamaVisionProvider)
+
+    if _enabled("LUMIRA_VIDEO_GENERATION_ENABLED") and os.getenv("LUMIRA_VIDEO_API_KEY", "").strip():
+        _register_optional_provider("video_generation", OpenAICompatibleVideoProvider)
 
     if _enabled("LUMIRA_RESEARCH_ENABLED") and os.getenv("LUMIRA_RESEARCH_API_KEY", "").strip():
         _register_optional_provider("research", TavilyResearchProvider)

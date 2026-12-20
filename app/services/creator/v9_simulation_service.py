@@ -463,3 +463,55 @@ def ac_circuit(params):
 
 
 SIMULATORS["ac_circuit"] = ac_circuit
+
+
+def collision_1d(params):
+    """1D elastic/inelastic collision of two masses.
+    Assumptions: frictionless, instantaneous, no rotation."""
+    m1 = _num(params, "mass1", 0.000001, 1e9)
+    m2 = _num(params, "mass2", 0.000001, 1e9)
+    u1 = _num(params, "velocity1", -1e6, 1e6)
+    u2 = _num(params, "velocity2", -1e6, 1e6)
+    e = _num(params, "restitution", 0, 1, 1.0)
+    v1 = (m1 * u1 + m2 * u2 + m2 * e * (u2 - u1)) / (m1 + m2)
+    v2 = (m1 * u1 + m2 * u2 + m1 * e * (u1 - u2)) / (m1 + m2)
+    ke_i = 0.5 * m1 * u1 * u1 + 0.5 * m2 * u2 * u2
+    ke_f = 0.5 * m1 * v1 * v1 + 0.5 * m2 * v2 * v2
+    return {"kind": "collision_1d", "velocity1_after": round(v1, 9),
+            "velocity2_after": round(v2, 9),
+            "kinetic_energy_initial_j": round(ke_i, 9),
+            "kinetic_energy_final_j": round(ke_f, 9),
+            "energy_ratio": round(ke_f / ke_i, 9) if ke_i else None,
+            "assumptions": "1D, instantaneous, no rotation, restitution coefficient e"}
+
+
+def free_fall_drag(params):
+    """Vertical free fall with quadratic air drag, numerical integration
+    (semi-implicit Euler, dt=1e-3s). Assumptions: constant air density,
+    drag F = -0.5*rho*Cd*A*v|v|."""
+    m = _num(params, "mass", 0.001, 1e6)
+    area = _num(params, "area", 1e-6, 1e6)
+    cd = _num(params, "drag_coefficient", 0, 10)
+    rho = _num(params, "air_density", 0.01, 2.0, 1.225)
+    h0 = _num(params, "height", 0.01, 1e6)
+    g = _num(params, "gravity", 0.1, 30, G)
+    v_terminal = math.sqrt(2 * m * g / (rho * cd * area)) if rho * cd * area > 0 else float("inf")
+    dt, y, v, t = 1e-3, h0, 0.0, 0.0
+    trace = []
+    while y > 0 and t < 1e5:
+        drag = 0.5 * rho * cd * area * v * abs(v) / m
+        v -= (g + drag) * dt
+        y += v * dt
+        t += dt
+        if int(t / dt) % 100 == 0:
+            trace.append([round(t, 4), round(max(y, 0.0), 4), round(v, 4)])
+        if len(trace) >= MAX_POINTS:
+            break
+    return {"kind": "free_fall_drag", "fall_time_s": round(t, 4),
+            "impact_velocity_m_s": round(abs(v), 4),
+            "terminal_velocity_m_s": round(v_terminal, 4) if math.isfinite(v_terminal) else None,
+            "trace": trace[-MAX_POINTS:],
+            "assumptions": "quadratic drag, semi-implicit Euler dt=1ms, flat ground"}
+
+
+SIMULATORS.update({"collision_1d": collision_1d, "free_fall_drag": free_fall_drag})
