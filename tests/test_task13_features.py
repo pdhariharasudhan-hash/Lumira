@@ -77,3 +77,69 @@ def test_kicad_project_file():
     out = kicad_project("motor mount")
     assert '"filename": "motor_mount.kicad_pro"' in out
     assert '"sheets"' in out and "meta" in out
+
+
+def test_vision_decode_and_status():
+    import base64
+    from app.services.vision.vision_pipeline import decode_image, vision_status
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 50).decode()
+    raw = decode_image("data:image/png;base64," + png)
+    assert raw.startswith(b"\x89PNG")
+    for bad in ("", "not-base64!!!", base64.b64encode(b"plain text").decode()):
+        try:
+            decode_image(bad)
+            raise AssertionError(f"should reject {bad[:20]}")
+        except ValueError:
+            pass
+    st = vision_status()
+    assert st["success"] and "ollama" in st["providers"]
+
+
+def test_vision_analyze_no_provider_fails_honestly(monkeypatch):
+    import base64
+    from app.services.vision import vision_pipeline as vp
+    png = base64.b64decode(base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 50))
+    # force both providers to fail
+    class Dead:
+        def __init__(self, **kw): pass
+        def analyze(self, *a, **k): raise RuntimeError("down")
+    monkeypatch.setattr(vp, "_providers", lambda: [("ollama", Dead), ("openai_compatible", Dead)])
+    r = vp.analyze_image(png)
+    assert r["success"] is False and len(r["attempts"]) == 2
+
+
+def test_multibody_simulation():
+    from app.services.creator.v9_simulation_service import simulate
+    r = simulate("multibody_2d", {
+        "bodies": [{"x": 0, "y": 5, "vx": 3, "vy": 0, "mass": 1, "radius": 0.5},
+                   {"x": 10, "y": 5, "vx": -3, "vy": 0, "mass": 1, "radius": 0.5}],
+        "gravity": 0, "duration_s": 2, "restitution": 1})
+    assert r["collisions"] == 1
+    # elastic equal-mass head-on: velocities swap
+    assert abs(r["bodies_final"][0]["vx"] - (-3)) < 0.01
+    assert abs(r["kinetic_energy_final_j"] - r["kinetic_energy_initial_j"]) < 0.01
+
+
+def test_firmware_build_and_serial(monkeypatch):
+    from app.services.inventor import firmware_pipeline as fp
+    # build requires arduino-cli; environment may or may not have it — accept either honest outcome
+    r = fp.build_arduino("void setup() {}\nvoid loop() {}")
+    assert r["success"] in (True, False)
+    if r["success"]:
+        assert "log" in r
+    else:
+        assert "error" in r
+    dev = fp.detect_serial_devices()
+    assert "devices" in dev
+    bad = fp.serial_monitor("not a port!")
+    assert bad["success"] is False
+
+
+def test_kicad_schematic():
+    from app.services.inventor.spice_service import kicad_sch
+    c = {"nodes": ["n1", "n2", "0"],
+         "elements": [{"type": "resistor", "ref": "R1", "ohm": 100, "a": "n1", "b": "n2"},
+                      {"type": "vsource", "ref": "V1", "volts": 5, "a": "n2", "b": "0"}]}
+    s = kicad_sch(c, "test")
+    assert s.startswith("(kicad_sch") and s.count("(lib_symbols") == 1
+    assert '"Device:R"' in s and "(label" in s

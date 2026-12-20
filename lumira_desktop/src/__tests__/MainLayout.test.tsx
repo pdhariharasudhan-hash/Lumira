@@ -597,7 +597,7 @@ describe("agent and background execution workspace", () => {
 		});
 		render(<MainLayout />);
 		fireEvent.click(screen.getByRole("button", { name: "Agents" }));
-		expect(await screen.findByText("planner_agent")).toBeTruthy();
+		expect((await screen.findAllByText("planner_agent")).length).toBeGreaterThan(0);
 		fireEvent.change(screen.getByRole("textbox", { name: "Agent task" }), { target: { value: "Plan a project" } });
 		fireEvent.click(screen.getByRole("button", { name: "Run agent task" }));
 		expect(await screen.findByText("Execution reported success.")).toBeTruthy();

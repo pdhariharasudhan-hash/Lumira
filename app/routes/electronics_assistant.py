@@ -202,3 +202,70 @@ def firmware_flash_plan(request: FirmwareRequest):
     if port is not None and not isinstance(port, str):
         raise HTTPException(status_code=422, detail="port must be a string")
     return flash_plan(request.platform, port)
+
+
+class FirmwareBuildRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: str = Field(min_length=1, max_length=200_000)
+    board: str = Field(default="arduino_uno", pattern="^(arduino_uno|esp32)$")
+
+class SerialMonitorRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    port: str = Field(min_length=1, max_length=32)
+    baudrate: int = Field(default=115200, ge=300, le=4000000)
+    duration_s: int = Field(default=5, ge=1, le=30)
+
+@router.post("/firmware/build")
+def firmware_build(request: FirmwareBuildRequest):
+    from app.services.inventor.firmware_pipeline import build_arduino, build_esp32, validate_sketch
+    authority = run_through_main_brain(
+        f"Compile firmware for {request.board}",
+        metadata={"operation": "electronics.firmware.build"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False, "code": "brain_validation_failed",
+            "final_status": "rejected", "brain": authority["brain"],
+        })
+    check = validate_sketch(request.source)
+    if not check["valid"]:
+        raise HTTPException(status_code=422, detail={"success": False, "issues": check["issues"]})
+    if request.board == "esp32":
+        return build_esp32(request.source)
+    return build_arduino(request.source)
+
+@router.get("/firmware/devices")
+def firmware_devices():
+    from app.services.inventor.firmware_pipeline import detect_serial_devices
+    return detect_serial_devices()
+
+@router.post("/firmware/serial-monitor")
+def firmware_serial_monitor(request: SerialMonitorRequest):
+    from app.services.inventor.firmware_pipeline import serial_monitor
+    authority = run_through_main_brain(
+        f"Open serial monitor on {request.port}",
+        metadata={"operation": "electronics.firmware.serial"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False, "code": "brain_validation_failed",
+            "final_status": "rejected", "brain": authority["brain"],
+        })
+    return serial_monitor(request.port, request.baudrate, request.duration_s)
+
+@router.post("/kicad-schematic")
+def kicad_schematic(request: CircuitRequest):
+    from app.services.inventor.spice_service import kicad_sch
+    authority = run_through_main_brain(
+        "Generate a KiCad schematic",
+        metadata={"operation": "electronics.kicad.schematic"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False, "code": "brain_validation_failed",
+            "final_status": "rejected", "brain": authority["brain"],
+        })
+    try:
+        return {"success": True, "kicad_sch": kicad_sch(request.model_dump(), "lumira_circuit")}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

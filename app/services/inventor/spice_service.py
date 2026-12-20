@@ -171,3 +171,80 @@ def kicad_project(title):
             "sheets": [["11111111-1111-1111-1111-111111111111", "Root"]],
             "text_variables": {}}
     return json.dumps(proj, indent=2) + "\n"
+
+
+_SYMBOLS = {
+    "resistor": ("Device:R", "R"), "capacitor": ("Device:C", "C"),
+    "inductor": ("Device:L", "L"), "vsource": ("Device:V", "V"),
+    "isource": ("Device:I", "I"), "vsource_ac": ("Device:V_AC", "V_AC"),
+}
+
+
+def kicad_sch(circuit, title="lumira_circuit"):
+    """Generate a KiCad .kicad_sch schematic from a nodes/elements circuit.
+    Symbols placed on a 5mm grid; net names become labels. Honest scope:
+    topology only — no routing engine, users complete placement in KiCad."""
+    import uuid
+    nodes = circuit.get("nodes")
+    elements = circuit.get("elements")
+    if not isinstance(nodes, list) or not isinstance(elements, list):
+        raise ValueError("circuit requires nodes and elements lists")
+    clean_nodes = [_node_name(n) for n in nodes]
+    if "0" not in clean_nodes:
+        clean_nodes.append("0")
+    uid = lambda: str(uuid.uuid4())
+    lines = [
+        "(kicad_sch (version 20231120) (generator 'lumira')",
+        f'  (uuid "{uid()}")',
+        "  (paper 'A4')",
+    ]
+    used_libs = set()
+    for e in elements:
+        etype = str(e.get("type", "")).lower() if isinstance(e, dict) else ""
+        if etype in _SYMBOLS:
+            used_libs.add(_SYMBOLS[etype][0].split(":")[1])
+    lib_defs = {
+        "R": '(symbol "Device:R" (pin_names (offset 1.016)) (in_bom yes) (on_board yes) (property "Reference" "R" (at 0 3.81 0)) (property "Value" "R" (at 0 -3.81 0)) (property "Footprint" "" (at 0 0 0)) (symbol "R_0_1" (rectangle (start -1.016 -1.778) (end 1.016 1.778)) (stroke (width 0.254) (type default)) (fill (type none))) (symbol "R_1_1" (pin passive line (at 0 3.81 270) (length 1.27) (name "~" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -3.81 90) (length 1.27) (name "~" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))))',
+        "C": '(symbol "Device:C" (pin_names (offset 1.016)) (in_bom yes) (on_board yes) (property "Reference" "C" (at 0.635 3.81 0)) (property "Value" "C" (at 0.635 -3.81 0)) (property "Footprint" "" (at 0 0 0)) (symbol "C_0_1" (polyline (pts (xy -2.032 -0.762) (xy 2.032 -0.762)) (stroke (width 0.254) (type default)) (fill (type none))) (symbol "C_1_1" (pin passive line (at 0 3.81 270) (length 2.794) (name "~" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -3.81 90) (length 2.794) (name "~" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))))',
+        "L": '(symbol "Device:L" (pin_names (offset 1.016)) (in_bom yes) (on_board yes) (property "Reference" "L" (at 0 3.81 0)) (property "Value" "L" (at 0 -3.81 0)) (property "Footprint" "" (at 0 0 0)) (symbol "L_0_1" (arc (start -1.27 1.27) (mid 0 2.667) (end 1.27 1.27) (stroke (width 0.254) (type default)) (fill (type none))) (arc (start -1.27 -1.27) (mid 0 -2.667) (end 1.27 -1.27) (stroke (width 0.254) (type default)) (fill (type none))) (symbol "L_1_1" (pin passive line (at 0 3.81 270) (length 2.54) (name "~" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 -3.81 90) (length 2.54) (name "~" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))))',
+        "V": '(symbol "Device:V" (pin_names (offset 1.016)) (in_bom yes) (on_board yes) (property "Reference" "V" (at 0.635 3.81 0)) (property "Value" "V" (at 0.635 -3.81 0)) (property "Footprint" "" (at 0 0 0)) (symbol "V_0_1" (polyline (pts (xy -1.27 1.27) (xy 1.27 1.27) (xy 0 2.667) (xy -1.27 1.27)) (stroke (width 0.254) (type default)) (fill (type none))) (symbol "V_1_1" (pin passive line (at 0 3.81 270) (length 1.27) (name "~" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 0 90) (length 2.54) (name "~" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))))',
+        "I": '(symbol "Device:I" (pin_names (offset 1.016)) (in_bom yes) (on_board yes) (property "Reference" "I" (at 0.635 3.81 0)) (property "Value" "I" (at 0.635 -3.81 0)) (property "Footprint" "" (at 0 0 0)) (symbol "I_0_1" (circle (center 0 1.27) (radius 0.762) (stroke (width 0.254) (type default)) (fill (type none))) (symbol "I_1_1" (pin passive line (at 0 3.81 270) (length 1.27) (name "~" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 0 90) (length 2.54) (name "~" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))))',
+        "V_AC": '(symbol "Device:V_AC" (pin_names (offset 1.016)) (in_bom yes) (on_board yes) (property "Reference" "V" (at 0.635 3.81 0)) (property "Value" "V_AC" (at 0.635 -3.81 0)) (property "Footprint" "" (at 0 0 0)) (symbol "V_AC_0_1" (polyline (pts (xy -1.27 1.27) (xy 1.27 1.27) (xy 0 2.667) (xy -1.27 1.27)) (stroke (width 0.254) (type default)) (fill (type none))) (symbol "V_AC_1_1" (pin passive line (at 0 3.81 270) (length 1.27) (name "~" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin passive line (at 0 0 90) (length 2.54) (name "~" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))))',
+    }
+    lines += ["  (lib_symbols"]
+    for lib in sorted(used_libs):
+        if lib in lib_defs:
+            lines.append(f"    {lib_defs[lib]}")
+    lines += ["  )", "  (junction (at 0 0) (diameter 0) (color 0 0 0 0) (uuid \"" + uid() + "\"))"]
+    # place symbols in a row
+    x = 40.0
+    node_label_pos = {}
+    for idx, e in enumerate(elements):
+        if not isinstance(e, dict):
+            continue
+        etype = str(e.get("type", "")).lower()
+        if etype not in _SYMBOLS:
+            continue
+        lib_id, prefix = _SYMBOLS[etype]
+        ref = str(e.get("ref", f"{prefix}{idx+1}"))[:12]
+        a, b = str(e.get("a", "")), str(e.get("b", ""))
+        val = e.get("value", e.get("ohm", e.get("farad", e.get("henry", ""))))
+        lines.append(
+            f'  (symbol (lib_id "{lib_id}") (at {x:.1f} 60.0 0) (unit 1) '
+            f'(in_bom yes) (on_board yes) (dnp no) '
+            f'(uuid "{uid()}") (property "Reference" "{ref}" (at {x:.1f} 56.0 0) (effects (font (size 1.27 1.27)))) '
+            f'(property "Value" "{val}" (at {x:.1f} 64.0 0) (effects (font (size 1.27 1.27)))) '
+            f'(property "Footprint" "" (at {x:.1f} 60.0 0) (effects (font (size 1.27 1.27)) hide)))')
+        # net labels on each pin
+        for pin_no, node in (("1", a), ("2", b)):
+            if not node:
+                continue
+            nn = _node_name(node)
+            ly = 60.0 + (7.62 if pin_no == "1" else -7.62)
+            lines.append(
+                f'  (label "{nn}" (at {x:.1f} {ly:.1f} 0) '
+                f'(effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "{uid()}"))')
+        x += 25.4
+    lines.append(f'  (sheet_instances (path "/" (page "1")))')
+    lines.append(")")
+    return "\n".join(lines) + "\n"

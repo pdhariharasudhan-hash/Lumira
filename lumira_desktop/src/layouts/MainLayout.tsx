@@ -9,6 +9,7 @@ import { ChatSidebar, type ChatSession } from "../components/Chat/Chat";
 import { RightPanel, type RightTab } from "../components/RightPanel/RightPanel";
 import { Sidebar } from "../components/Sidebar/Sidebar";
 import { ImageUnderstandingPanel } from "../components/ImageUnderstanding/ImageUnderstandingPanel";
+import { CameraVisionPanel } from "../components/Common/CameraVisionPanel";
 import { ProviderDiagnosticsPanel } from "../components/Common/ProviderDiagnosticsPanel";
 import { SecurityAuditPanel } from "../components/Common/SecurityAuditPanel";
 import { PermissionSafetyPanel } from "../components/Common/PermissionSafetyPanel";
@@ -2214,7 +2215,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 			{workflows.length ? <WorkflowList workflows={workflows} onTaskUpdate={updateTask} onRunReady={runWorkflowAgents} onRetryFailed={retryFailedWorkflowTasks} /> : <div className="workspace-empty">No operations workflows are recorded.</div>}
 			<section className="run-history"><h3>Execution recovery</h3>{runs.length ? runs.map((run, index) => <article className="entity-row" key={stringValue(run.run_id, String(index))}><div className="entity-copy"><strong>{stringValue(run.status, "unknown")}</strong><span>{stringValue(run.goal)}</span><small>{stringValue(run.current_stage ?? run.last_completed_stage, "no stage")}</small></div><button className="secondary-action" type="button" disabled={runDetailBusy === stringValue(run.run_id)} onClick={() => void inspectRun(stringValue(run.run_id))}>{runDetailBusy === stringValue(run.run_id) ? "Loading…" : "Details"}</button>{run.status !== "completed" && <button className="secondary-action" type="button" disabled={run.resume_allowed === false} onClick={() => void resumeRun(stringValue(run.run_id))}>{run.resume_allowed === false ? "Reconcile" : "Resume"}</button>}</article>) : <p className="empty-note">No execution runs are recorded.</p>}{selectedRun && <section className="memory-results"><div className="workspace-page-heading"><div><h3>Execution run details</h3><p>{stringValue(selectedRun.run_id)}</p></div><button className="secondary-action" type="button" onClick={() => setSelectedRun(null)}>Close</button></div><pre>{JSON.stringify(safeDisplay(selectedRun), null, 2)}</pre></section>}</section>
 		</>;
-		if (activePage === "image-understanding") return <ImageUnderstandingPanel />;
+		if (activePage === "image-understanding") return <><ImageUnderstandingPanel /><CameraVisionPanel /></>;
 		if (activePage === "features") return <>
 			<div className="workspace-page-heading"><div><span className="eyebrow">FEATURE REGISTRY</span><h2>Lumira feature control center</h2><p>All 28 catalog entries, dependency blockers, and explicit activation controls. Enabling a registry entry never bypasses provider credentials or the OS-sandbox safety gate.</p></div><button className="secondary-action" type="button" onClick={() => setPageRevision((value) => value + 1)}>Refresh</button></div>
 			<div className="metric-strip"><span>{featureEntries.length} registered features</span><span>{Array.isArray(pageData?.enabled) ? pageData.enabled.length : 0} enabled</span><span>{Object.keys(activationBlocked).length} readiness-blocked</span></div>

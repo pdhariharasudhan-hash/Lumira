@@ -515,3 +515,96 @@ def free_fall_drag(params):
 
 
 SIMULATORS.update({"collision_1d": collision_1d, "free_fall_drag": free_fall_drag})
+
+
+def multibody_2d(params):
+    """2D multi-body gravity simulation: N particles with mass, elastic
+    circle-circle collisions, semi-implicit Euler integration.
+    Assumptions: point masses (radius given), no rotation, no walls unless
+    bounds specified, energy tracked."""
+    bodies = params.get("bodies")
+    if not isinstance(bodies, list) or not 2 <= len(bodies) <= 12:
+        raise ValueError("bodies must be a list of 2-12 bodies")
+    g = _num(params, "gravity", 0.0, 30, 9.81)
+    duration = _num(params, "duration_s", 0.1, 600, 10.0)
+    restitution = _num(params, "restitution", 0, 1, 1.0)
+    dt = 0.002
+    sim = []
+    for b in bodies:
+        if not isinstance(b, dict):
+            raise ValueError("each body must be an object")
+        sim.append({
+            "x": _num(b, "x", -1e6, 1e6), "y": _num(b, "y", -1e6, 1e6),
+            "vx": _num(b, "vx", -1e5, 1e5, 0.0), "vy": _num(b, "vy", -1e5, 1e5, 0.0),
+            "m": _num(b, "mass", 1e-6, 1e9, 1.0),
+            "r": _num(b, "radius", 0.001, 1e5, 1.0),
+        })
+    bounds = params.get("bounds")
+    if bounds is not None:
+        if not isinstance(bounds, dict):
+            raise ValueError("bounds must be an object {width,height}")
+        bw, bh = _num(bounds, "width", 0.01, 1e6), _num(bounds, "height", 0.01, 1e6)
+    else:
+        bw = bh = None
+    t, collisions = 0.0, 0
+    ke0 = sum(0.5 * b["m"] * (b["vx"] ** 2 + b["vy"] ** 2) for b in sim)
+    trace = []
+    steps = int(duration / dt)
+    record_every = max(1, steps // (MAX_POINTS - 1))
+    for step in range(steps + 1):
+        if step % record_every == 0:
+            trace.append({"t": round(t, 3),
+                          "bodies": [[round(b["x"], 3), round(b["y"], 3)] for b in sim]})
+        if step == steps:
+            break
+        for b in sim:
+            b["vy"] -= g * dt
+            b["x"] += b["vx"] * dt
+            b["y"] += b["vy"] * dt
+        for i in range(len(sim)):
+            for j in range(i + 1, len(sim)):
+                a, c = sim[i], sim[j]
+                dx, dy = c["x"] - a["x"], c["y"] - a["y"]
+                dist = math.hypot(dx, dy)
+                min_d = a["r"] + c["r"]
+                if dist < min_d and dist > 1e-12:
+                    nx, ny = dx / dist, dy / dist
+                    overlap = min_d - dist
+                    total = a["m"] + c["m"]
+                    a["x"] -= nx * overlap * c["m"] / total
+                    a["y"] -= ny * overlap * c["m"] / total
+                    c["x"] += nx * overlap * a["m"] / total
+                    c["y"] += ny * overlap * a["m"] / total
+                    rvx, rvy = c["vx"] - a["vx"], c["vy"] - a["vy"]
+                    vn = rvx * nx + rvy * ny
+                    if vn < 0:
+                        jimp = -(1 + restitution) * vn / (1 / a["m"] + 1 / c["m"])
+                        a["vx"] -= jimp * nx / a["m"]
+                        a["vy"] -= jimp * ny / a["m"]
+                        c["vx"] += jimp * nx / c["m"]
+                        c["vy"] += jimp * ny / c["m"]
+                        collisions += 1
+        if bw and bh:
+            for b in sim:
+                if b["x"] < b["r"]:
+                    b["x"], b["vx"] = b["r"], abs(b["vx"]) * restitution
+                elif b["x"] > bw - b["r"]:
+                    b["x"], b["vx"] = bw - b["r"], -abs(b["vx"]) * restitution
+                if b["y"] < b["r"]:
+                    b["y"], b["vy"] = b["r"], abs(b["vy"]) * restitution
+                elif b["y"] > bh - b["r"]:
+                    b["y"], b["vy"] = bh - b["r"], -abs(b["vy"]) * restitution
+        t += dt
+    ke1 = sum(0.5 * b["m"] * (b["vx"] ** 2 + b["vy"] ** 2) for b in sim)
+    pe1 = sum(b["m"] * g * b["y"] for b in sim)
+    return {"kind": "multibody_2d", "bodies_final": [{k: round(b[k], 6) for k in ("x", "y", "vx", "vy")}
+                                                    for b in sim],
+            "collisions": collisions, "duration_s": round(t, 3),
+            "kinetic_energy_initial_j": round(ke0, 6),
+            "kinetic_energy_final_j": round(ke1, 6),
+            "potential_energy_final_j": round(pe1, 6),
+            "trace": trace,
+            "assumptions": "2D point masses with radius, impulse collisions, semi-implicit Euler dt=2ms"}
+
+
+SIMULATORS["multibody_2d"] = multibody_2d

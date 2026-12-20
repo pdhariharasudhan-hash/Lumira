@@ -71,3 +71,80 @@ def flash_plan(board, port=None):
             ],
             "safety": "Flashing overwrites device firmware. Always confirm chip model and "
                       "keep a known-good backup before writing."}
+
+
+def _run(cmd, timeout=120, cwd=None):
+    """Run a build tool, capturing output. Raises RuntimeError on failure."""
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd)
+    except FileNotFoundError:
+        raise RuntimeError(f"tool not found: {cmd[0]}") from None
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"build timed out after {timeout}s") from None
+    output = ((proc.stdout or "") + (proc.stderr or "")).strip()
+    if proc.returncode != 0:
+        raise RuntimeError(f"build failed (exit {proc.returncode}): {output[-2000:]}")
+    return {"success": True, "output": output[-4000:], "returncode": proc.returncode}
+
+
+def build_arduino(source, fqbn="arduino:avr:uno", build_dir=None, timeout=300):
+    """Compile an Arduino sketch via arduino-cli if installed. Honest failure otherwise."""
+    cli = shutil.which("arduino-cli")
+    if not cli:
+        return {"success": False, "error": "arduino-cli not installed",
+                "hint": "Install from https://arduino.github.io/arduino-cli/ then retry."}
+    import tempfile
+    from pathlib import Path
+    sketch_dir = Path(build_dir) if build_dir else Path(tempfile.mkdtemp(prefix="lumira_sketch_"))
+    name = "sketch"
+    ino_dir = sketch_dir / name
+    ino_dir.mkdir(parents=True, exist_ok=True)
+    (ino_dir / f"{name}.ino").write_text(source, encoding="utf-8")
+    try:
+        compile_result = _run([cli, "compile", "--fqbn", fqbn, str(ino_dir)], timeout=timeout)
+        return {"success": True, "fqbn": fqbn, "sketch_dir": str(sketch_dir),
+                "log": compile_result["output"],
+                "note": "Binary is in the sketch build cache; use arduino-cli upload to flash."}
+    except RuntimeError as exc:
+        return {"success": False, "error": str(exc), "sketch_dir": str(sketch_dir)}
+
+
+def build_esp32(source, build_dir=None, timeout=600):
+    """Compile MicroPython/Arduino for ESP32 via arduino-cli with esp32 core."""
+    return build_arduino(source, fqbn="esp32:esp32:esp32", build_dir=build_dir, timeout=timeout)
+
+
+def detect_serial_devices():
+    """List serial ports if pyserial is installed; honest report otherwise."""
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return {"success": False, "error": "pyserial not installed",
+                "devices": [],
+                "hint": "pip install pyserial to enable device discovery and serial monitor."}
+    devices = [{"port": p.device, "description": p.description, "hwid": p.hwid}
+               for p in list_ports.comports()]
+    return {"success": True, "devices": devices}
+
+
+def serial_monitor(port, baudrate=115200, duration_s=5):
+    """Read serial output for a bounded duration. Requires pyserial + real device."""
+    try:
+        import serial
+    except ImportError:
+        return {"success": False, "error": "pyserial not installed"}
+    if not re.fullmatch(r"(COM\d+|/dev/tty[A-Za-z0-9]+)", port or ""):
+        return {"success": False, "error": "invalid port format"}
+    try:
+        with serial.Serial(port, baudrate, timeout=1) as ser:
+            lines = []
+            import time
+            deadline = time.time() + min(max(duration_s, 1), 30)
+            while time.time() < deadline and len(lines) < 200:
+                raw = ser.readline()
+                if raw:
+                    lines.append(raw.decode("utf-8", "replace").rstrip())
+            return {"success": True, "port": port, "baudrate": baudrate,
+                    "lines": lines, "note": "Bounded capture; no data stored beyond this response."}
+    except Exception as exc:
+        return {"success": False, "error": f"serial open/read failed: {exc}"}
