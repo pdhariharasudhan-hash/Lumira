@@ -19,6 +19,20 @@ class BomRequest(BaseModel):
 
     inventory: dict[str, StrictInt] | None = Field(default=None, max_length=100)
 
+class CalcRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: str = Field(min_length=1, max_length=32)
+    params: dict = Field(default_factory=dict, max_length=10)
+
+class PinoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    platform: str = Field(min_length=1, max_length=64)
+
+class FirmwareRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    platform: str = Field(min_length=1, max_length=64)
+    params: dict = Field(default_factory=dict, max_length=20)
+
 @router.post("/plan")
 def create_plan(request: PlanRequest):
     authority = run_through_main_brain(
@@ -53,4 +67,53 @@ def bom_template(request: BomRequest):
         if request.inventory is not None:
             result["stock"] = service.component_stock(request.components, request.inventory)
         return result
+    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.post("/calculations")
+def calculations(request: CalcRequest):
+    authority = run_through_main_brain(
+        f"Run electronics calculation {request.kind}",
+        metadata={"operation": "electronics.plan"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False,
+            "code": "brain_validation_failed",
+            "final_status": "rejected",
+            "brain": authority["brain"],
+        })
+    try: return {"success": True, "result": service.calculations(request.kind, request.params)}
+    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.post("/pinout")
+def pinout(request: PinoutRequest):
+    authority = run_through_main_brain(
+        f"Look up pinout reference for {request.platform}",
+        metadata={"operation": "electronics.plan"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False,
+            "code": "brain_validation_failed",
+            "final_status": "rejected",
+            "brain": authority["brain"],
+        })
+    try: return service.pinout(request.platform)
+    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.post("/firmware")
+def firmware(request: FirmwareRequest):
+    from app.services.inventor.firmware_service import generate
+    authority = run_through_main_brain(
+        f"Generate firmware scaffold for {request.platform}",
+        metadata={"operation": "electronics.microcontroller.scaffold"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False,
+            "code": "brain_validation_failed",
+            "final_status": "rejected",
+            "brain": authority["brain"],
+        })
+    try: return generate(request.platform, request.params)
     except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc

@@ -1,4 +1,4 @@
-"""Versioned educational geometry. Only three abstract primitives are supported."""
+"""Versioned educational geometry. Only supported abstract primitives are allowed."""
 from datetime import UTC,datetime
 from uuid import UUID,uuid4
 import math,re
@@ -10,7 +10,7 @@ from app.services.personal.personal_os_service import PersonalMemory
 def parse_primitive(instruction):
     if not isinstance(instruction,str) or len(instruction)>100:
         raise ValueError("Use shape W x D x H")
-    match=re.fullmatch(r"(cuboid|pyramid|triangular[ _]prism)\s+(\d{1,2})\s*x\s*(\d{1,2})\s*x\s*(\d{1,2})",instruction.strip().lower())
+    match=re.fullmatch(r"(cuboid|pyramid|triangular[ _]prism|cylinder|cone|sphere|torus)\s+(\d{1,2})\s*x\s*(\d{1,2})\s*x\s*(\d{1,2})",instruction.strip().lower())
     if not match:raise ValueError("Use a supported primitive and three abstract dimensions")
     shape=match[1].replace(" ","_")
     width,depth,height=map(int,match.groups()[1:])

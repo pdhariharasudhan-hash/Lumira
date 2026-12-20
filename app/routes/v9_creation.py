@@ -6,7 +6,7 @@ from app.services.creator.v9_geometry_service import mesh,export_mesh,check_evid
 router=APIRouter(prefix="/v9-creation")
 class Shape(BaseModel):
     model_config=ConfigDict(extra="forbid")
-    shape:Literal["cuboid","pyramid","triangular_prism"]
+    shape:Literal["cuboid","pyramid","triangular_prism","cylinder","cone","sphere","torus"]
     width:StrictInt=Field(ge=1,le=30)
     depth:StrictInt=Field(ge=1,le=30)
     height:StrictInt=Field(ge=1,le=30)
@@ -19,6 +19,95 @@ def preview(body:Shape):
 def export(body:Export):
     if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
     return perform(lambda:export_mesh(**body.model_dump(exclude={"confirmed"})))
+class AssemblyPart(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    shape:Literal["cuboid","pyramid","triangular_prism","cylinder","cone","sphere","torus"]
+    width:StrictInt=Field(ge=1,le=30)
+    depth:StrictInt=Field(ge=1,le=30)
+    height:StrictInt=Field(ge=1,le=30)
+    offset:list[StrictInt]=Field(default_factory=lambda:[0,0,0],min_length=3,max_length=3)
+class AssemblyRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    parts:list[AssemblyPart]=Field(min_length=1,max_length=8)
+class AssemblyExport(AssemblyRequest):
+    confirmed:StrictBool
+class MatesRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    mates:list[dict]=Field(default_factory=list,max_length=24)
+class AssemblyWithMates(AssemblyRequest,MatesRequest):
+    pass
+class AssemblyExportMates(AssemblyWithMates):
+    confirmed:StrictBool
+class SimulateRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    kind:str=Field(min_length=1,max_length=40)
+    params:dict=Field(default_factory=dict,max_length=30)
+class SimPlotRequest(SimulateRequest):
+    confirmed:StrictBool
+class ImportRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    format:Literal["obj","stl"]
+    content:str=Field(min_length=1,max_length=50_000_000)
+class PrintCheckRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    mesh:dict|None=None
+    assembly_parts:list[dict]|None=Field(default=None,max_length=8)
+@router.post("/assembly/mated")
+def assembly_mated(body:AssemblyWithMates):
+    from app.services.creator.v9_cad_service import assembly
+    return perform(lambda:assembly([p.model_dump() for p in body.parts],body.mates))
+@router.post("/assembly/mated/export")
+def assembly_mated_export(body:AssemblyExportMates):
+    from app.services.creator.v9_cad_service import export_assembly
+    if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
+    return perform(lambda:export_assembly([p.model_dump() for p in body.parts],body.mates))
+@router.post("/simulate")
+def simulate(body:SimulateRequest):
+    from app.services.creator.v9_simulation_service import simulate as run
+    return perform(lambda:run(body.kind,body.params))
+@router.post("/simulate/plot")
+def simulate_plot(body:SimPlotRequest):
+    from app.services.creator.v9_simulation_service import simulate as run,svg_plot
+    from app.services.artifacts.artifact_manager_service import ArtifactManagerService
+    import hashlib
+    if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
+    def go():
+        result=run(body.kind,body.params)
+        content=svg_plot(result)
+        artifact=ArtifactManagerService().create_artifact("exports",content,"v9_simulation_plot","svg")
+        return {"success":True,"kind":result["kind"],"artifact":artifact,
+                "generated_sha256":hashlib.sha256(content.encode("utf-8")).hexdigest(),
+                "result_summary":{k:result[k] for k in result if k not in ("trajectory","trace","displacement")}}
+    return perform(go)
+@router.post("/import")
+def cad_import(body:ImportRequest):
+    from app.services.creator.v9_cad_service import import_obj,import_stl
+    return perform(lambda:(import_obj if body.format=="obj" else import_stl)(body.content))
+@router.post("/print-check")
+def print_check(body:PrintCheckRequest):
+    from app.services.creator.v9_cad_service import print_check as check,assembly
+    if body.mesh is not None:
+        return perform(lambda:check(body.mesh))
+    if body.assembly_parts is not None:
+        return perform(lambda:check(assembly([{"shape":p.get("shape","cuboid"),"width":p.get("width",1),"depth":p.get("depth",1),"height":p.get("height",1),"offset":p.get("offset",[0,0,0])} for p in body.assembly_parts])))
+    raise HTTPException(422,"Provide mesh or assembly_parts")
+class DrawingRequest(Shape):
+    view:Literal["front","top","side","iso"]="front"
+    confirmed:StrictBool
+@router.post("/assembly")
+def assembly_preview(body:AssemblyRequest):
+    from app.services.creator.v9_cad_service import assembly
+    return perform(lambda:assembly([p.model_dump() for p in body.parts]))
+@router.post("/assembly/export")
+def assembly_export(body:AssemblyExport):
+    from app.services.creator.v9_cad_service import export_assembly
+    if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
+    return perform(lambda:export_assembly([p.model_dump() for p in body.parts]))
+@router.post("/drawing")
+def drawing(body:DrawingRequest):
+    from app.services.creator.v9_cad_service import drawing as draw
+    if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
+    return perform(lambda:draw(**body.model_dump(exclude={"confirmed"})))
 @router.get("/evidence/{identifier}")
 def evidence(identifier:str):
     return perform(lambda:check_evidence(identifier))

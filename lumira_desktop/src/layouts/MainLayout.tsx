@@ -54,6 +54,7 @@ const V9ModelManagementPanel = lazy(() => import("../components/Common/V9ModelMa
 const V9VisualLearningPanel = lazy(() => import("../components/Common/V9VisualLearningPanel").then(m => ({default:m.V9VisualLearningPanel})));
 const V9CodeLessonPanel = lazy(() => import("../components/Common/V9VisualLearningPanel").then(m => ({default:m.V9CodeLessonPanel})));
 const V9GeometryPanel = lazy(() => import("../components/Common/V9GeometryPanel").then(m => ({default:m.V9GeometryPanel})));
+const Holo3DWorkspace = lazy(() => import("../components/Common/Holo3DWorkspace").then(m => ({default:m.Holo3DWorkspace})));
 const GameStudio = lazy(() => import("../game/GameStudio").then(m => ({default:m.GameStudio})));
 const V9SkillsPanel = lazy(() => import("../components/Common/V9SkillsPanel").then(m => ({default:m.V9SkillsPanel})));
 import { AdaptiveStudyPanel, ProductivityInsightPanel, WorkflowFeedbackPanel, EvidenceTypePanel, ProjectIdeaPanel } from "../components/Common/V9InsightsPanel";
@@ -2198,7 +2199,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
                 {name:"Productivity",content:<><CommandCenterPanel /><V9GoalReviewPanel /><V9ReviewTeamPanel /><V9RoutinePanel /><PersonalOSPanel /><V9AssurancePanel /><V9HealthPanel /><V9ModelReadinessPanel /><V9ModelManagementPanel /><V9CallReminderPanel /><V9SelectedBackupPanel /><V9CheckSuitePanel /><V9TracePanel /><ProductivityInsightPanel /><V9PortfolioPanel /></>},
                 {name:"Coding",content:<><LocalWorkbenchPanel /><V9StaticReviewPanel /><V9CodeLessonPanel /><V9SkillsPanel /><WorkflowFeedbackPanel /></>},
                 {name:"Electronics",content:<><ProjectWorkshopPanel /><V9ApproachRankPanel /><IdeaStockPanel /><ProjectIdeaPanel /></>},
-                {name:"CAD",content:<V9GeometryPanel />},
+                {name:"CAD",content:<><V9GeometryPanel /><Holo3DWorkspace /></>},
                 {name:"Games",content:<GameStudio />},
                 {name:"Research",content:<><DocumentLibraryPanel /><ResearchAnalyticsPanel /><EvidenceTypePanel /><V9ResearchComparePanel /></>},
                 {name:"Studying",content:<><StudyReviewPanel /><AdaptiveStudyPanel /><V9VisualLearningPanel /><V9StudyPlanPanel /><V9PracticeSessionPanel /><RevisionBuilderPanel /><StudyGridPanel /></>},

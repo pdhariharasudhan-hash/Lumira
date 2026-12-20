@@ -1520,3 +1520,146 @@ def test_failure_persistence_transitions_pending_stage_before_failure(
     assert persisted["tasks"][0]["status"] == "failed"
     assert persisted["tasks"][1]["status"] == "blocked"
     assert persisted["tasks"][2]["status"] == "blocked"
+
+
+def _validation_command_service(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Service with fake sandbox/provider whose validation commands are recorded."""
+    work_items = WorkItemService(tmp_path / "work_items.json")
+    service = AutonomousDevelopmentService(
+        tmp_path,
+        workflow_engine=object(),
+        work_items=work_items,
+        recovery=RunRecoveryService(tmp_path / "workflow_runs.json"),
+    )
+    service.development_loop.inspect_and_plan = lambda goal: {
+        "success": True,
+        "plan": {"steps": ["inspect", "plan", "implement", "test", "verify"]},
+    }
+    worker = service.development_loop.worker
+
+    class TestSandboxProvider:
+        def status(self):
+            from types import SimpleNamespace
+            return SimpleNamespace(available=True, provider="test-sandbox", reason="verified")
+
+        def run(self, command, project_path, *, timeout):
+            return subprocess.CompletedProcess(list(command), 0, "ok", "")
+
+    worker.sandbox_provider = TestSandboxProvider()
+    monkeypatch.setattr(worker, "_os_sandbox_is_verified", lambda: True)
+
+    def generate(*, goal: str, iteration: int, context: dict) -> dict:
+        worker.begin_iteration(iteration)
+        return {
+            "success": True,
+            "changes": [
+                {
+                    "path": f"generated_{iteration}.txt",
+                    "old_content": None,
+                    "new_content": f"bounded fixture {iteration}\n",
+                    "reason": "Apply the bounded test fixture change.",
+                }
+            ],
+        }
+
+    worker.generate_changes = generate
+
+    seen: list[tuple[str, ...]] = []
+
+    def fake_validation(iteration, command=("python", "-m", "pytest", "-q")):
+        seen.append(tuple(command))
+        record = worker.begin_iteration(iteration)
+        record.command = list(command)
+        record.status = "completed"
+        record.return_code = 0
+        record.output = "ok"
+        return record
+
+    monkeypatch.setattr(worker, "run_validation", fake_validation)
+    return service, seen
+
+
+def test_execute_uses_task_declared_allowlisted_validation_command(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, seen = _validation_command_service(tmp_path, monkeypatch)
+    program = service.backlog.create_program(
+        "Validation command selection goal",
+        [
+            {
+                "objective": "Apply bounded fixture change",
+                "validation_commands": [["python", "-m", "compileall", "app"]],
+            }
+        ],
+        audit={},
+    )
+    task = service.backlog.next_ready_task(program["program_id"])
+    assert task is not None
+
+    result = service.execute(
+        task["objective"],
+        _backlog_program_id=program["program_id"],
+        _backlog_task=task,
+    )
+
+    assert result["success"] is True
+    assert seen
+    assert all(command == ("python", "-m", "compileall", "app") for command in seen)
+
+
+def test_execute_blocks_task_when_no_declared_command_is_allowlisted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, seen = _validation_command_service(tmp_path, monkeypatch)
+    program = service.backlog.create_program(
+        "Validation command rejection goal",
+        [
+            {
+                "objective": "Apply bounded fixture change",
+                "validation_commands": [["definitely", "not", "allowed"]],
+            }
+        ],
+        audit={},
+    )
+    task = service.backlog.next_ready_task(program["program_id"])
+    assert task is not None
+
+    result = service.execute(
+        task["objective"],
+        _backlog_program_id=program["program_id"],
+        _backlog_task=task,
+    )
+
+    assert result["success"] is False
+    assert result["state"] == "blocked"
+    assert result["code"] == "validation_command_not_allowed"
+    assert seen == []
+
+
+def test_validation_command_defaults_and_rejects_malformed_entries(
+    tmp_path: Path,
+) -> None:
+    service = AutonomousDevelopmentService(tmp_path)
+    default = ("python", "-m", "pytest", "-q")
+
+    assert service._validation_command(None) == default
+    assert service._validation_command({}) == default
+    assert service._validation_command({"validation_commands": "pytest"}) == default
+    assert service._validation_command({"validation_commands": []}) == default
+    assert service._validation_command(
+        {"validation_commands": [["npm", "test"], ["python", "-m", "pytest"]]}
+    ) == ("npm", "test")
+    assert service._validation_command(
+        {"validation_commands": [["not", "allowed"], ["also", "not"]]}
+    ) is None
+    assert service._validation_command(
+        {"validation_commands": [["python", "-m", "pytest", "--hax"]]}
+    ) is None
+    assert service._validation_command(
+        {"validation_commands": [42, ["npm", "test"]]}
+    ) == ("npm", "test")
