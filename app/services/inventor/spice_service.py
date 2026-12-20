@@ -320,3 +320,58 @@ def kicad_pcb(circuit, title="lumira_board"):
             f'{" ".join(pads)} (uuid "{uid()}") )')
     lines.append(")")
     return "\n".join(lines) + "\n"
+
+
+def kicad_pcb_routed(circuit, title="lumira_board"):
+    """kicad_pcb() plus simple Manhattan copper tracks connecting each
+    two-pin component's pads on F.Cu. Routing is greedy left-to-right in a
+    single layer — functional for simple circuits, not DRC-clean; users
+    should run KiCad's push-and-shove router for production."""
+    base = kicad_pcb(circuit, title)
+    nodes = circuit.get("nodes") if isinstance(circuit, dict) else None
+    elements = circuit.get("elements") if isinstance(circuit, dict) else None
+    if not isinstance(nodes, list) or not isinstance(elements, list):
+        raise ValueError("circuit requires nodes and elements lists")
+    clean = [_node_name(n) for n in nodes]
+    if "0" not in clean:
+        clean.append("0")
+    net_codes = {n: i + 1 for i, n in enumerate(clean)}
+    # collect pad positions per net from the same layout as kicad_pcb
+    comps = []
+    for i, e in enumerate(elements):
+        if not isinstance(e, dict):
+            continue
+        etype = str(e.get("type", "")).lower()
+        if etype in _FOOTPRINTS:
+            comps.append((str(e.get("a", "")), str(e.get("b", ""))))
+    pad_xy = {}  # net -> list of (x,y)
+    for i, (na, nb) in enumerate(comps):
+        x, y = 15.0 + i * 12.0, 30.0
+        for pno, node in (("1", na), ("2", nb)):
+            nn = _node_name(node) if node else ""
+            if nn in net_codes:
+                px = x + (-3.81 if pno == "1" else 3.81)
+                pad_xy.setdefault(nn, []).append((px, y))
+    tracks = []
+    for nn, pts in pad_xy.items():
+        code = net_codes[nn]
+        for a in range(len(pts) - 1):
+            (x1, y1), (x2, y2) = pts[a], pts[a + 1]
+            # L-shaped route: horizontal then vertical on F.Cu (skip zero-length)
+            if abs(x2 - x1) > 1e-9:
+                tracks.append(
+                    f'  (segment (start {x1:.2f} {y1:.2f}) (end {x2:.2f} {y1:.2f}) '
+                    f'(width 0.25) (layer "F.Cu") (net {code}) (uuid "{_uuid4_str()}"))')
+            if abs(y2 - y1) > 1e-9:
+                tracks.append(
+                    f'  (segment (start {x2:.2f} {y1:.2f}) (end {x2:.2f} {y2:.2f}) '
+                    f'(width 0.25) (layer "F.Cu") (net {code}) (uuid "{_uuid4_str()}"))')
+    # insert tracks before final closing paren
+    idx = base.rstrip().rfind(")")
+    routed = base[:idx] + "\n".join(tracks) + "\n" + base[idx:]
+    return routed
+
+
+def _uuid4_str():
+    import uuid
+    return str(uuid.uuid4())

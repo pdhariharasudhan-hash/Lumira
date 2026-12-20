@@ -32,6 +32,7 @@ class CircuitRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     nodes: list[str] = Field(min_length=2, max_length=20)
     elements: list[dict] = Field(min_length=1, max_length=30)
+    routed: bool = False
 
 class FirmwareRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -267,5 +268,25 @@ def kicad_schematic(request: CircuitRequest):
         })
     try:
         return {"success": True, "kicad_sch": kicad_sch(request.model_dump(), "lumira_circuit")}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/kicad-pcb")
+def kicad_pcb_route(request: CircuitRequest):
+    from app.services.inventor.spice_service import kicad_pcb, kicad_pcb_routed
+    authority = run_through_main_brain(
+        "Generate a KiCad PCB file",
+        metadata={"operation": "electronics.kicad.pcb"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False, "code": "brain_validation_failed",
+            "final_status": "rejected", "brain": authority["brain"],
+        })
+    routed = request.model_dump().get("routed", False)
+    fn = kicad_pcb_routed if routed else kicad_pcb
+    try:
+        return {"success": True, "kicad_pcb": fn(request.model_dump(), "lumira_board")}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

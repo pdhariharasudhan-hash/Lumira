@@ -93,3 +93,33 @@ def import_step(content):
             "volume_mm3": round(float(shape.volume), 3),
             "note": "Tessellated B-rep at 0.05 tolerance; curved surfaces are "
                     "approximated by triangles."}
+
+
+def export_assembly_step(parts):
+    """Multi-body STEP assembly: list of {shape,width,depth,height,x,y,z}.
+    Each part built parametrically then placed; exported as one AP214
+    compound. Max 25 parts."""
+    if not isinstance(parts, list) or not 1 <= len(parts) <= 25:
+        raise ValueError("parts must be a list of 1-25 components")
+    import build123d as b
+    solids = []
+    for i, p in enumerate(parts):
+        if not isinstance(p, dict):
+            raise ValueError(f"part {i} must be an object")
+        dims = _dims({k: p.get(k) for k in ("width", "depth", "height")})
+        shape = {"shape": p.get("shape"), "width": dims[0], "depth": dims[1], "height": dims[2]}
+        solid = _solid(shape)
+        pos = [p.get("x", 0), p.get("y", 0), p.get("z", 0)]
+        for v in pos:
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not -1e4 <= v <= 1e4:
+                raise ValueError(f"part {i} position out of range")
+        solids.append(solid.moved(b.Pos(*pos)))
+    compound = b.Compound(children=solids) if len(solids) > 1 else solids[0]
+    buf = io.BytesIO()
+    b.export_step(compound, buf, unit=b.Unit.MM)
+    text = buf.getvalue().decode("utf-8")
+    if "ISO-10303-21" not in text:
+        raise RuntimeError("kernel produced invalid STEP output")
+    return {"success": True, "format": "step", "schema": "AP214", "units": "mm",
+            "parts": len(solids), "content": text,
+            "note": "Compound assembly of parametric solids; positions in mm."}

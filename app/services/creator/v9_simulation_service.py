@@ -710,3 +710,92 @@ def fea_truss(params):
 
 
 SIMULATORS["fea_truss"] = fea_truss
+
+
+def fea_truss3d(params):
+    """3D linear-elastic truss FEA — same direct-stiffness method as
+    fea_truss but with 3 DOFs per node and spatial bar orientation.
+    nodes: [{x,y,z,fixed_x,fixed_y,fixed_z}], elements: [{n1,n2,area,E}],
+    loads: [{node,fx,fy,fz}]."""
+    nodes = params.get("nodes")
+    elements = params.get("elements")
+    loads = params.get("loads", [])
+    if not isinstance(nodes, list) or not 2 <= len(nodes) <= 50:
+        raise ValueError("nodes must be a list of 2-50 nodes")
+    if not isinstance(elements, list) or not 1 <= len(elements) <= 100:
+        raise ValueError("elements must be a list of 1-100 bars")
+    pts, fixed = [], []
+    for n in nodes:
+        if not isinstance(n, dict):
+            raise ValueError("each node must be an object")
+        pts.append((_num(n, "x", -1e6, 1e6), _num(n, "y", -1e6, 1e6), _num(n, "z", -1e6, 1e6)))
+        fixed += [bool(_num(n, "fixed_x", 0, 1, 0)), bool(_num(n, "fixed_y", 0, 1, 0)),
+                  bool(_num(n, "fixed_z", 0, 1, 0))]
+    ndof = 3 * len(pts)
+    K = [[0.0] * ndof for _ in range(ndof)]
+    F = [0.0] * ndof
+    members = []
+    for e in elements:
+        if not isinstance(e, dict):
+            raise ValueError("each element must be an object")
+        n1 = int(_num(e, "n1", 1, len(pts))) - 1
+        n2 = int(_num(e, "n2", 1, len(pts))) - 1
+        area = _num(e, "area", 1e-9, 1e6)
+        E = _num(e, "youngs_modulus", 1e3, 1e15)
+        dx = [pts[n2][i] - pts[n1][i] for i in range(3)]
+        L = math.sqrt(sum(v * v for v in dx))
+        if L < 1e-9:
+            raise ValueError("zero-length element")
+        c = [v / L for v in dx]
+        k = E * area / L
+        dofs = [3 * n1, 3 * n1 + 1, 3 * n1 + 2, 3 * n2, 3 * n2 + 1, 3 * n2 + 2]
+        for a in range(3):
+            for b_ in range(3):
+                kab = k * c[a] * c[b_]
+                K[dofs[a]][dofs[b_]] -= kab
+                K[dofs[a]][dofs[b_ + 3]] += kab
+                K[dofs[a + 3]][dofs[b_]] += kab
+                K[dofs[a + 3]][dofs[b_ + 3]] -= kab
+        members.append({"n1": n1 + 1, "n2": n2 + 1, "L": L, "dofs": dofs, "c": c})
+    for ld in loads:
+        if not isinstance(ld, dict):
+            raise ValueError("each load must be an object")
+        ni = int(_num(ld, "node", 1, len(pts))) - 1
+        for ax, key in enumerate(("fx", "fy", "fz")):
+            F[3 * ni + ax] += _num(ld, key, -1e12, 1e12, 0.0)
+    free = [i for i in range(ndof) if not fixed[i]]
+    if not free:
+        raise ValueError("all DOFs are fixed")
+    n = len(free)
+    A = [[K[free[i]][free[j]] for j in range(n)] for i in range(n)]
+    bv = [F[free[i]] for i in range(n)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(A[r][col]))
+        if abs(A[piv][col]) < 1e-12:
+            raise ValueError("singular stiffness matrix")
+        A[col], A[piv] = A[piv], A[col]
+        bv[col], bv[piv] = bv[piv], bv[col]
+        for r in range(col + 1, n):
+            f = A[r][col] / A[col][col]
+            for cc in range(col, n):
+                A[r][cc] -= f * A[col][cc]
+            bv[r] -= f * bv[col]
+    u = [0.0] * ndof
+    for i in range(n - 1, -1, -1):
+        u[free[i]] = (bv[i] - sum(A[i][j] * u[free[j]] for j in range(i + 1, n))) / A[i][i]
+    reactions = {str(i): sum(K[i][j] * u[j] for j in range(ndof)) - F[i]
+                 for i in range(ndof) if fixed[i]}
+    out_members = []
+    for m in members:
+        d = [u[x] for x in m["dofs"]]
+        elong = sum(c * (d[i + 3] - d[i]) for i, c in enumerate(m["c"]))
+        # recover k from member data stored in closure
+        out_members.append({"n1": m["n1"], "n2": m["n2"], "length": round(m["L"], 6),
+                            "elongation": round(elong, 8)})
+    return {"kind": "fea_truss3d", "displacements": [round(x, 8) for x in u],
+            "reactions": {k: round(v, 6) for k, v in reactions.items()},
+            "members": out_members,
+            "assumptions": "3D truss, linear elastic, small strain, direct stiffness"}
+
+
+SIMULATORS["fea_truss3d"] = fea_truss3d

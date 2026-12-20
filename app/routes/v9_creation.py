@@ -260,3 +260,13 @@ def step_export(body:StepExport):
 def step_import(body:StepImport):
     from app.services.creator.v9_step_service import import_step
     return perform(lambda:import_step(body.content))
+
+class StepAssembly(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    parts:list=Field(min_length=1,max_length=25)
+    confirmed:StrictBool
+@router.post("/step-assembly")
+def step_assembly(body:StepAssembly):
+    if body.confirmed is not True:raise HTTPException(409,"Explicit confirmation required")
+    from app.services.creator.v9_step_service import export_assembly_step
+    return perform(lambda:export_assembly_step(body.parts))

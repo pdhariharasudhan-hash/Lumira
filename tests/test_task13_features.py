@@ -191,3 +191,32 @@ def test_fea_truss_solver():
         raise AssertionError("should reject")
     except ValueError:
         pass
+
+
+def test_kicad_pcb_routed_and_step_assembly():
+    from app.services.inventor.spice_service import kicad_pcb_routed
+    from app.services.creator.v9_step_service import export_assembly_step, import_step
+    c = {"nodes": ["n1", "n2", "0"],
+         "elements": [{"type": "resistor", "ref": "R1", "ohm": 100, "a": "n1", "b": "n2"},
+                      {"type": "vsource", "ref": "V1", "volts": 5, "a": "n2", "b": "0"},
+                      {"type": "resistor", "ref": "R2", "ohm": 50, "a": "n2", "b": "0"}]}
+    s = kicad_pcb_routed(c)
+    assert "(segment" in s and "Edge.Cuts" in s
+    a = export_assembly_step([
+        {"shape": "cuboid", "width": 10, "depth": 8, "height": 6, "x": 0, "y": 0, "z": 0},
+        {"shape": "cylinder", "width": 4, "depth": 4, "height": 12, "x": 12, "y": 4, "z": 0}])
+    assert a["parts"] == 2 and "ISO-10303-21" in a["content"]
+    imp = import_step(a["content"])
+    assert imp["success"] and imp["volume_mm3"] > 400
+
+
+def test_fea_truss3d_analytic():
+    from app.services.creator.v9_simulation_service import simulate
+    r = simulate("fea_truss3d", {
+        "nodes": [{"x": 0, "y": 0, "z": 0, "fixed_x": 1, "fixed_y": 1, "fixed_z": 1},
+                  {"x": 0, "y": 0, "z": 1, "fixed_x": 1, "fixed_y": 1}],
+        "elements": [{"n1": 1, "n2": 2, "area": 0.001, "youngs_modulus": 200e9}],
+        "loads": [{"node": 2, "fz": -1000}]})
+    # delta = PL/EA = 1000*1/(200e9*0.001) = 5e-6
+    assert abs(r["displacements"][5] - 5e-6) < 1e-9
+    assert any(abs(v - 1000) < 1e-6 for v in r["reactions"].values())

@@ -84,7 +84,7 @@ export class HandTracker {
 		cancelAnimationFrame(this.raf);
 		this.stream?.getTracks().forEach((t) => t.stop());
 		this.stream = null;
-		this.landmarker?.close?.();
+		(this.landmarker as unknown as { close?: () => void }).close?.();
 		this.landmarker = null;
 	}
 
