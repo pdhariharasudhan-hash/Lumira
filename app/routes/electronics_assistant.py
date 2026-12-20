@@ -28,6 +28,11 @@ class PinoutRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     platform: str = Field(min_length=1, max_length=64)
 
+class CircuitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nodes: list[str] = Field(min_length=2, max_length=20)
+    elements: list[dict] = Field(min_length=1, max_length=30)
+
 class FirmwareRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     platform: str = Field(min_length=1, max_length=64)
@@ -116,4 +121,22 @@ def firmware(request: FirmwareRequest):
             "brain": authority["brain"],
         })
     try: return generate(request.platform, request.params)
+    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.post("/spice-netlist")
+def spice_netlist(request: CircuitRequest):
+    from app.services.inventor.spice_service import netlist
+    authority = run_through_main_brain(
+        "Generate a SPICE netlist for a circuit",
+        metadata={"operation": "electronics.circuit.plan"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False,
+            "code": "brain_validation_failed",
+            "final_status": "rejected",
+            "brain": authority["brain"],
+        })
+    try:
+        return {"success": True, "netlist": netlist(request.model_dump(), "lumira_circuit")}
     except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc

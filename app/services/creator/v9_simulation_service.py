@@ -430,3 +430,36 @@ def ac_sweep(params):
 
 
 SIMULATORS["ac_sweep"] = ac_sweep
+
+
+def ac_circuit(params):
+    """Series RLC driven by an AC voltage source (sinusoidal steady state).
+    Returns current phasor magnitude/phase, real/reactive power, power factor.
+    Assumptions: linear components, ideal source, RMS source voltage."""
+    r = _num(params, "resistance", 0, 1e9)
+    l = _num(params, "inductance", 0, 1e6, 0)
+    c = _num(params, "capacitance", 0, 1, 0)
+    vs = _num(params, "source_voltage_rms", 0.000001, 1e6)
+    freq = _num(params, "frequency_hz", 0.000001, 1e9)
+    if l == 0 and c == 0:
+        raise ValueError("provide inductance and/or capacitance")
+    w = 2 * math.pi * freq
+    xl = w * l
+    xc = 1 / (w * c) if c > 0 else 0.0
+    x = xl - xc
+    z_mag = math.hypot(r, x)
+    i_mag = vs / z_mag if z_mag else 0.0
+    phase_i = -math.degrees(math.atan2(x, r)) if z_mag else 0.0
+    p = i_mag * i_mag * r
+    q = i_mag * i_mag * x
+    s = math.hypot(p, q)
+    pf = p / s if s else 0.0
+    return {"kind": "ac_circuit", "frequency_hz": freq,
+            "current_rms_a": round(i_mag, 9), "current_phase_deg": round(phase_i, 4),
+            "impedance_ohm": round(z_mag, 6),
+            "real_power_w": round(p, 9), "reactive_power_var": round(q, 9),
+            "apparent_power_va": round(s, 9), "power_factor": round(pf, 6),
+            "assumptions": "series RLC, ideal AC source, RMS values, sinusoidal steady state"}
+
+
+SIMULATORS["ac_circuit"] = ac_circuit

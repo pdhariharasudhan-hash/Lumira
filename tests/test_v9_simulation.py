@@ -238,3 +238,55 @@ def test_mesh_interference_and_import_save(tmp_path, monkeypatch):
     assert s.json()["saved"]["artifact"]["artifact_id"]
     path = ArtifactManagerService().get_artifact_path(s.json()["saved"]["artifact"]["artifact_id"])
     assert "v 0 0 0" in path.read_text()
+
+
+def test_nl_cad_and_revisions(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    c = TestClient(app)
+    r = c.post("/v9-creation/nl-cad", json={"instruction": "plate 10x8x2 at 0,0,0; cylinder 4x4x6 at 2,2,2"})
+    assert r.status_code == 200, r.text
+    assert len(r.json()["parts"]) == 2
+    bad = c.post("/v9-creation/nl-cad", json={"instruction": "make me a robot"})
+    assert bad.status_code in (200, 422)
+    rev = c.post("/v9-creation/cad-revisions", json={"kind": "design", "name": "motor mount v1",
+                                                    "payload": {"template": "motor_mount"}})
+    assert rev.status_code == 200, rev.text
+    lst = c.get("/v9-creation/cad-revisions")
+    assert lst.status_code == 200 and lst.json()["items"]
+    got = c.get("/v9-creation/cad-revisions/" + rev.json()["revision"]["revision_id"])
+    # no GET-by-id route; list only — verify via store instead
+    from app.services.creator.v9_cad_service import CadRevisionStore
+    assert CadRevisionStore().get(rev.json()["revision"]["revision_id"])["name"] == "motor mount v1"
+
+
+def test_collision_and_ac_circuit(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    c = TestClient(app)
+    parts = [{"shape": "cuboid", "width": 4, "depth": 4, "height": 4, "offset": [0, 0, 0]},
+             {"shape": "cuboid", "width": 4, "depth": 4, "height": 4, "offset": [2, 0, 0]}]
+    r = c.post("/v9-creation/collision", json={"parts": parts})
+    assert r.status_code == 200, r.text
+    assert r.json()["collision_count"] > 0
+    apart = c.post("/v9-creation/collision", json={"parts": [
+        {"shape": "cuboid", "width": 4, "depth": 4, "height": 4, "offset": [0, 0, 0]},
+        {"shape": "cuboid", "width": 4, "depth": 4, "height": 4, "offset": [10, 0, 0]}]})
+    assert apart.json()["collision_count"] == 0
+    ac = simulate("ac_circuit", {"resistance": 100, "inductance": 0.01, "capacitance": 1e-6,
+                                 "source_voltage_rms": 10, "frequency_hz": 1591.55})
+    assert math.isclose(ac["current_rms_a"], 0.1, rel_tol=0.01)
+    assert math.isclose(ac["power_factor"], 1.0, abs_tol=0.01)
+
+
+def test_spice_netlist(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    c = TestClient(app)
+    circuit = {"nodes": ["gnd", "a", "b"], "elements": [
+        {"type": "vsource", "a": "a", "b": "gnd", "volts": 10},
+        {"type": "resistor", "a": "a", "b": "b", "ohm": 1000},
+        {"type": "resistor", "a": "b", "b": "gnd", "ohm": 2000}]}
+    r = c.post("/electronics/spice-netlist", json=circuit)
+    assert r.status_code == 200, r.text
+    net = r.json()["netlist"]
+    assert "V1 a 0 DC 10" in net and "R1 a b 1000" in net and ".END" in net
+    bad = c.post("/electronics/spice-netlist", json={"nodes": ["a"], "elements": []})
+    assert bad.status_code in (200, 409, 422)

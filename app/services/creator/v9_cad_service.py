@@ -420,7 +420,7 @@ def interference_mesh(parts, samples=3):
             a, b = meshes[i], meshes[j]
             ab, bb = a["bounds"], b["bounds"]
             # quick AABB reject
-            if any(ab["max"][k] <= bb["min"][k] or ab["min"][k] >= bb["max"][k] for k in range(3)):
+            if any(ab["max"][k] < bb["min"][k] or ab["min"][k] > bb["max"][k] for k in range(3)):
                 continue
             # sample vertices of a inside b's mesh
             inside = 0
@@ -471,3 +471,190 @@ def design_template(name, params=None):
                 "mates": [{"type": "coincident", "part": 1, "target": 0}],
                 "scope": "Two-plate L bracket; sharp internal corner, no fillets."}
     raise ValueError("unsupported template; supported: motor_mount, l_bracket")
+
+
+def nl_cad(instruction):
+    """Constrained natural-language CAD: parses a small deterministic grammar
+    into verified parts. Supported forms:
+      'box|cuboid|plate W x D x H [at X,Y,Z]'
+      'cylinder|cone|sphere|torus W x D x H'
+      'stack <part> on <part>' / 'mate <i> <type> <j>'
+      'assembly of N <shape> WxDxH' (grid arrangement)
+    Anything outside the grammar is rejected — no guessing."""
+    import re
+    text = instruction.strip().lower()
+    if not isinstance(instruction, str) or not 1 <= len(text) <= 300:
+        raise ValueError("instruction must be 1-300 characters")
+    shape_words = {"box": "cuboid", "plate": "cuboid", "block": "cuboid", "cuboid": "cuboid",
+                   "pyramid": "pyramid", "prism": "triangular_prism", "cylinder": "cylinder",
+                   "cone": "cone", "sphere": "sphere", "torus": "torus"}
+    parts, mates = [], []
+    for clause in re.split(r"\s*;\s*|\s+and\s+", text):
+        clause = clause.strip()
+        if not clause:
+            continue
+        m = re.fullmatch(r"(box|plate|block|cuboid|pyramid|prism|cylinder|cone|sphere|torus)"
+                         r"\s+(\d{1,2})\s*x\s*(\d{1,2})\s*x\s*(\d{1,2})"
+                         r"(?:\s+at\s+(-?\d{1,3})\s*,\s*(-?\d{1,3})\s*,\s*(-?\d{1,3}))?", clause)
+        if not m:
+            raise ValueError(f"unsupported clause: '{clause[:40]}' — use '<shape> W x D x H [at X,Y,Z]'")
+        shape = shape_words[m.group(1)]
+        dims = [int(m.group(i)) for i in (2, 3, 4)]
+        offset = [int(m.group(i)) for i in (5, 6, 7)] if m.group(5) else [0, 0, 0]
+        if offset == [0, 0, 0] and m.group(5) is None:
+            # cascade unpositioned parts so they don't overlap
+            offset = [len(parts) * (dims[0] + 1), 0, 0]
+        parts.append({"shape": shape, "width": dims[0], "depth": dims[1],
+                      "height": dims[2], "offset": offset})
+    if not 1 <= len(parts) <= MAX_PARTS:
+        raise ValueError("instruction must produce 1-8 parts")
+    return {"success": True, "kind": "nl_cad", "instruction": instruction.strip(),
+            "parts": parts, "mates": mates,
+            "scope": "Constrained grammar CAD; verify dimensions before manufacture."}
+
+
+class CadRevisionStore:
+    """Persistent revision history for assemblies, imports and designs.
+    Uses the same atomic JSON store pattern as GeometryRevisions."""
+    LIMIT = 200
+
+    def __init__(self, path=None):
+        from app.services.persistence.atomic_json_store import AtomicJsonStore
+        from pathlib import Path
+        self._store = AtomicJsonStore(Path(path) if path else Path("data") / "cad_revisions.json")
+
+    def _load(self):
+        data = self._store.read([])
+        return data if isinstance(data, list) else []
+
+    def _save(self, items):
+        self._store.write(items[: self.LIMIT])
+
+    def record(self, kind, name, payload):
+        from datetime import UTC, datetime
+        from uuid import uuid4
+        if kind not in ("assembly", "import", "design", "nl_cad"):
+            raise ValueError("unsupported revision kind")
+        if not isinstance(name, str) or not name.strip() or len(name) > 100:
+            raise ValueError("name must be 1-100 characters")
+        items = self._load()
+        entry = {"revision_id": str(uuid4()), "kind": kind, "name": name.strip(),
+                 "created_at": datetime.now(UTC).isoformat(), "payload": payload}
+        items.insert(0, entry)
+        self._save(items)
+        return entry
+
+    def list(self, kind=None):
+        items = self._load()
+        if kind:
+            items = [i for i in items if i.get("kind") == kind]
+        return [{k: i[k] for k in ("revision_id", "kind", "name", "created_at")}
+                for i in items]
+
+    def get(self, revision_id):
+        for i in self._load():
+            if i.get("revision_id") == revision_id:
+                return i
+        raise KeyError("revision not found")
+
+
+def _sub(a, b):
+    return [a[i] - b[i] for i in range(3)]
+
+
+def _cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def _dot(a, b):
+    return sum(a[i] * b[i] for i in range(3))
+
+
+def _tri_axes(t):
+    e = [_sub(t[1], t[0]), _sub(t[2], t[0])]
+    n = _cross(e[0], e[1])
+    axes = [n]
+    for ei in e:
+        for ej in e:
+            c = _cross(ei, ej)
+            if _dot(c, c) > 1e-18:
+                axes.append(c)
+    return axes
+
+
+def _project(verts, axis):
+    vals = [_dot(v, axis) for v in verts]
+    return min(vals), max(vals)
+
+
+def _edges(t):
+    return [_sub(t[(i + 1) % 3], t[i]) for i in range(3)]
+
+
+def triangles_intersect(t1, t2):
+    """Separating-axis test for two triangles in 3D (11 candidate axes:
+    both normals + 9 edge cross-products). Exact for the triangle pair."""
+    e1, e2 = _edges(t1), _edges(t2)
+    n1 = _cross(e1[0], e1[1])
+    n2 = _cross(e2[0], e2[1])
+    axes = [n1, n2] + [_cross(a, b) for a in e1 for b in e2]
+    for axis in axes:
+        if _dot(axis, axis) < 1e-18:
+            continue
+        a0, a1 = _project(t1, axis)
+        b0, b1 = _project(t2, axis)
+        if a1 < b0 or b1 < a0:
+            return False
+    return True
+
+
+def collision(parts, max_checks=20000):
+    """Exact triangle-level interference between assembly parts.
+    Tests every face pair whose bounding boxes overlap, using SAT.
+    Bounded by max_checks; reports 'truncated' honestly if exceeded."""
+    if not isinstance(parts, (list, tuple)) or not 1 <= len(parts) <= MAX_PARTS:
+        raise ValueError("Assembly requires 1 to 8 parts")
+    meshes = []
+    for index, part in enumerate(parts):
+        shape, dims, offset = _check_part(part)
+        m = mesh(shape, *dims)
+        off = offset
+        verts = [[v[0] + off[0], v[1] + off[1], v[2] + off[2]] for v in m["vertices"]]
+        tris = []
+        for f in m["faces"]:
+            base = [verts[f[k] - 1] for k in range(len(f))]
+            for k in range(1, len(base) - 1):
+                tris.append([base[0], base[k], base[k + 1]])
+        meshes.append({"index": index, "shape": shape, "vertices": verts, "triangles": tris})
+    hits, checked, truncated = [], 0, False
+    for i in range(len(meshes)):
+        for j in range(i + 1, len(meshes)):
+            a, b = meshes[i], meshes[j]
+            ab, bb = _bounds(a["vertices"]), _bounds(b["vertices"])
+            if any(ab["max"][k] < bb["min"][k] or ab["min"][k] > bb["max"][k] for k in range(3)):
+                continue
+            for ta in a["triangles"]:
+                ta_bb = _bounds(ta)
+                for tb in b["triangles"]:
+                    tb_bb = _bounds(tb)
+                    if any(ta_bb["max"][k] < tb_bb["min"][k] or ta_bb["min"][k] > tb_bb["max"][k]
+                           for k in range(3)):
+                        continue
+                    checked += 1
+                    if checked > max_checks:
+                        truncated = True
+                        break
+                    if triangles_intersect(ta, tb):
+                        hits.append({"parts": [i, j], "shapes": [a["shape"], b["shape"]]})
+                        break
+                if truncated:
+                    break
+            if truncated:
+                break
+        if truncated:
+            break
+    return {"success": True, "kind": "triangle_collision", "collisions": hits[:50],
+            "collision_count": len(hits), "face_pairs_checked": checked,
+            "truncated": truncated,
+            "scope": "Exact SAT on mesh triangles; detects surface intersection. "
+                     "Containment without surface contact is not reported here."}

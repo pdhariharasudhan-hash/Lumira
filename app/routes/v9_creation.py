@@ -54,6 +54,17 @@ class DesignRequest(BaseModel):
     model_config=ConfigDict(extra="forbid")
     template:str=Field(min_length=1,max_length=40)
     params:dict=Field(default_factory=dict,max_length=20)
+class NlCadRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    instruction:str=Field(min_length=1,max_length=300)
+class RevisionRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    kind:Literal["assembly","import","design","nl_cad"]
+    name:str=Field(min_length=1,max_length=100)
+    payload:dict
+class CollisionRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    parts:list[AssemblyPart]=Field(min_length=1,max_length=8)
 class PrintCheckRequest(BaseModel):
     model_config=ConfigDict(extra="forbid")
     mesh:dict|None=None
@@ -102,6 +113,22 @@ def cad_import(body:ImportRequest):
 def design_template(body:DesignRequest):
     from app.services.creator.v9_cad_service import design_template as build
     return perform(lambda:build(body.template,body.params))
+@router.post("/nl-cad")
+def nl_cad(body:NlCadRequest):
+    from app.services.creator.v9_cad_service import nl_cad as parse
+    return perform(lambda:parse(body.instruction))
+@router.post("/collision")
+def collision(body:CollisionRequest):
+    from app.services.creator.v9_cad_service import collision as check
+    return perform(lambda:check([p.model_dump() for p in body.parts]))
+@router.post("/cad-revisions")
+def cad_revision(body:RevisionRequest):
+    from app.services.creator.v9_cad_service import CadRevisionStore
+    return perform(lambda:{"success":True,"revision":CadRevisionStore().record(body.kind,body.name,body.payload)})
+@router.get("/cad-revisions")
+def cad_revisions(kind:str|None=None):
+    from app.services.creator.v9_cad_service import CadRevisionStore
+    return perform(lambda:{"success":True,"items":CadRevisionStore().list(kind)})
 @router.post("/interference-mesh")
 def interference_mesh(body:AssemblyRequest):
     from app.services.creator.v9_cad_service import interference_mesh as check
