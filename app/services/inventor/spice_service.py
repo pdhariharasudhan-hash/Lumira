@@ -145,3 +145,29 @@ def kicad_net(circuit, title="lumira_circuit"):
     out.append("  )")
     out.append(")")
     return "\n".join(out) + "\n"
+
+
+def kicad_project(title):
+    """Minimal KiCad 7+ .kicad_pro project file referencing schematic+board."""
+    import json
+    slug = "".join(c if c.isalnum() else "_" for c in title[:40]) or "lumira_design"
+    proj = {"meta": {"filename": f"{slug}.kicad_pro", "version": 1},
+            "board": {"design_settings": {}, "ipc2581": {"dist": "", "units": "mm", "precision": 6},
+                      "layer_presets": [], "viewports": []},
+            "boards": [], "cvpcb": {"equivalence_files": []},
+            "erc": {"erc_exclusions": [], "meta": {"version": 0, "kicad_version": "7.0"}},
+            "libraries": {"pinned_footprint_libs": [], "pinned_symbol_libs": []},
+            "net_settings": {"classes": [], "meta": {"version": 2}},
+            "pcbnew": {"last_paths": {"netlist": "", "specctra_dsn": ""},
+                       "page_layout_descr_file": ""},
+            "schematic": {"annotate_start_num": 0, "drawing": {"default_line_thickness": 6},
+                          "legacy_lib_dir": "", "legacy_lib_list": [],
+                          "meta": {"version": 1}, "net_format_name": "",
+                          "page_layout_descr_file": "", "plot_directory": "",
+                          "spice_current_sheet": 0, "spice_external_command": "",
+                          "spice_model_current_sheet": 0, "spice_save_all_currents": False,
+                          "spice_save_all_dissipations": False, "spice_save_all_voltages": False,
+                          "subpart_first_id": 65, "subpart_id_separator": 0},
+            "sheets": [["11111111-1111-1111-1111-111111111111", "Root"]],
+            "text_variables": {}}
+    return json.dumps(proj, indent=2) + "\n"

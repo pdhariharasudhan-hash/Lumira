@@ -48,6 +48,8 @@ export function Holo3DWorkspace() {
 	const [voiceOn, setVoiceOn] = useState(false);
 	const recognitionRef = useRef<{ stop: () => void } | null>(null);
 	const drag = useRef<{ x: number; y: number; pan: boolean } | null>(null);
+	const pointers = useRef(new Map<number, { x: number; y: number }>());
+	const pinchDist = useRef<number | null>(null);
 
 	useEffect(() => {
 		function onKey(event: KeyboardEvent) {
@@ -202,13 +204,36 @@ export function Holo3DWorkspace() {
 		return best;
 	}, [parts]);
 
+	function pointerDistance() {
+		const pts = [...pointers.current.values()];
+		if (pts.length < 2) return null;
+		return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+	}
+
 	function onPointerDown(event: React.PointerEvent<SVGSVGElement>) {
+		pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+		if (pointers.current.size >= 2) {
+			pinchDist.current = pointerDistance();
+			drag.current = null;
+			return;
+		}
 		if (busy || event.button !== 0) return;
 		event.currentTarget.setPointerCapture(event.pointerId);
 		drag.current = { x: event.clientX, y: event.clientY, pan: event.shiftKey };
 	}
 
 	function onPointerMove(event: React.PointerEvent<SVGSVGElement>) {
+		if (pointers.current.has(event.pointerId)) {
+			pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+		}
+		if (pointers.current.size >= 2 && pinchDist.current != null) {
+			const dist = pointerDistance();
+			if (dist != null && dist > 0) {
+				setCamera((c) => ({ ...c, zoom: Math.min(300, Math.max(40, (c.zoom * dist) / pinchDist.current!)) }));
+			}
+			pinchDist.current = dist;
+			return;
+		}
 		const start = drag.current;
 		if (!start) return;
 		const dx = event.clientX - start.x;
@@ -225,8 +250,10 @@ export function Holo3DWorkspace() {
 		drag.current = { ...start, x: event.clientX, y: event.clientY };
 	}
 
-	function onPointerUp() {
-		drag.current = null;
+	function onPointerUp(event: React.PointerEvent<SVGSVGElement>) {
+		pointers.current.delete(event.pointerId);
+		if (pointers.current.size < 2) pinchDist.current = null;
+		if (pointers.current.size === 0) drag.current = null;
 	}
 
 	const partIndex = (id: string) => parts.findIndex((p) => p.id === id);
@@ -344,7 +371,7 @@ export function Holo3DWorkspace() {
 							return labels;
 						})()}
 					</svg>
-					<p>Drag to orbit · Shift+drag to pan · Scroll or use zoom to scale · Click a face to inspect it.</p>
+					<p>Drag to orbit · Shift+drag to pan · Scroll, pinch or use zoom to scale · Click a face to inspect it.</p>
 
 					<label>Yaw {camera.yaw}°<input type="range" min={0} max={360} value={camera.yaw} onChange={(e) => setCamera((c) => ({ ...c, yaw: Number(e.target.value) }))} /></label>
 					<label>Pitch {camera.pitch}°<input type="range" min={0} max={80} value={camera.pitch} onChange={(e) => setCamera((c) => ({ ...c, pitch: Number(e.target.value) }))} /></label>

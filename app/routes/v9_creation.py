@@ -210,3 +210,38 @@ def game_save(body: Save):
     if not body.confirmed:
         raise HTTPException(409, "Confirm the local save.")
     return perform(lambda: {"success": True, "item": Garage().save(body)})
+
+
+class GameGenRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    genre:Literal["platformer","racing","exploration"]
+    params:dict=Field(default_factory=dict,max_length=20)
+    save:StrictBool=False
+class GameModifyRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    params:dict=Field(min_length=1,max_length=20)
+@router.post("/games/engine/generate")
+def game_engine_generate(body:GameGenRequest):
+    from app.services.creator.game_engine import generate,GameProjectStore
+    if body.save is not True:raise HTTPException(409,"Set save=true to persist a game project")
+    def go():
+        result=generate(body.genre,body.params)
+        from app.services.artifacts.artifact_manager_service import ArtifactManagerService
+        artifacts=ArtifactManagerService()
+        artifact=artifacts.create_artifact("exports",result["content"],f"game_engine:{body.genre}:{result['filename']}","html")
+        rec=GameProjectStore().save(body.genre,result["name"],body.params,artifact.get("id"))
+        return {"success":True,"game_id":rec["game_id"],"genre":body.genre,"name":result["name"],"filename":result["filename"],"content_length":len(result["content"])}
+    return perform(go)
+@router.get("/games/engine/projects")
+def game_engine_projects():
+    from app.services.creator.game_engine import GameProjectStore
+    return perform(lambda:{"success":True,"items":GameProjectStore().list()})
+@router.post("/games/engine/projects/{game_id}/modify")
+def game_engine_modify(game_id:str,body:GameModifyRequest):
+    from app.services.creator.game_engine import GameProjectStore,generate
+    def go():
+        store=GameProjectStore();game=store.get(game_id)
+        merged=store.modify(game_id,body.params)
+        result=generate(game["genre"],merged["params"])
+        return {"success":True,"game_id":game_id,"revisions":merged["revisions"],"filename":result["filename"],"content_length":len(result["content"])}
+    return perform(go)

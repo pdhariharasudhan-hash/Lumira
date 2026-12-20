@@ -140,3 +140,65 @@ def spice_netlist(request: CircuitRequest):
     try:
         return {"success": True, "netlist": netlist(request.model_dump(), "lumira_circuit")}
     except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class KicadProjectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(default="lumira_design", min_length=1, max_length=60)
+
+@router.post("/kicad-project")
+def kicad_project(request: KicadProjectRequest):
+    from app.services.inventor.spice_service import kicad_project as _kp
+    authority = run_through_main_brain(
+        "Generate a KiCad project file",
+        metadata={"operation": "electronics.kicad.project"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False, "code": "brain_validation_failed",
+            "final_status": "rejected", "brain": authority["brain"],
+        })
+    return {"success": True, "kicad_pro": _kp(request.title)}
+
+
+class FirmwareValidateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: str = Field(min_length=1, max_length=200_000)
+    board: str = Field(default="arduino_uno", min_length=1, max_length=64)
+
+@router.post("/firmware/validate")
+def firmware_validate(request: FirmwareValidateRequest):
+    from app.services.inventor.firmware_pipeline import validate_sketch
+    authority = run_through_main_brain(
+        "Validate a firmware sketch",
+        metadata={"operation": "electronics.firmware.validate"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False, "code": "brain_validation_failed",
+            "final_status": "rejected", "brain": authority["brain"],
+        })
+    result = validate_sketch(request.source, request.board)
+    return {"success": True, **result}
+
+@router.get("/firmware/toolchains")
+def firmware_toolchains():
+    from app.services.inventor.firmware_pipeline import toolchain_status
+    return toolchain_status()
+
+@router.post("/firmware/flash-plan")
+def firmware_flash_plan(request: FirmwareRequest):
+    from app.services.inventor.firmware_pipeline import flash_plan
+    authority = run_through_main_brain(
+        f"Plan firmware flashing for {request.platform}",
+        metadata={"operation": "electronics.firmware.flash_plan"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False, "code": "brain_validation_failed",
+            "final_status": "rejected", "brain": authority["brain"],
+        })
+    port = request.params.get("port") if isinstance(request.params, dict) else None
+    if port is not None and not isinstance(port, str):
+        raise HTTPException(status_code=422, detail="port must be a string")
+    return flash_plan(request.platform, port)
