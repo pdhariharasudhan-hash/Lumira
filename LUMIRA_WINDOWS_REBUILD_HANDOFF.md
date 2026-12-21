@@ -11,7 +11,8 @@ Source commit: `915aa798b6b82aa2541e6d138117b52f4f5fc854` (`codex/w02-mediator-n
 |---|---|---|
 | Installer | `lumira_desktop/release/Lumira Setup 1.0.0.exe` | 276,169,968 B, built 2026-12-21 17:56 |
 | SHA256 | — | `d058767019707eaa094a9ebfc42a35cbb8dfcd412702840693be4959d74de5be` |
-| Unpacked exe | `lumira_desktop/release/win-unpacked/Lumira.exe` | 232 MB, built 17:54, valid PE |
+| Unpacked exe | `lumira_desktop/release/win-unpacked/Lumira.exe` | 232,360,960 B, built 17:54, valid PE |
+| SHA256 | — | `8be3c4780cf0412f4b6d5ea7a7a3ddabae62f97595bfebcf286e1b4b6f48ad1d` |
 | AI Settings backend | `resources/backend/app/services/personal/ai_model_settings.py` + `routes/ai_settings.py` | **present in package** |
 | AI Settings UI | inside `resources/app.asar` | `AISettingsPanel` + `/ai-settings/status` strings confirmed |
 | Previous release | `release/Lumira 1.0.0.exe` (Nov 2, 110 MB) | **preserved** |
@@ -42,5 +43,11 @@ Note: the prior day's `Lumira Setup 1.0.0.exe` was replaced by this rebuild (sam
 - Coding-role model applies to coding-scoped provider instantiation; code-agent tasks currently share the chat provider path
 - `run.py` packaged backend defaults `RELOAD=true` (dev convenience)
 
+## Rebuild re-verification (second pass, same day)
+- HEAD `84322bd` differs from built commit `915aa79` only by this handoff `.md` — **no source changes**
+- `npm run build` re-run: **PASS** (vite + tsc clean)
+- electron-builder package re-run was therefore unnecessary: the existing `Lumira Setup 1.0.0.exe`/`win-unpacked` were produced from byte-identical application source
+- Previous release `release/Lumira 1.0.0.exe` (Nov 2) remains preserved
+
 ## Git
-Handoff committed locally; **not pushed** (no push authorization in this directive).
+Handoff committed and pushed to `codex/w02-mediator-next` (Directive 20 §9 authorized push after fast-forward check).
