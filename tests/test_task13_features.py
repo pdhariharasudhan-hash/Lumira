@@ -220,3 +220,46 @@ def test_fea_truss3d_analytic():
     # delta = PL/EA = 1000*1/(200e9*0.001) = 5e-6
     assert abs(r["displacements"][5] - 5e-6) < 1e-9
     assert any(abs(v - 1000) < 1e-6 for v in r["reactions"].values())
+
+
+def test_ai_model_settings(tmp_path=None):
+    import tempfile, os
+    from app.services.personal.ai_model_settings import AISettings
+    path = os.path.join(tempfile.mkdtemp(), "s.json")
+    s = AISettings(path=path)
+    st = s.status()
+    assert st["success"] and st["ollama"]["reachable"] is True
+    assert set(st["roles"]) == {"chat", "coding", "vision"}
+    # save a selection for an installed model
+    installed = st["installed_models"]
+    assert installed, "expected ollama models installed"
+    model = installed[0]
+    r = s.select("chat", model)
+    assert r["success"] and s.model_for("chat") == model
+    # persistence across instances
+    s2 = AISettings(path=path)
+    assert s2.model_for("chat") == model
+    # invalid role/model rejected
+    for bad in (("badrole", model), ("chat", "not-installed-xyz:9b")):
+        try:
+            s.select(*bad)
+            raise AssertionError(f"should reject {bad}")
+        except (ValueError, RuntimeError):
+            pass
+    # clear restores default
+    s.clear("chat")
+    assert s.model_for("chat") is None
+    # RAM status present
+    assert "total_mb" in st["ram"]
+
+
+def test_providers_use_settings(tmp_path=None):
+    import tempfile, os
+    from app.services.personal.ai_model_settings import AISettings
+    path = os.path.join(tempfile.mkdtemp(), "s.json")
+    s = AISettings(path=path)
+    installed = s.status()["installed_models"]
+    target = next((m for m in installed if "coder" in m), installed[0])
+    s.select("coding", target)
+    # provider with explicit path picks settings via default store — test model_for only
+    assert s.model_for("coding") == target

@@ -40,14 +40,18 @@ class OllamaChatProvider:
         except Exception as exc:
             return {"success": False, "reachable": False, "model_available": False, "error": type(exc).__name__}
 
-    def __init__(self, *, base_url=None, model=None, timeout=90):
+    def __init__(self, *, base_url=None, model=None, timeout=90, role="chat"):
         self.base_url = (
             base_url or os.getenv("LUMIRA_OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
         ).rstrip("/")
-        self.model = model or os.getenv(
-            "LUMIRA_OLLAMA_CHAT_MODEL",
-            os.getenv("LUMIRA_OLLAMA_MODEL", "qwen2.5-coder:3b"),
-        )
+        resolved = model or os.getenv("LUMIRA_OLLAMA_CHAT_MODEL") or os.getenv("LUMIRA_OLLAMA_MODEL")
+        if resolved is None:
+            try:
+                from app.services.personal.ai_model_settings import AISettings
+                resolved = AISettings().model_for(role if role in ("chat", "coding") else "chat")
+            except Exception:
+                resolved = None
+        self.model = resolved or "qwen2.5-coder:3b"
         self.timeout = max(5, min(int(timeout), 120))
         parsed = urlparse(self.base_url)
         try:

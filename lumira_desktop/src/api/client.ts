@@ -57,6 +57,10 @@ export const api = {
     visionAnalyze: (image:string,prompt?:string) => request<JsonObject>("/vision/analyze",json("POST",{image,prompt})),
     visionIdentify: (image:string) => request<JsonObject>("/vision/components/identify",json("POST",{image})),
     visionStatus: () => request<JsonObject>("/vision/status"),
+    aiSettingsStatus: () => request<JsonObject>("/ai-settings/status"),
+    aiSettingsSelect: (role:string,model:string) => request<JsonObject>("/ai-settings/select",json("POST",{role,model,confirmed:true})),
+    aiSettingsClear: (role:string) => request<JsonObject>("/ai-settings/clear",json("POST",{role,confirmed:true})),
+    aiSettingsTest: (role:string) => request<JsonObject>("/ai-settings/test",json("POST",{role,confirmed:true})),
 
     v9SelectedBackup: async (stores:string[]) => {const response=await fetch("/v9-assurance/selected-backup",json("POST",{stores,confirmed:true}));if(!response.ok||!response.headers.get("content-type")?.includes("application/zip"))throw new Error("Verified backup unavailable.");return response.blob();},
     v9Portfolio: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/v9-portfolio"+path,data===undefined?{method}:json(method,data)),

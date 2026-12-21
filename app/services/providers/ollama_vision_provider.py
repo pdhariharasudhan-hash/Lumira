@@ -41,7 +41,14 @@ class OllamaVisionProvider:
 
     def __init__(self, *, base_url: str | None = None, model: str | None = None, timeout: int = 90) -> None:
         self.base_url = (base_url or os.getenv("LUMIRA_OLLAMA_VISION_BASE_URL", "http://127.0.0.1:11434")).rstrip("/")
-        self.model = (model or os.getenv("LUMIRA_OLLAMA_VISION_MODEL", "moondream")).strip()
+        resolved = model or os.getenv("LUMIRA_OLLAMA_VISION_MODEL")
+        if resolved is None:
+            try:
+                from app.services.personal.ai_model_settings import AISettings
+                resolved = AISettings().model_for("vision")
+            except Exception:
+                resolved = None
+        self.model = (resolved or "moondream").strip()
         self.timeout = max(5, min(int(timeout), 120))
         parsed = urlparse(self.base_url)
         try:

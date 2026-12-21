@@ -10,6 +10,7 @@ import { RightPanel, type RightTab } from "../components/RightPanel/RightPanel";
 import { Sidebar } from "../components/Sidebar/Sidebar";
 import { ImageUnderstandingPanel } from "../components/ImageUnderstanding/ImageUnderstandingPanel";
 import { CameraVisionPanel } from "../components/Common/CameraVisionPanel";
+import { AISettingsPanel } from "../components/Common/AISettingsPanel";
 import { ProviderDiagnosticsPanel } from "../components/Common/ProviderDiagnosticsPanel";
 import { SecurityAuditPanel } from "../components/Common/SecurityAuditPanel";
 import { PermissionSafetyPanel } from "../components/Common/PermissionSafetyPanel";
@@ -2265,6 +2266,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 			<div className="settings-list"><label>Main navigation<select value={navMode} onChange={(event) => isPanelMode(event.target.value) && setNavMode(event.target.value)}><option value="full">Full</option><option value="compact">Icon only</option><option value="hidden">Hidden</option></select></label><label>Chat sidebar<select value={chatMode} onChange={(event) => isPanelMode(event.target.value) && setChatMode(event.target.value)}><option value="full">Full</option><option value="compact">Compact</option><option value="hidden">Hidden</option></select></label><label>Development panel<select value={rightMode} onChange={(event) => isPanelMode(event.target.value) && setRightMode(event.target.value)}><option value="full">Full</option><option value="compact">Compact</option><option value="hidden">Hidden</option></select></label><label>Assistant input<select value={inputMode} onChange={(event) => setInputMode(event.target.value as "full" | "compact" | "hidden")}><option value="full">Full</option><option value="compact">Compact</option><option value="hidden">Hidden</option></select></label></div>
 			<div className="settings-status"><span>Core connection</span><strong>{connectionStatus === "online" ? "Online" : connectionStatus === "checking" ? "Connecting" : "Offline"}</strong><span>Active mode</span><strong>{titleForMode(activeMode)}</strong></div>
 			<section className="settings-capability-status"><h3>Core capability status</h3><p>Brain stages: {Array.isArray(object(object(pageData?.intelligence).brain).stages) ? (object(object(pageData?.intelligence).brain).stages as unknown[]).length : "—"}</p><p>Catalog features: {typeof object(pageData?.intelligence).features === "object" ? String(object(object(pageData?.intelligence).features).count ?? "—") : "—"}</p><p>Recent pipeline records: {String(object(pageData?.history).count ?? "—")}</p><p>Registered providers: {Object.entries(object(object(pageData?.intelligence).providers)).filter(([, provider]) => object(provider).registered === true).map(([name]) => name).join(", ") || "None configured"}</p><p>Project terminal: {terminalEnabled ? "verified Windows Sandbox available" : `disabled (${terminalReason})`}.</p></section>
+			<AISettingsPanel />
 			<ProviderDiagnosticsPanel />
 			<SecurityAuditPanel />
 			<PermissionSafetyPanel />
