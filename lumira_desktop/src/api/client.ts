@@ -61,6 +61,8 @@ export const api = {
     aiSettingsSelect: (role:string,model:string) => request<JsonObject>("/ai-settings/select",json("POST",{role,model,confirmed:true})),
     aiSettingsClear: (role:string) => request<JsonObject>("/ai-settings/clear",json("POST",{role,confirmed:true})),
     aiSettingsTest: (role:string) => request<JsonObject>("/ai-settings/test",json("POST",{role,confirmed:true})),
+    getPersonality: () => request<JsonObject>("/personality"),
+    setPersonality: (mode:string) => request<JsonObject>("/personality",json("PUT",{mode,confirmed:true})),
 
     v9SelectedBackup: async (stores:string[]) => {const response=await fetch("/v9-assurance/selected-backup",json("POST",{stores,confirmed:true}));if(!response.ok||!response.headers.get("content-type")?.includes("application/zip"))throw new Error("Verified backup unavailable.");return response.blob();},
     v9Portfolio: (path:string,method="GET",data?:JsonObject) => request<JsonObject>("/v9-portfolio"+path,data===undefined?{method}:json(method,data)),

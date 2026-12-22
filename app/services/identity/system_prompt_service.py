@@ -45,6 +45,12 @@ class SystemPromptService:
         data=self.get(); parts=[data["protected_core"]]
         if data["user_instructions"].strip(): parts.append("User-controlled instructions:\n"+data["user_instructions"].strip())
         if data["adaptive_instructions"].strip(): parts.append("Verified adaptive instructions:\n"+data["adaptive_instructions"].strip())
+        try:
+            from app.services.personal.personality_service import PersonalityService
+            personality=PersonalityService().render()
+        except Exception:
+            personality=""
+        if personality.strip(): parts.append("Assistant personality:\n"+personality.strip())
         return "\n\n".join(parts)
     def update(self, *, user=None, adaptive=None):
         if user is None and adaptive is None: raise ValueError("no_update_requested")

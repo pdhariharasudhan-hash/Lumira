@@ -11,6 +11,7 @@ import { Sidebar } from "../components/Sidebar/Sidebar";
 import { ImageUnderstandingPanel } from "../components/ImageUnderstanding/ImageUnderstandingPanel";
 import { CameraVisionPanel } from "../components/Common/CameraVisionPanel";
 import { AISettingsPanel } from "../components/Common/AISettingsPanel";
+import { PersonalityPanel } from "../components/Common/PersonalityPanel";
 import { ProviderDiagnosticsPanel } from "../components/Common/ProviderDiagnosticsPanel";
 import { SecurityAuditPanel } from "../components/Common/SecurityAuditPanel";
 import { PermissionSafetyPanel } from "../components/Common/PermissionSafetyPanel";
@@ -2267,6 +2268,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 			<div className="settings-status"><span>Core connection</span><strong>{connectionStatus === "online" ? "Online" : connectionStatus === "checking" ? "Connecting" : "Offline"}</strong><span>Active mode</span><strong>{titleForMode(activeMode)}</strong></div>
 			<section className="settings-capability-status"><h3>Core capability status</h3><p>Brain stages: {Array.isArray(object(object(pageData?.intelligence).brain).stages) ? (object(object(pageData?.intelligence).brain).stages as unknown[]).length : "—"}</p><p>Catalog features: {typeof object(pageData?.intelligence).features === "object" ? String(object(object(pageData?.intelligence).features).count ?? "—") : "—"}</p><p>Recent pipeline records: {String(object(pageData?.history).count ?? "—")}</p><p>Registered providers: {Object.entries(object(object(pageData?.intelligence).providers)).filter(([, provider]) => object(provider).registered === true).map(([name]) => name).join(", ") || "None configured"}</p><p>Project terminal: {terminalEnabled ? "verified Windows Sandbox available" : `disabled (${terminalReason})`}.</p></section>
 			<AISettingsPanel />
+			<PersonalityPanel />
 			<ProviderDiagnosticsPanel />
 			<SecurityAuditPanel />
 			<PermissionSafetyPanel />

@@ -283,6 +283,35 @@ def _command_impl(
 
     intent = IntentClassifierService().classify(request.input)
     if not parsed["success"]:
+        # Personality switching via natural language ("switch to friday",
+        # "use security mode") is handled locally without a model call.
+        from app.services.personal.personality_service import PersonalityService, MODES
+        personality_mode = PersonalityService.detect_command(request.input)
+        if personality_mode is not None:
+            PersonalityService().set(personality_mode)
+            info = MODES[personality_mode]
+            message = (
+                f"Personality mode set to {info['label']} — {info['description']} "
+                "You can also switch from Workspace Settings."
+            )
+            sessions.append_message(
+                session["session_id"], "assistant", message,
+                metadata={"capability": "personality", "success": True,
+                          "personality": personality_mode},
+            )
+            return {
+                "success": True,
+                "intent": "conversation",
+                "result": {"success": True, "capability": "personality",
+                           "message": message, "personality": personality_mode},
+                "message": message,
+                "context": session,
+                "session_id": session["session_id"],
+                "brain": {
+                    "state": public_brain_state(getattr(brain_response, "state", None)),
+                    "trace": public_brain_trace(getattr(brain_response, "trace", [])),
+                },
+            }
         # Every ordinary conversation now passes through Lumira's Main Brain
         # before a model provider is called. The Brain already persisted the
         # user turn, restored memory and updated cognitive context; this layer
