@@ -323,3 +323,51 @@ def test_personality_in_system_prompt(tmp_path=None):
     # system prompt render must not crash and stays a string
     out = SystemPromptService(path=spath).render()
     assert isinstance(out, str) and "Lumira" in out
+
+
+def test_inference_gate_chat_under_constrained_pressure():
+    """Chat must run under 'constrained' pressure (normal idle state on 8GB),
+    while heavy ops and critical pressure still defer."""
+    from app.services.resources.local_inference_gate import LocalInferenceGate, LocalInferenceDeferred
+    from app.services.resources import resource_budget_service
+
+    orig = resource_budget_service.ResourceBudgetService.execution_guidance
+    try:
+        resource_budget_service.ResourceBudgetService.execution_guidance = (
+            lambda self: {"resource_profile": "low_memory", "resource_pressure": "constrained"})
+        # chat admitted under constrained
+        assert LocalInferenceGate.run("chat", "ollama", lambda: "ok") == "ok"
+        # heavy op still deferred under constrained
+        try:
+            LocalInferenceGate.run("vision", "ollama", lambda: "x")
+            raise AssertionError("vision should defer under constrained")
+        except LocalInferenceDeferred:
+            pass
+        # critical defers even chat
+        resource_budget_service.ResourceBudgetService.execution_guidance = (
+            lambda self: {"resource_profile": "low_memory", "resource_pressure": "critical"})
+        try:
+            LocalInferenceGate.run("chat", "ollama", lambda: "x")
+            raise AssertionError("chat should defer under critical")
+        except LocalInferenceDeferred:
+            pass
+        # unknown defers chat
+        resource_budget_service.ResourceBudgetService.execution_guidance = (
+            lambda self: {"resource_profile": "low_memory", "resource_pressure": "unknown"})
+        try:
+            LocalInferenceGate.run("chat", "ollama", lambda: "x")
+            raise AssertionError("chat should defer under unknown")
+        except LocalInferenceDeferred:
+            pass
+    finally:
+        resource_budget_service.ResourceBudgetService.execution_guidance = orig
+
+
+def test_chat_provider_prefers_recommended_default():
+    """With no saved selection, chat must use qwen2.5:1.5b (not the coder model)."""
+    from unittest.mock import patch
+    from app.services.personal import ai_model_settings as ams
+    from app.services.providers.ollama_chat_provider import OllamaChatProvider
+    with patch.object(ams.AISettings, "model_for", return_value=None):
+        assert OllamaChatProvider().model == "qwen2.5:1.5b"
+        assert OllamaChatProvider(role="coding").model == "qwen2.5-coder:3b"

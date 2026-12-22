@@ -47,11 +47,12 @@ class OllamaChatProvider:
         resolved = model or os.getenv("LUMIRA_OLLAMA_CHAT_MODEL") or os.getenv("LUMIRA_OLLAMA_MODEL")
         if resolved is None:
             try:
-                from app.services.personal.ai_model_settings import AISettings
-                resolved = AISettings().model_for(role if role in ("chat", "coding") else "chat")
+                from app.services.personal import ai_model_settings as _ams
+                role_key = role if role in _ams.ROLES else "chat"
+                resolved = _ams.AISettings().model_for(role_key) or _ams.DEFAULTS[role_key]
             except Exception:
                 resolved = None
-        self.model = resolved or "qwen2.5-coder:3b"
+        self.model = resolved or "qwen2.5:1.5b"
         self.timeout = max(5, min(int(timeout), 120))
         parsed = urlparse(self.base_url)
         try:

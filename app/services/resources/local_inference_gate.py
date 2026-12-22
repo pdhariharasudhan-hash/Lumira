@@ -41,20 +41,28 @@ class LocalInferenceGate:
         pressure = ResourceBudgetService().execution_guidance().get("resource_pressure")
         if pressure != "normal":
             known_pressure = pressure if pressure in {"constrained", "critical"} else "unknown"
-            cls._record(
-                operation,
-                provider,
-                "deferred",
-                f"resource_pressure_{known_pressure}",
-            )
-            reason = (
-                f"system memory pressure is {known_pressure}"
-                if known_pressure != "unknown"
-                else "available system memory could not be verified"
-            )
-            raise LocalInferenceDeferred(
-                f"Local inference was deferred because {reason}."
-            )
+            # Ordinary chat uses the small default model and is the app's primary
+            # function; on 8 GB hosts "constrained" (e.g. ~1-1.7 GiB free) is the
+            # normal idle state, so deferring chat there makes LUMIRA unusable.
+            # Heavy operations (agents, media, multi-step work) still defer.
+            # "critical" and unverifiable ("unknown") pressure still defer chat.
+            if operation == "chat" and known_pressure == "constrained":
+                cls._record(operation, provider, "admitted", "resource_pressure_constrained_chat")
+            else:
+                cls._record(
+                    operation,
+                    provider,
+                    "deferred",
+                    f"resource_pressure_{known_pressure}",
+                )
+                reason = (
+                    f"system memory pressure is {known_pressure}"
+                    if known_pressure != "unknown"
+                    else "available system memory could not be verified"
+                )
+                raise LocalInferenceDeferred(
+                    f"Local inference was deferred because {reason}."
+                )
 
         with cls._lock:
             if cls._active >= 1:

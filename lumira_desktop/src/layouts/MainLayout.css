@@ -86,7 +86,7 @@
 .icon-button:hover,
 .composer-tool:hover { border-color: var(--line-strong); background: var(--panel-soft); color: var(--text); }
 .nav-label,.list-caption { padding: 18px 9px 8px; color: var(--quiet); font-size: 9px; font-weight: 750; letter-spacing: 1.25px; }
-.nav-items { display: flex; flex-direction: column; gap: 3px; overflow: auto; }
+.nav-items { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-gutter: stable; }
 .nav-item { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #a7b5bc; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .nav-item:hover { background: #141e28; color: var(--text); }
 .nav-item.active { border-color: #23493f; background: var(--accent-soft); color: #c4f7e8; }

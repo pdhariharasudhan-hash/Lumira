@@ -717,6 +717,7 @@ function MainLayout() {
 			else if (command && key === "b") { event.preventDefault(); setNavMode(cyclePanel(navMode)); }
 			else if (command && key === "j") { event.preventDefault(); setRightMode(cyclePanel(rightMode)); }
 			else if (command && key === "k") { event.preventDefault(); setActivePage("search"); window.setTimeout(() => searchInputRef.current?.focus(), 0); }
+			else if (command && event.key === "Home") { event.preventDefault(); setActivePage("settings"); }
 			else if (event.key === "Escape" && focusMode) setFocusMode(false);
 		};
 		window.addEventListener("keydown", listener);
