@@ -112,6 +112,12 @@ task authorization).
 - Setup exe + portable exe regenerated; hashes below. **Not executed** —
   install/run remains an owner action.
 
+| Artifact | Size | SHA256 |
+|---|---|---|
+| `Lumira Setup 1.0.0.exe` | 255,731,876 B | `8dedde08719564630fbbb605e8c630591383c0c2ccb9587ea2f1b61520866728` |
+| `Lumira-Portable-1.0.0.exe` | 212,589,197 B | `6ca489e72c03969569458d997bab50d6be8503d0b614679ed68a0354d80dda54` |
+| `release/win-unpacked/` | unpacked app | all acceptance fixes synced and verified live |
+
 ## 12. Security verification
 
 - Approval gates intact: sensitive routes still require `confirmed=true`;
@@ -146,8 +152,10 @@ acceptance and credentialed connectors are unverifiable in this environment.
 
 ## 15. GitHub synchronization
 
-See §16 — final commit hash and remote verification recorded at handoff
-time (this file is included in the final commit).
+- Final commit: **`22e1266`** — "Fix command pipeline gating, continuation
+  limits, and recovery resume" (includes this report).
+- `git ls-remote origin codex/w02-mediator-next` → `22e1266` = local HEAD.
+  Remote verified; no force-push; no merge to main.
 
 ## 16. Remaining owner actions
 
