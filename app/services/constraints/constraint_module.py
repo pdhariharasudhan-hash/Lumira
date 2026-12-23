@@ -12,7 +12,7 @@ Handoff 11 - Constraint Analysis
 
 from app.services.brain.brain_module import BrainModule
 from app.services.brain.brain_state import BrainState
-from app.services.brain.operation_plans import NON_CODING_CAPABILITIES, resolve_operation_plan
+from app.services.brain.operation_plans import NON_CODING_COMMAND_CAPABILITIES, resolve_operation_plan
 from app.services.command_parser_service import CommandParserService
 
 from app.services.constraints.constraint_service import (
@@ -63,7 +63,7 @@ class ConstraintModule(BrainModule):
             state=state.constraints,
             requires_software_stack=(
                 resolve_operation_plan(operation) is None
-                and capability not in NON_CODING_CAPABILITIES
+                and capability not in NON_CODING_COMMAND_CAPABILITIES
             ),
         )
 

@@ -44,7 +44,10 @@ def test_local_transcription_passes_decoded_waveform_to_model(tmp_path, monkeypa
     monkeypatch.setattr(
         ResourceBudgetService,
         "execution_guidance",
-        lambda self: {"defer_optional_heavy_media_work": False},
+        lambda self: {
+            "defer_optional_heavy_media_work": False,
+            "resource_pressure": "normal",
+        },
     )
     monkeypatch.setenv("LUMIRA_LOCAL_TRANSCRIPTION_INITIAL_PROMPT", "Lumira assistant")
 

@@ -116,7 +116,17 @@ class DiagnosticJobs:
             process = ctx.Process(target=_diagnostic_worker,args=(sender,source),daemon=True)
             identifier = str(uuid4())
             try:
-                process.start()
+                # Windows AV scanners can briefly deny CreateProcess for a new
+                # python child; a short bounded retry rides out the scan window
+                # without weakening any safety gate.
+                for attempt in range(3):
+                    try:
+                        process.start()
+                        break
+                    except PermissionError:
+                        if attempt == 2:
+                            raise
+                        time.sleep(0.2 * (attempt + 1))
             except BaseException:
                 receiver.close(); sender.close()
                 raise

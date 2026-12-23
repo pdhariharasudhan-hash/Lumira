@@ -146,6 +146,8 @@ def test_kicad_schematic():
 
 
 def test_step_roundtrip_all_shapes():
+    import pytest
+    pytest.importorskip("build123d")
     from app.services.creator.v9_step_service import export_step, import_step
     for shape in ("cuboid", "cylinder", "cone", "sphere", "torus", "pyramid", "triangular_prism"):
         r = export_step({"shape": shape, "width": 10, "depth": 8, "height": 6})
@@ -202,6 +204,8 @@ def test_kicad_pcb_routed_and_step_assembly():
                       {"type": "resistor", "ref": "R2", "ohm": 50, "a": "n2", "b": "0"}]}
     s = kicad_pcb_routed(c)
     assert "(segment" in s and "Edge.Cuts" in s
+    import pytest
+    pytest.importorskip("build123d")
     a = export_assembly_step([
         {"shape": "cuboid", "width": 10, "depth": 8, "height": 6, "x": 0, "y": 0, "z": 0},
         {"shape": "cylinder", "width": 4, "depth": 4, "height": 12, "x": 12, "y": 4, "z": 0}])
@@ -371,3 +375,44 @@ def test_chat_provider_prefers_recommended_default():
     with patch.object(ams.AISettings, "model_for", return_value=None):
         assert OllamaChatProvider().model == "qwen2.5:1.5b"
         assert OllamaChatProvider(role="coding").model == "qwen2.5-coder:3b"
+
+
+def test_personality_route_switching():
+    """Regression: preference routes must not require Brain task authorization."""
+    import tempfile, os
+    from fastapi.testclient import TestClient
+    import app.main
+    import app.services.personal.personality_service as pmod
+    tmp = os.path.join(tempfile.mkdtemp(), "personality.json")
+    Orig = pmod.PersonalityService
+    pmod.PersonalityService = lambda *a, **k: Orig(path=tmp)
+    try:
+        c = TestClient(app.main.app)
+        assert c.put("/personality", json={"mode": "glados"}).status_code == 409
+        r = c.put("/personality", json={"mode": "glados", "confirmed": True})
+        assert r.status_code == 200 and r.json()["mode"] == "glados"
+        assert c.get("/personality").json()["mode"] == "glados"
+        assert c.put("/personality", json={"mode": "nope", "confirmed": True}).status_code == 422
+    finally:
+        pmod.PersonalityService = Orig
+
+
+def test_ai_settings_route_select_clear():
+    """Regression: AI Settings routes must work without Brain task auth."""
+    import tempfile, os
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    import app.main
+    import app.services.personal.ai_model_settings as ams
+    tmp = os.path.join(tempfile.mkdtemp(), "s.json")
+    Orig = ams.AISettings
+    ams.AISettings = lambda *a, **k: Orig(path=tmp)
+    try:
+        c = TestClient(app.main.app)
+        r = c.post("/ai-settings/select", json={"role": "chat", "model": "qwen2.5:1.5b"})
+        assert r.status_code == 409
+        r = c.post("/ai-settings/select", json={"role": "chat", "model": "qwen2.5:1.5b", "confirmed": True})
+        assert r.status_code == 200, r.text[:200]
+        assert c.post("/ai-settings/clear", json={"role": "chat", "confirmed": True}).status_code == 200
+    finally:
+        ams.AISettings = Orig

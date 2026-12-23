@@ -94,6 +94,60 @@ NON_CODING_CAPABILITIES: frozenset[str] = frozenset({
     "local_voice_turn",
 })
 
+# CommandParserService capabilities that never produce source code. These are
+# planning, business, productivity, research and media intents; they must not
+# be blocked by the software-stack (language/framework) missing-information
+# gate. Coding-adjacent capabilities (project_generation, project_pipeline,
+# project_engineering, debugging, scripts, code_agent, agent_task,
+# project_versioning) intentionally still require a stack. continue_project
+# is exempt because the active project's recorded stack supplies the context;
+# follow-up turns must not re-prompt for language/framework.
+NON_CODING_COMMAND_CAPABILITIES: frozenset[str] = NON_CODING_CAPABILITIES | frozenset({
+    "activate_feature",
+    "activate_mode",
+    "business_operations",
+    "business_plan",
+    "clarify_project",
+    "competitive_analysis",
+    "content_planning",
+    "conversation",
+    "continue_project",
+    "daily_planning",
+    "deactivate_feature",
+    "email",
+    "feature_status",
+    "generate_image",
+    "goals",
+    "growth_strategy",
+    "list_features",
+    "market_analysis",
+    "marketing_assets",
+    "monitoring",
+    "notes",
+    "notifications",
+    "optimization",
+    "personal_context",
+    "personal_organization",
+    "planner_agent",
+    "planning",
+    "posters",
+    "presentations",
+    "product_improvement",
+    "read_system_prompt",
+    "reminders",
+    "research_agent",
+    "resume_project",
+    "revenue_analysis",
+    "scheduled_tasks",
+    "scheduling",
+    "self_upgrade_plan",
+    "tasks",
+    "thumbnails",
+    "user_growth",
+    "voice",
+    "workflow_automation",
+})
+
 REGISTERED_PLAN_NAMES: frozenset[str] = NON_CODING_CAPABILITIES | frozenset(OPERATION_TO_PLAN.values())
 
 

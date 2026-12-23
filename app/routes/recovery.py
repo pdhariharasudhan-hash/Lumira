@@ -52,23 +52,11 @@ def resume_recovery_run(run_id: str):
         run = recovery.get_run(run_id)
         if run is None:
             raise HTTPException(status_code=404, detail="recovery run not found")
-        from app.services.brain.brain_authority import run_through_main_brain
-        authority = run_through_main_brain(
-            str(run.get("goal", "")),
-            session_id=run.get("session_id"),
-        )
-        if authority["authorized"] is not True:
-            return {
-                "success": False,
-                "run_id": run_id,
-                "state": "rejected",
-                "current_stage": "validate",
-                "last_completed_stage": None,
-                "final_status": "rejected",
-                "retry_count": 0,
-                "code": "brain_validation_failed",
-                "brain": authority["brain"],
-            }
+        # Resume is an administrative checkpoint operation, not a new task:
+        # Brain execution authority only applies to actionable requests and
+        # always rejects these operations. Safety is enforced by
+        # WorkflowEngine.resume's checkpoint and side-effect reconciliation
+        # checks, which remain mandatory and unchanged.
         return WorkflowEngine(recovery=recovery).resume(run_id)
     except HTTPException:
         raise

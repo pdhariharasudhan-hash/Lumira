@@ -64,6 +64,7 @@ class PlannerModule(
 
                 mode=state.mode,
                 capability_plan=capability,
+                goal_text=state.user_input,
             )
         )
 

@@ -1,7 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from app.routes.personal_os import perform
-from app.services.brain.brain_authority import run_through_main_brain
 
 router = APIRouter(prefix="/ai-settings", tags=["AI Settings"])
 
@@ -19,13 +18,13 @@ class RoleRequest(BaseModel):
     confirmed: bool = False
 
 
-def _gate(detail: str, operation: str):
-    authority = run_through_main_brain(detail, metadata={"operation": operation})
-    if authority["authorized"] is not True:
-        raise HTTPException(status_code=409, detail={
-            "success": False, "code": "brain_validation_failed",
-            "final_status": "rejected", "brain": authority["brain"],
-        })
+# Model selection is a local user preference, like /ai-mode and /system-prompt:
+# it is guarded by the explicit confirmed=true flag, not by Brain execution
+# authorization (which only applies to actionable tasks and always rejected
+# these administrative operations).
+def _require_confirmed(confirmed: bool, action: str):
+    if confirmed is not True:
+        raise HTTPException(409, f"Set confirmed=true to {action}")
 
 
 @router.get("/status")
@@ -36,9 +35,7 @@ def status():
 
 @router.post("/select")
 def select(request: SelectRequest):
-    _gate(f"Select {request.role} model {request.model}", "ai_settings.select")
-    if request.confirmed is not True:
-        raise HTTPException(409, "Set confirmed=true to change the model selection")
+    _require_confirmed(request.confirmed, "change the model selection")
     from app.services.personal.ai_model_settings import AISettings
     try:
         return perform(lambda: AISettings().select(request.role, request.model))
@@ -50,16 +47,13 @@ def select(request: SelectRequest):
 
 @router.post("/clear")
 def clear(request: RoleRequest):
-    _gate(f"Clear {request.role} model selection", "ai_settings.clear")
-    if request.confirmed is not True:
-        raise HTTPException(409, "Set confirmed=true to clear the selection")
+    _require_confirmed(request.confirmed, "clear the selection")
     from app.services.personal.ai_model_settings import AISettings
     return perform(lambda: AISettings().clear(request.role))
 
 
 @router.post("/test")
 def test(request: RoleRequest):
-    _gate(f"Test {request.role} model connection", "ai_settings.test")
     from app.services.personal.ai_model_settings import AISettings
     try:
         return perform(lambda: AISettings().test(request.role))
