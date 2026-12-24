@@ -127,6 +127,58 @@ test('Electron proxy returns a bounded 502 response when the backend is unavaila
 });
 
 
+test('Electron proxy forwards AI settings, personality, vision and ops namespaces', async () => {
+  const requests = [];
+  const backend = http.createServer((req, res) => {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      requests.push([req.method, req.url]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, ollama: { reachable: true }, installed_models: ['qwen2.5:1.5b'] }));
+    });
+  });
+  const backendPort = await listen(backend);
+  const proxy = http.createServer((req, res) => {
+    if (!createApiProxyHandler(backendPort)(req, res)) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  const proxyPort = await listen(proxy);
+  try {
+    const cases = [
+      ['GET', '/ai-settings/status'],
+      ['POST', '/ai-settings/select'],
+      ['POST', '/ai-settings/clear'],
+      ['POST', '/ai-settings/test'],
+      ['GET', '/personality'],
+      ['PUT', '/personality'],
+      ['GET', '/vision/status'],
+      ['POST', '/vision/analyze'],
+      ['GET', '/background-tasks?limit=50'],
+      ['POST', '/background-tasks'],
+      ['GET', '/development/status'],
+      ['POST', '/development/local-worker/start'],
+      ['GET', '/data/backup'],
+      ['POST', '/data/restore'],
+      ['POST', '/device-profiles'],
+      ['GET', '/market/watchlist'],
+    ];
+    for (const [method, path] of cases) {
+      const response = await request(proxyPort, path, method, method === 'GET' ? '' : '{}');
+      assert.equal(response.status, 200, `${method} ${path}`);
+    }
+    assert.deepEqual(requests, cases);
+    // Unknown first segments must still fall through to the UI server.
+    assert.equal((await request(proxyPort, '/totally-unknown-namespace/x')).status, 404);
+  } finally {
+    await close(proxy);
+    await close(backend);
+  }
+});
+
 test('shared proxy forwards scoped local capability requests and rejects unlisted methods', async () => {
   const requests = [];
   const backend = http.createServer((req, res) => {

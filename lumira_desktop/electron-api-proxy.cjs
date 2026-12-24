@@ -7,6 +7,8 @@ const API_ROOTS = new Set([
   'modes', 'features', 'notepad', 'sessions', 'memory', 'projects',
   'artifacts', 'goals', 'workflows', 'search', 'runs', 'voice',
   'devices', 'providers', 'resources', 'openapi.json',
+  'ai-settings', 'personality', 'vision', 'background-tasks',
+  'development', 'data', 'device-profiles', 'market',
 ]);
 
 // The new local-library, calendar, audit and learning controls use narrowly
