@@ -124,6 +124,32 @@ def _command_impl(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    # Explicit personal-memory commands ("remember that ...", "what do you
+    # remember", "forget ...") are deterministic local operations. They must
+    # run before project-reference resolution, which would otherwise treat
+    # words like "that"/"project" as unresolved project references.
+    from app.services.personal.personal_memory_command_service import (
+        PersonalMemoryCommandService,
+    )
+    memory_commands = PersonalMemoryCommandService()
+    memory_result = memory_commands.try_handle(request.input, session["session_id"])
+    if memory_result is not None:
+        sessions.append_message(session["session_id"], "user", request.input)
+        sessions.append_message(
+            session["session_id"],
+            "assistant",
+            memory_result["message"],
+            metadata={"capability": "personal_memory", "action": memory_result["action"]},
+        )
+        return {
+            "success": memory_result.get("success") is True,
+            "session_id": session["session_id"],
+            "intent": "personal_memory",
+            "result": memory_result,
+            "message": memory_result["message"],
+            "context": session,
+        }
+
     reference = ReferenceResolutionService().resolve(request.input, session)
     if reference["status"] in {"unresolved", "ambiguous"}:
         sessions.append_message(session["session_id"], "user", request.input)

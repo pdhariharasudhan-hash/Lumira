@@ -90,6 +90,37 @@ class PersonalMemory:
             return {"removed": identifier}
         return self.store.update(update, self.default())
 
+    def update(self, identifier, **fields):
+        allowed = {"kind", "title", "text", "tags", "recall"}
+        if not fields or set(fields) - allowed:
+            raise ValueError("Invalid memory update")
+        cleaned = {}
+        if "kind" in fields:
+            if fields["kind"] not in self.KINDS:
+                raise ValueError("Invalid memory kind")
+            cleaned["kind"] = fields["kind"]
+        if "recall" in fields:
+            if type(fields["recall"]) is not bool:
+                raise ValueError("Invalid recall flag")
+            cleaned["recall"] = fields["recall"]
+        for key in ("title", "text"):
+            if key in fields:
+                cleaned[key] = self.clean(fields[key], 160 if key == "title" else 2000)
+        if "tags" in fields:
+            tags = fields["tags"]
+            if not isinstance(tags, list) or len(tags) > 8:
+                raise ValueError("Invalid memory tags")
+            cleaned["tags"] = list(dict.fromkeys(self.clean(t, 60).casefold() for t in tags))
+        def apply(data):
+            rows = self.validate(data)
+            row = next((r for r in rows if r["id"] == identifier), None)
+            if row is None:
+                raise KeyError("Memory not found")
+            row.update(cleaned)
+            self.validate(data)
+            return row
+        return self.store.update(apply, self.default())
+
     def list(self, query="", *, recall_only=False, limit=50, project_id=None):
         if not isinstance(query, str) or len(query) > 500 or type(limit) is not int or not 1 <= limit <= self.LIMIT:
             raise ValueError("Invalid memory query")
