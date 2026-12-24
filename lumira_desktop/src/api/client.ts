@@ -421,4 +421,12 @@ export const api = {
 	deviceEcosystemPlan: (deviceId:string, capability:string) => request<JsonObject>(`/devices/ecosystem/plan/${encodeURIComponent(deviceId)}?capability=${encodeURIComponent(capability)}`),
 	registerDeviceProfile: (input: JsonObject) => request<JsonObject>("/device-profiles", json("POST", input)),
 	sendDeviceCommand: (deviceId:string, input: JsonObject) => request<JsonObject>(`/devices/${encodeURIComponent(deviceId)}/commands`, json("POST", input)),
+	deviceDiscover: () => request<JsonObject>("/devices/discover"),
+	deviceEstopStatus: () => request<JsonObject>("/devices/estop"),
+	deviceEstopEngage: (reason:string) => request<JsonObject>("/devices/estop", json("POST", {confirmed:true, reason})),
+	deviceEstopRelease: () => request<JsonObject>("/devices/estop/release", json("POST", {confirmed:true})),
+	deviceCommandAudit: (limit=50) => request<JsonObject>(`/devices/commands/audit?limit=${Math.min(200,Math.max(0,limit))}`),
+	deviceSimulationStatus: () => request<JsonObject>("/devices/simulation"),
+	deviceSimulationCreate: (deviceId:string, deviceType:string) => request<JsonObject>("/devices/simulation/devices", json("POST", {device_id:deviceId, device_type:deviceType})),
+	deviceSimulationMessage: (deviceId:string, deviceType:string, messageType:string, payload:JsonObject={}) => request<JsonObject>("/devices/simulation/messages", json("POST", {device_id:deviceId, device_type:deviceType, message_type:messageType, payload})),
 };

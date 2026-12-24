@@ -7,8 +7,12 @@ export default function DeviceEcosystemWorkspace() {
  const [profileId,setProfileId]=useState(""),[profileType,setProfileType]=useState("raspberry_pi"),[metadata,setMetadata]=useState("{}");
  const [planDevice,setPlanDevice]=useState(""),[planCapability,setPlanCapability]=useState("telemetry.read"),[planResult,setPlanResult]=useState<JsonObject|null>(null);
  const [commandDevice,setCommandDevice]=useState(""),[commandAction,setCommandAction]=useState("telemetry.read"),[commandPayload,setCommandPayload]=useState("{}"),[commandResult,setCommandResult]=useState<JsonObject|null>(null);
+ const [estop,setEstop]=useState<JsonObject|null>(null),[audit,setAudit]=useState<JsonObject[]>([]),[sim,setSim]=useState<JsonObject|null>(null);
+ const [simId,setSimId]=useState(""),[simType,setSimType]=useState("esp32");
  async function refresh(){setBusy(true);setError("");try{setData(await api.deviceEcosystemOverview());}catch(e){setError(e instanceof Error?e.message:"Device inventory unavailable.");}finally{setBusy(false);}}
- useEffect(()=>{void refresh();},[]);
+ async function refreshSafety(){try{const [s,a,m]=await Promise.all([api.deviceEstopStatus(),api.deviceCommandAudit(20),api.deviceSimulationStatus()]);setEstop(s);setAudit(Array.isArray(a.entries)?a.entries as JsonObject[]:[]);setSim(m);}catch{/* safety panels are best-effort */}}
+ async function run(action:()=>Promise<unknown>){if(busy)return;setBusy(true);setError("");try{await action();}catch(e){setError(e instanceof Error?e.message:"Device operation failed.");}finally{setBusy(false);}}
+ useEffect(()=>{void refresh();void refreshSafety();},[]);
  async function submit(event:FormEvent,action:()=>Promise<unknown>){event.preventDefault();if(busy)return;setBusy(true);setError("");try{await action();await refresh();}catch(e){setError(e instanceof Error?e.message:"Device operation failed.");}finally{setBusy(false);}}
  const summary=data?.summary&&typeof data.summary==="object"?data.summary as JsonObject:{};
  const devices=Array.isArray(data?.devices)?data.devices as JsonObject[]:[];
@@ -38,6 +42,22 @@ export default function DeviceEcosystemWorkspace() {
    <label>Non-secret metadata JSON<textarea rows={4} value={metadata} onChange={e=>setMetadata(e.target.value)}/></label><p>For the opt-in local HTTP adapter, set profile ID equal to the registered device ID and include an endpoint such as http://192.168.1.50. Only private/loopback IP addresses are accepted. Never put credentials in profile metadata.</p>
    <button className="primary-action" disabled={busy||!profileId.trim()}>Save profile</button>
   </form>{profiles.length?<pre>{JSON.stringify(profiles,null,2)}</pre>:<p>No device profiles registered.</p>}</section>
+  <section className="goal-decomposition"><h3>Emergency stop</h3><p>Engaging the stop blocks every device command immediately. It stays active across restarts until explicitly released. Inbound device messages are still recorded.</p>
+   <p role="status">{estop?.active===true?`ENGAGED${estop.reason?` — ${String(estop.reason)}`:""}`:"Released — commands allowed"}</p>
+   <div className="entity-actions">
+    <button className="secondary-action" type="button" disabled={busy||estop?.active===true} onClick={()=>{if(window.confirm("Engage the device emergency stop? All device commands will be blocked."))void run(async()=>{await api.deviceEstopEngage("");await refreshSafety();});}}>Engage emergency stop</button>
+    <button className="secondary-action" type="button" disabled={busy||estop?.active!==true} onClick={()=>{if(window.confirm("Release the device emergency stop?"))void run(async()=>{await api.deviceEstopRelease();await refreshSafety();});}}>Release emergency stop</button>
+   </div>
+   {audit.length>0&&<div><h4>Recent command audit</h4><div className="entity-list">{audit.slice(0,8).map((e,i)=><article className="entity-row" key={String(e.entry_id??i)}><div className="entity-copy"><strong>{String(e.action)}</strong><span>{String(e.device_id)} · {e.success===true?"sent":"failed"}</span><small>{String(e.at??"")}</small></div></article>)}</div></div>}
+  </section>
+  <section className="goal-decomposition"><h3>Device simulation</h3><p>{sim?.enabled===true?"Simulator enabled — virtual devices exercise the same registry, permission, heartbeat and command gates as real hardware. Actuator actions are never acknowledged.":String(sim?.note??"Simulation is off.")}</p>
+   {sim?.enabled===true&&<form className="goal-form" onSubmit={e=>void submit(e,async()=>{await api.deviceSimulationCreate(simId,simType);setSimId("");await refreshSafety();})}>
+    <label>Virtual device ID<input required maxLength={128} value={simId} onChange={e=>setSimId(e.target.value)} placeholder="sim-esp32-1"/></label>
+    <label>Device type<select value={simType} onChange={e=>setSimType(e.target.value)}>{["esp32","arduino","raspberry_pi_pico","raspberry_pi","robotics","sensor"].map(x=><option key={x}>{x}</option>)}</select></label>
+    <button className="primary-action" disabled={busy||!simId.trim()}>Create simulated device</button>
+   </form>}
+   {sim?.enabled===true&&Array.isArray(sim.devices)&&sim.devices.length>0&&<div className="entity-list">{(sim.devices as JsonObject[]).map((d,i)=><article className="entity-row" key={String(d.device_id??i)}><div className="entity-copy"><strong>{String(d.device_id)}</strong><span>{String(d.device_type)} · simulated</span><small>state: {JSON.stringify(d.state??{})}</small></div><button className="secondary-action" type="button" disabled={busy} onClick={()=>void run(async()=>{await api.deviceSimulationMessage(String(d.device_id),String(d.device_type),"heartbeat",{simulated:true});await refreshSafety();})}>Send heartbeat</button></article>)}</div>}
+  </section>
   <section className="memory-results"><h3>Connection and safety boundary</h3><p>{String(transport.note??"A physical adapter is required.")}</p><pre>{JSON.stringify({by_type:summary.by_type,by_connection:summary.by_connection,scope:data?.scope},null,2)}</pre><p>Discovery requires a separate adapter. Commands are sent only after an explicit click and server-side registration, heartbeat, permission and transport checks.</p></section>
  </div>;
 }

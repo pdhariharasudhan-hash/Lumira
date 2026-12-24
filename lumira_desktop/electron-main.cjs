@@ -136,6 +136,9 @@ async function ensureBackend() {
     backendEnv.LUMIRA_LOCAL_TRANSCRIPTION_ENABLED ||= 'true';
     backendEnv.LUMIRA_LOCAL_TRANSCRIPTION_MODEL ||= 'base';
     backendEnv.LUMIRA_LOCAL_TRANSCRIPTION_COMPUTE_TYPE ||= 'int8';
+    // Virtual device simulator: exercises the full device pipeline without
+    // hardware. Clearly labelled "simulated"; opt out with =0.
+    backendEnv.LUMIRA_DEVICE_SIMULATION_ENABLED ||= 'true';
   }
 
   log('Starting backend code from ' + root + ' with persistent workspace ' + workspace);
