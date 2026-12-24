@@ -165,6 +165,40 @@ test('Electron proxy forwards AI settings, personality, vision and ops namespace
       ['POST', '/data/restore'],
       ['POST', '/device-profiles'],
       ['GET', '/market/watchlist'],
+      // Namespaces the desktop client calls; missing roots previously
+      // returned index.html and panels rendered empty state.
+      ['GET', '/agents'],
+      ['GET', '/agents/mailbox/planner_agent'],
+      ['POST', '/agents/mailbox/planner_agent/00000000-0000-0000-0000-000000000000/acknowledge'],
+      ['GET', '/calendar'],
+      ['POST', '/calendar'],
+      ['GET', '/command-center/memory'],
+      ['POST', '/creator/create'],
+      ['POST', '/creator/video'],
+      // creator/audio and local-* were already scoped; create/video were not.
+      ['POST', '/creator/audio'],
+      ['GET', '/desktop-tools/companion'],
+      ['POST', '/knowledge/documents/generate'],
+      ['POST', '/local-operations/agent-plan'],
+      ['POST', '/local-voice-device/sessions'],
+      ['GET', '/local-workbench/mail'],
+      ['GET', '/milestone-studio/checkpoints'],
+      ['GET', '/notifications'],
+      ['GET', '/personal-budget'],
+      ['GET', '/personal-library'],
+      ['GET', '/personal-os/memory'],
+      ['PUT', '/personal-preferences'],
+      ['GET', '/project-workshop/components'],
+      ['GET', '/reminders'],
+      ['GET', '/research-library/trends'],
+      ['GET', '/revision-builder/00000000-0000-0000-0000-000000000000/preview'],
+      ['GET', '/security/audit/summary'],
+      ['POST', '/study-grid/inspect'],
+      ['GET', '/system/learning/status'],
+      ['GET', '/todos'],
+      // Scoped v9 paths that were missing from LOCAL_PATHS.
+      ['POST', '/v9-creation/drawing'],
+      ['POST', '/v9-creation/import'],
     ];
     for (const [method, path] of cases) {
       const response = await request(proxyPort, path, method, method === 'GET' ? '' : '{}');
