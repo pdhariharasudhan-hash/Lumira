@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -22,6 +23,9 @@ from app.services.persistence.atomic_json_store import AtomicJsonStore
 SIM_STORE_SCHEMA_VERSION = 1
 MAX_SIMULATED_DEVICES = 50
 MAX_EVENT_LOG = 200
+# Simulated devices heartbeat well inside the 120s registry freshness window
+# so demos do not go stale while the application is running.
+HEARTBEAT_INTERVAL_S = 30.0
 # Actions a simulated device may acknowledge. Anything else is rejected so
 # tests cannot accidentally imply actuator control that does not exist.
 SIM_ACTIONS = {
@@ -38,12 +42,51 @@ class SimulatedDeviceTransport:
     SIMULATED = True
 
     def __init__(self, registry: DeviceRegistryService | None = None,
-                 gateway=None, store_path: str | Path = "memory/simulated_devices.json"):
+                 gateway=None, store_path: str | Path = "memory/simulated_devices.json",
+                 heartbeat_interval_s: float = HEARTBEAT_INTERVAL_S):
         self.registry = registry or DeviceRegistryService()
         self._gateway = gateway  # lazy to avoid import cycles
         self.store = AtomicJsonStore(Path(store_path))
         if not Path(store_path).exists():
             self.store.write({"schema_version": SIM_STORE_SCHEMA_VERSION, "devices": {}, "events": []})
+        self._heartbeat_lock = threading.Lock()
+        self._heartbeat_stop = threading.Event()
+        self._heartbeat_thread = None
+        self.heartbeat_interval_s = heartbeat_interval_s
+        self._ensure_heartbeat_loop()
+
+    def _ensure_heartbeat_loop(self):
+        with self._heartbeat_lock:
+            if self._heartbeat_thread is not None and self._heartbeat_thread.is_alive():
+                return
+            self._heartbeat_stop.clear()
+            self._heartbeat_thread = threading.Thread(
+                target=self._heartbeat_loop, name="lumira-sim-heartbeat", daemon=True,
+            )
+            self._heartbeat_thread.start()
+
+    def _heartbeat_loop(self):
+        """Keep simulated devices fresh while the app runs. Heartbeats go
+        through the normal gateway path but are not written to the event log
+        so periodic beats do not flood the audit view."""
+        while not self._heartbeat_stop.wait(self.heartbeat_interval_s):
+            try:
+                for record in self.list_devices():
+                    device_id = record.get("device_id")
+                    device_type = record.get("device_type")
+                    if not device_id or not device_type:
+                        continue
+                    try:
+                        self._gateway_service().receive({
+                            "device_id": device_id, "device_type": device_type,
+                            "message_type": "heartbeat",
+                            "payload": {"simulated": True, "auto": True},
+                        })
+                        self.registry.record_message_seen(device_id, device_type)
+                    except Exception:
+                        continue
+            except Exception:
+                continue
 
     # ---------------- virtual device management ----------------
 

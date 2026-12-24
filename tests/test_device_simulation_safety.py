@@ -141,6 +141,39 @@ def test_gateway_records_audit_for_failed_transport(tmp_path, monkeypatch):
     assert entries[0]["action"] == "ping" and entries[0]["success"] is False
 
 
+def test_simulated_devices_auto_heartbeat_and_overview_flag(tmp_path, monkeypatch):
+    import time
+    monkeypatch.chdir(tmp_path)
+    transport = SimulatedDeviceTransport(heartbeat_interval_s=0.05)
+    ProviderRegistry.register("device_transport", transport)
+    try:
+        client = TestClient(app)
+        client.post("/devices/simulation/devices", json={"device_id": "sim-auto", "device_type": "esp32"})
+        client.post("/devices/register", json={
+            "device_id": "sim-auto", "device_type": "esp32",
+            "capabilities": ["self_test"], "permissions": ["commands.receive"],
+            "connection": "local"})
+        # No manual heartbeat: the background loop must keep it fresh.
+        deadline = time.time() + 5
+        fresh = False
+        while time.time() < deadline:
+            overview = client.get("/devices/ecosystem/overview").json()
+            device = next((d for d in overview["devices"] if d["device_id"] == "sim-auto"), None)
+            if device and device.get("heartbeat_fresh") is True:
+                fresh = True
+                break
+            time.sleep(0.1)
+        assert fresh is True
+        assert device["simulated"] is True
+        assert overview["transport"]["simulated"] is True
+        # Auto-heartbeats must not flood the simulation event log.
+        events = client.get("/devices/simulation").json()["events"]
+        assert not any(e.get("kind") == "inbound_heartbeat" for e in events)
+    finally:
+        transport._heartbeat_stop.set()
+        ProviderRegistry.clear()
+
+
 def test_simulation_routes_report_disabled_without_transport(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     ProviderRegistry.clear()
