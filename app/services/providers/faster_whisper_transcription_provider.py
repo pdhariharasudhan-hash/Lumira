@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 from threading import Lock
 from typing import Any
+from app.services.resources.local_inference_gate import LocalInferenceGate
 
 from app.services.resources.resource_budget_service import ResourceBudgetService
 
@@ -76,6 +77,14 @@ class FasterWhisperTranscriptionProvider:
             self._model_cache[key] = model
             return model
 
+    @classmethod
+    def clear_model_cache(cls) -> dict[str, Any]:
+        """Unload cached faster-whisper models from this process."""
+        with cls._model_lock:
+            count = len(cls._model_cache)
+            cls._model_cache.clear()
+        return {"success": True, "unloaded_models": count}
+
     @staticmethod
     def _decode_audio_compat(path: Path):
         """Decode through PyAV without the metadata_errors kwarg removed by some PyAV builds.
@@ -129,31 +138,37 @@ class FasterWhisperTranscriptionProvider:
         if not self._inference_lock.acquire(timeout=1):
             raise RuntimeError("Local transcription was deferred because another local model request is active.")
         try:
-            model = self._load_model()
             try:
-                waveform = self._decode_audio_compat(path)
-                initial_prompt = os.getenv(
-                    "LUMIRA_LOCAL_TRANSCRIPTION_INITIAL_PROMPT",
-                    "Lumira",
-                ).strip()[:500]
-                segments, _info = model.transcribe(
-                    waveform,
-                    beam_size=1,
-                    vad_filter=True,
-                    condition_on_previous_text=False,
-                    initial_prompt=initial_prompt or None,
+                def execute_transcription():
+                    model = self._load_model()
+                    waveform = self._decode_audio_compat(path)
+                    initial_prompt = os.getenv(
+                        "LUMIRA_LOCAL_TRANSCRIPTION_INITIAL_PROMPT",
+                        "Lumira",
+                    ).strip()[:500]
+                    segments, _info = model.transcribe(
+                        waveform,
+                        beam_size=1,
+                        vad_filter=True,
+                        condition_on_previous_text=False,
+                        initial_prompt=initial_prompt or None,
+                    )
+                    pieces: list[str] = []
+                    total_chars = 0
+                    for segment in segments:
+                        piece = segment.text.strip()
+                        if not piece:
+                            continue
+                        total_chars += len(piece) + (1 if pieces else 0)
+                        if total_chars > self.MAX_TRANSCRIPT_CHARS:
+                            raise ValueError("Local transcription output exceeds the transcript size limit.")
+                        pieces.append(piece)
+                    return " ".join(pieces).strip()
+                transcript = LocalInferenceGate.run(
+                    "transcription",
+                    "faster-whisper",
+                    execute_transcription,
                 )
-                pieces: list[str] = []
-                total_chars = 0
-                for segment in segments:
-                    piece = segment.text.strip()
-                    if not piece:
-                        continue
-                    total_chars += len(piece) + (1 if pieces else 0)
-                    if total_chars > self.MAX_TRANSCRIPT_CHARS:
-                        raise ValueError("Local transcription output exceeds the transcript size limit.")
-                    pieces.append(piece)
-                transcript = " ".join(pieces).strip()
             except ValueError:
                 raise
             except Exception:

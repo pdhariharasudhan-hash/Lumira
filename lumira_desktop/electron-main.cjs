@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { installBackendRuntime, prepareWorkspace } = require('./backend-runtime.cjs');
 const { createApiProxyHandler } = require('./electron-api-proxy.cjs');
+const { ensureOllama, shutdownOllama } = require('./ollama-runtime.cjs');
 
 const API_PORT = Number(process.env.LUMIRA_API_PORT || 8000);
 const APP_PORT = Number(process.env.LUMIRA_APP_PORT || 5000);
@@ -15,6 +16,8 @@ let server = null;
 let shuttingDown = false;
 let backendRecoveryTimer = null;
 let backendRecoveryAttempts = 0;
+let shutdownPromise = null;
+let allowQuitAfterShutdown = false;
 
 const isPackaged = app.isPackaged;
 const logDir = app.getPath('userData');
@@ -133,6 +136,9 @@ async function ensureBackend() {
     backendEnv.LUMIRA_LOCAL_TRANSCRIPTION_ENABLED ||= 'true';
     backendEnv.LUMIRA_LOCAL_TRANSCRIPTION_MODEL ||= 'base';
     backendEnv.LUMIRA_LOCAL_TRANSCRIPTION_COMPUTE_TYPE ||= 'int8';
+    // Virtual device simulator: exercises the full device pipeline without
+    // hardware. Clearly labelled "simulated"; opt out with =0.
+    backendEnv.LUMIRA_DEVICE_SIMULATION_ENABLED ||= 'true';
   }
 
   log('Starting backend code from ' + root + ' with persistent workspace ' + workspace);
@@ -226,8 +232,13 @@ async function launch() {
   const splash = createSplash();
   let win = null;
   try {
+    const ollama = await ensureOllama({ log });
+    log('Local Ollama startup: ' + ollama.state);
     await ensureBackend();
     await startServer();
+    if (['not_installed', 'model_missing', 'launch_failed', 'startup_timeout'].includes(ollama.state)) {
+      log('Local chat may be unavailable; Ollama readiness not confirmed.');
+    }
 
     win = new BrowserWindow({
       width: 1440, height: 900, minWidth: 1000, minHeight: 700,
@@ -249,16 +260,75 @@ async function launch() {
 }
 
 function stop(child) {
-  if (!child || child.killed) return;
-  if (process.platform === 'win32') execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], () => {});
-  else child.kill('SIGTERM');
+  if (!child || child.exitCode != null || child.signalCode != null) return Promise.resolve(true);
+  return new Promise(resolve => {
+    let settled = false;
+    let timer;
+    const finish = stopped => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.removeListener('exit', onExit);
+      resolve(stopped);
+    };
+    const onExit = () => finish(true);
+    child.once('exit', onExit);
+    timer = setTimeout(() => finish(child.exitCode != null || child.signalCode != null), 5000);
+
+    if (process.platform === 'win32' && Number.isInteger(child.pid) && child.pid > 0) {
+      execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 4000 }, error => {
+        if (error && child.exitCode == null && child.signalCode == null) {
+          try { child.kill(); } catch {}
+        }
+      });
+    } else {
+      try { child.kill('SIGTERM'); } catch { finish(false); }
+    }
+  });
+}
+
+async function closeOwnedServices() {
+  shuttingDown = true;
+  if (backendRecoveryTimer) {
+    clearTimeout(backendRecoveryTimer);
+    backendRecoveryTimer = null;
+  }
+
+  if (server) {
+    const activeServer = server;
+    server = null;
+    await Promise.race([
+      new Promise(resolve => activeServer.close(() => resolve())),
+      new Promise(resolve => setTimeout(resolve, 1500)),
+    ]);
+  }
+
+  if (ownsBackend) {
+    const stopped = await stop(backend);
+    log('Lumira-owned backend shutdown: ' + (stopped ? 'stopped' : 'timeout'));
+    backend = null;
+    ownsBackend = false;
+  }
+
+  // Stop only an Ollama process started by this Lumira instance.
+  // A server already running before launch may belong to another app/session.
+  const provider = await shutdownOllama({ log });
+  log('Local Ollama shutdown: ' + provider.state);
 }
 
 app.whenReady().then(launch);
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => {
-  shuttingDown = true;
-  if (backendRecoveryTimer) clearTimeout(backendRecoveryTimer);
-  if (server) server.close();
-  if (ownsBackend) stop(backend);
+app.on('before-quit', event => {
+  if (allowQuitAfterShutdown) return;
+  event.preventDefault();
+  if (shutdownPromise) return;
+
+  shutdownPromise = closeOwnedServices()
+    .catch(error => {
+      log('Shutdown cleanup failed: ' + (error && error.message ? error.message : String(error)));
+    })
+    .finally(() => {
+      allowQuitAfterShutdown = true;
+      app.quit();
+    });
 });

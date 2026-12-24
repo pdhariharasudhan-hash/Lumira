@@ -5,6 +5,7 @@ application entry point remains focused on startup, security and middleware.
 """
 
 from app.routes.builder import router as builder_router
+from app.routes.development import router as development_router
 from app.routes.code import router as code_router
 from app.routes.execute import router as execute_router
 from app.routes.validate import router as validate_router
@@ -65,6 +66,8 @@ from app.routes.system_status import router as system_status_router
 from app.routes.core_features import router as core_features_router
 from app.routes.core_runtime import router as core_runtime_router
 from app.routes.reminders import router as reminders_router
+from app.routes.calendar import router as calendar_router
+from app.routes.personal_budget import router as budget_router
 from app.routes.notifications import router as notifications_router
 from app.routes.quick_tasks import router as quick_tasks_router
 from app.routes.background_tasks import router as background_tasks_router
@@ -107,10 +110,31 @@ from app.routes.capabilities import router as capabilities_router
 from app.routes.data_backup import router as data_backup_router
 from app.routes.security import router as security_router
 from app.routes.mediator import router as mediator_router
+from app.routes.plugins import router as plugins_router
+from app.routes.personal_os import router as personal_os_router
+from app.routes.local_operations import router as local_operations_router
+from app.routes.local_workbench import router as local_workbench_router
+from app.routes.milestone_studio import router as milestone_studio_router
+from app.routes.desktop_tools import router as desktop_tools_router
+from app.routes.local_voice_device import router as local_voice_device_router
+from app.routes.study_grid import router as study_grid_router
+from app.routes.revision_builder import router as revision_builder_router
+from app.routes.command_center import router as command_center_router
+from app.routes.project_workshop import router as project_workshop_router
+from app.routes.v9_tools import router as v9_tools_router
+from app.routes.v9_assurance import router as v9_assurance_router
+from app.routes.v9_creation import router as v9_creation_router
+from app.routes.vision import router as vision_router
+from app.routes.ai_settings import router as ai_settings_router
+from app.routes.personality import router as personality_router
+from app.routes.v9_skills import router as v9_skills_router
+from app.routes.v9_insights import router as v9_insights_router
+from app.routes.v9_trace import router as v9_trace_router
+from app.routes.v9_portfolio import router as v9_portfolio_router
 
 
 ROUTERS = [
-    (builder_router, ["Builder"]), (code_router, ["Code"]), (execute_router, ["Execute"]),
+    (builder_router, ["Builder"]), (development_router, ["Autonomous Development"]), (code_router, ["Code"]), (execute_router, ["Execute"]),
     (validate_router, ["Validate"]), (memory_router, ["Memory"]), (memory_links_router, ["Memory Links"]), (health_router, None),
     (resources_router, None), (brain_router, ["Brain"]), (run_router, ["Run"]),
     (project_insights_router, ["Project Insights"]), (projects_router, ["Projects"]),
@@ -130,7 +154,7 @@ ROUTERS = [
     (image_understanding_router, ["Image Understanding"]), (image_generation_router, ["Image Generation"]),
     (research_library_router, ["Research Library"]), (research_compare_router, ["Research"]), (recovery_checkpoints_router, ["Recovery Checkpoints"]),
     (personal_context_router, ["Personal Context"]), (knowledge_router, None), (personal_library_router, ["Personal Library"]), (electronics_assistant_router, ["Electronics Assistant"]), (circuit_planning_router, ["Circuit Planning"]), (microcontroller_projects_router, ["Microcontroller Projects"]), (project_documentation_router, ["Project Documentation"]), (personal_todos_router, ["Personal To-Do"]), (system_status_router, None),
-    (core_features_router, None), (core_runtime_router, None), (reminders_router, ["Reminders"]),
+    (core_features_router, None), (core_runtime_router, None), (reminders_router, ["Reminders"]), (calendar_router, ["Calendar"]), (budget_router, ["Personal Budget"]),
     (notifications_router, ["Notifications"]), (quick_tasks_router, ["Quick Tasks"]), (background_tasks_router, ["Background Tasks"]),
     (task_insights_router, ["Task Insights"]), (core_events_router, ["Core Events"]),
     (system_health_router, ["System Health"]), (core_diagnostics_router, ["Core Diagnostics"]),
@@ -155,6 +179,27 @@ ROUTERS = [
     (market_intelligence_router, ["Kronos Market Intelligence"]),
     (creator_router, ["Creator OS"]),
     (mediator_router, ["Mediator"]),
+    (plugins_router, ["Plugins"]),
+    (personal_os_router, ["Personal OS"]),
+    (local_operations_router, ["Local Operations"]),
+    (local_workbench_router, ["Local Workbench"]),
+    (milestone_studio_router, ["Milestone Studio"]),
+    (desktop_tools_router, ["Desktop Tools"]),
+    (local_voice_device_router, ["Local Voice Device"]),
+    (study_grid_router, ["Study Grid"]),
+    (revision_builder_router, ["Revision Builder"]),
+    (command_center_router, ["Command Center"]),
+    (project_workshop_router, ["Project Workshop"]),
+    (v9_tools_router, ["V9 Tools"]),
+    (v9_assurance_router, ["V9 Assurance"]),
+    (v9_creation_router, ["V9 Creation"]),
+    (vision_router, ["Vision"]),
+    (ai_settings_router, ["AI Settings"]),
+    (personality_router, ["Personality"]),
+    (v9_skills_router, ["V9 Skills"]),
+    (v9_insights_router, ["V9 Insights"]),
+    (v9_trace_router, ["V9 Trace"]),
+    (v9_portfolio_router, ["V9 Portfolio"]),
 ]
 
 

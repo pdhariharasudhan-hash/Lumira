@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 
 type ProviderState = {
@@ -34,14 +34,22 @@ export function ProviderDiagnosticsPanel() {
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const generation = useRef(0);
 
   async function refresh() {
+    const token = ++generation.current;
     setLoading(true);
+    setLoaded(false);
     setError("");
     try {
       const response = await api.providerStatus();
+      if (token !== generation.current) return;
+      if (!response.providers || typeof response.providers !== "object" || Array.isArray(response.providers)) throw new Error("Provider configuration response not confirmed.");
       const rawProviders = record(response.providers);
-      const normalized: Record<string, ProviderState> = {};
+      if (Object.values(rawProviders).some(value => typeof record(value).registered !== "boolean" || typeof record(value).configured !== "boolean")) throw new Error("Provider registration state not confirmed.");
+      const normalized: Record<string, ProviderState> = Object.create(null);
       for (const [name, value] of Object.entries(rawProviders)) normalized[name] = providerState(value);
       setProviders(normalized);
       setConfiguredButUnregistered(Array.isArray(response.configured_but_unregistered)
@@ -49,16 +57,24 @@ export function ProviderDiagnosticsPanel() {
         : []);
       setLoaded(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Provider diagnostics could not be loaded.");
+      if (token === generation.current) {
+        setProviders({}); setConfiguredButUnregistered([]); setLoaded(false);
+        setError(cause instanceof Error ? cause.message : "Provider diagnostics could not be loaded.");
+      }
     } finally {
-      setLoading(false);
+      if (token === generation.current) setLoading(false);
     }
   }
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    const gen = generation;
+    void refresh();
+    return () => { gen.current++; };
+  }, []);
 
   const names = Object.keys(providers).sort((left, right) => left.localeCompare(right));
   const registeredCount = names.filter((name) => providers[name].registered).length;
+  const visible = names.filter(name => (filter === "all" || (filter === "registered" ? providers[name].registered : !providers[name].registered)) && (name.replaceAll("_"," ") + " " + (providers[name].model ?? "")).toLowerCase().includes(search.trim().toLowerCase()));
 
   return (
     <section className="settings-capability-status" aria-labelledby="provider-diagnostics-title">
@@ -80,8 +96,10 @@ export function ProviderDiagnosticsPanel() {
           <span>{configuredButUnregistered.length} configuration issue(s)</span>
         </div>
         {configuredButUnregistered.length > 0 && <p role="status">Enabled but not registered: {configuredButUnregistered.join(", ")}. Check provider credentials, optional dependencies, and local setup.</p>}
+        <div className="entity-actions"><label>Find provider<input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Name or model"/></label><label>Registration filter<select value={filter} onChange={event=>setFilter(event.target.value)}><option value="all">All</option><option value="registered">Registered</option><option value="unregistered">Not registered</option></select></label></div>
+        {visible.length===0&&<p>No matching providers.</p>}
         <div className="entity-list">
-          {names.map((name) => {
+          {visible.map((name) => {
             const provider = providers[name];
             const state = provider.registered ? "Registered" : provider.configured ? "Enabled, not registered" : "Not configured";
             return <article className="entity-row" key={name}>

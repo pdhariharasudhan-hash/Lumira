@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.services.image.image_generation_service import ImageGenerationService
+from app.services.brain.brain_authority import run_through_main_brain
 
 router = APIRouter()
 
@@ -9,11 +10,29 @@ router = APIRouter()
 class ImageGenerationRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=4_000)
     image_type: str = Field(default="image", pattern=r"^(image|diagram|blueprint|schematic)$")
+    session_id: str | None = Field(default=None, max_length=128)
+    project_id: str | None = Field(default=None, max_length=128)
 
 
 @router.post("/images/generate")
 def generate_image(request: ImageGenerationRequest):
     """Generate an image and persist successful output as an artifact."""
+    authority = run_through_main_brain(
+        request.prompt,
+        session_id=request.session_id,
+        project_id=request.project_id,
+        metadata={"operation": "image.generate"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={
+            "success": False,
+            "code": "brain_validation_failed",
+            "current_stage": "validate",
+            "last_completed_stage": None,
+            "final_status": "rejected",
+            "retry_count": 0,
+            "brain": authority["brain"],
+        })
     result = ImageGenerationService().generate(request.prompt, request.image_type)
     if result.get("success"):
         return result

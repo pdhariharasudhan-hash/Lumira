@@ -1,0 +1,5 @@
+# V9 fixed acceptance suite
+
+Six trusted check groups run only fixed built-in functions: core smoke, geometry regression, project-memory roundtrip, study persistence, temporary backup recovery, and pinned core dependency versions. Each reports actual case results, elapsed time, and failure type. Temporary integration fixtures are isolated from live data. The desktop displays the plan before execution, per-check current and pending states, actual case results, and a cooperative stop between checks. Unknown check IDs and missing confirmation are rejected. Existing recorded workflow and local skill timelines remain available.
+
+Windows acceptance: 22 backend tests passed, including all six groups, failure reporting, actual HTTP proxy and original inventory regression. Four desktop tests passed, including stop-after-current-check. Production build and lint passed. Bundle-size advisory remains. No arbitrary code, shell, general test commands, external calls or self-modification are enabled. The suite is not a full repository test runner; live telemetry for unrelated providers and operations remains unverified.

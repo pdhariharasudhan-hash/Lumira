@@ -7,10 +7,9 @@ class PipelineGuard:
     @staticmethod
     def verification_result(state: Any) -> dict:
         verification = getattr(state, "verification", None)
+        ready_for_execution = getattr(verification, "ready_for_execution", None)
         return {
-            "ready_for_execution": bool(
-                getattr(verification, "ready_for_execution", False)
-            ),
+            "ready_for_execution": ready_for_execution is True,
             "passed_checks": list(
                 getattr(verification, "passed_checks", [])
             ),
@@ -39,6 +38,9 @@ class PipelineGuard:
         if not isinstance(metadata, dict):
             return not state.verification_result["ready_for_execution"]
         return (
-            metadata.get("execute_capability") is not None
+            (
+                metadata.get("execute_capability") is not None
+                or metadata.get("require_execution_ready") is True
+            )
             and not state.verification_result["ready_for_execution"]
         )

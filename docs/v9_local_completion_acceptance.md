@@ -1,0 +1,8 @@
+# V9 local CAD, practice and research acceptance
+
+- Educational CAD: strict text-to-primitive grammar for cuboids, pyramids and triangular prisms; verified geometry, interactive preview, OBJ and STL export in abstract units, immutable named parameter revisions and stale-parent protection. Earlier revisions can be loaded. No general CAD scripting, physical fabrication instructions, STEP or external CAD acceptance.
+- Education: bounded practice sessions over saved reviewed cards, one question at a time in the desktop, answer-free preview, explicit submission, atomic revision-checked scoring and feedback. Existing due-date review and deterministic mathematics/science exercises retained. Scores measure normalized exact matches, not intelligence or exam mastery; no comprehensive JEE curriculum claim.
+- Research: selected local document comparison now supports user-reviewed source status and notes, cited paragraph references, content fingerprint checks and a local JSON report artifact. Changed source content is rejected. This does not independently verify source authenticity or factual claims; external web retrieval and evaluation remain unverified.
+- Geometry revision storage added to recognized local schema checks.
+
+Windows acceptance: 31 integrated backend tests passed, including actual desktop HTTP proxy and original inventory regression. Eleven desktop tests passed. Production build and lint passed with zero lint warnings/errors. Vite bundle-size advisory remains. The three feature families have accepted local slices only, not full general-purpose acceptance. Original inventory unchanged.

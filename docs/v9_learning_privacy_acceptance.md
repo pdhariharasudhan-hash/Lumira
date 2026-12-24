@@ -1,0 +1,8 @@
+# V9 study, privacy, inventory comparison and workspace acceptance
+
+- Study review: explicit local question/reference-answer cards, normalized exact-text matching, persistent attempt counts, simple bounded next-review intervals, per-subject counts and deletion. Equivalent wording may be correct even when text differs; user-provided answers are not independently verified. No passive tracking.
+- Privacy: overview of PersonalMemory metadata, confirmed per-record recall opt-in/revocation, confirmed selected JSON export, and deletion through the existing memory API. Project imports cannot enter automatic recall. Other stores, past exports, backups and provider policies are not changed.
+- Inventory-aware idea comparison: user-entered ideas and recorded component IDs/quantities, duplicate requirement aggregation and stock shortfall. No stock reservation, independent physical verification, purchasing advice or electrical/engineering feasibility validation.
+- Six workspace views: Overview, Projects, Learning, Creation, Local tools, Privacy. Existing panels remain mounted when views change, preserving draft UI state. Existing settings, personal tasks, reminders and calendar remain accessible. This is navigation, not automatic context selection, reduced background activity or a replacement for the entire app interface.
+
+Acceptance on Windows: 29 backend tests passed, including original inventory and actual desktop HTTP proxy. Nine UI tests passed. Production build and lint passed; Vite large-bundle advisory remains. Original scoped inventory remains 88/99. V9 audit updated conservatively. No external account access, hardware control, webcam or microphone activation, or arbitrary execution added.

@@ -1,0 +1,53 @@
+import {cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {afterEach,expect,it,vi} from "vitest";
+import {api} from "../api/client";
+import {StudyReviewPanel,MemoryPrivacyPanel,IdeaStockPanel} from "../components/Common/V9ToolsPanel";
+import {V9Workspaces} from "../components/Common/V9Workspaces";
+vi.mock("../api/client",()=>({api:{v9Tools:vi.fn(),projectWorkshop:vi.fn(),removeImportedMemory:vi.fn()}}));
+afterEach(()=>{cleanup();vi.resetAllMocks();vi.restoreAllMocks();});
+it("loads a study card and saves one reviewed attempt",async()=>{
+ const card={id:"card",subject:"Math",question:"6 times 7",revision:1,due_at:"today"};
+ vi.mocked(api.v9Tools).mockResolvedValueOnce({success:true,cards:[card],subjects:[]}).mockResolvedValueOnce({success:true,matched:true,feedback:"Text matched the saved answer.",reference_answer:"42"}).mockResolvedValueOnce({success:true,cards:[{...card,revision:2}],subjects:[{subject:"Math",correct:1,attempts:1,due:0}]});
+ render(<StudyReviewPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Refresh study review"}));
+ fireEvent.click(await screen.findByRole("button",{name:"Practice this card"}));
+ fireEvent.change(screen.getByLabelText("Your response"),{target:{value:"42"}});
+ fireEvent.click(screen.getByRole("button",{name:"Check and save attempt"}));
+ expect(await screen.findByText("Saved answer: 42")).toBeTruthy();
+ expect(api.v9Tools).toHaveBeenCalledWith("/study/card/attempt","POST",{revision:1,response:"42",confirmed:true});
+});
+it("revokes recall with confirmation and never enables scoped imports",async()=>{
+ const items=[{id:"general",title:"General",kind:"study",recall:true},{id:"scoped",title:"Imported",kind:"project",project_id:"project",recall:false}];
+ vi.mocked(api.v9Tools).mockResolvedValueOnce({items}).mockResolvedValueOnce({success:true}).mockResolvedValueOnce({items:[{...items[0],recall:false},items[1]]});
+ vi.spyOn(window,"confirm").mockReturnValue(true);
+ render(<MemoryPrivacyPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Review memory privacy"}));
+ expect((await screen.findByRole("button",{name:"Enable recall"}) as HTMLButtonElement).disabled).toBe(true);
+ fireEvent.click(screen.getByRole("button",{name:"Disable recall"}));
+ expect(await screen.findByText("Recall preference updated.")).toBeTruthy();
+ expect(api.v9Tools).toHaveBeenCalledWith("/privacy/general/recall","POST",{enabled:false,confirmed:true});
+});
+it("compares reviewed ideas against stock without changing inventory",async()=>{
+ vi.mocked(api.projectWorkshop).mockResolvedValue({items:[{id:"paper",name:"Paper",model:"A4"}]});
+ vi.mocked(api.v9Tools).mockResolvedValue({ideas:[{title:"Cards",stock_match:true,requirements:[{component_id:"paper",name:"Paper",needed:2,recorded:3,shortfall:0}]}]});
+ render(<IdeaStockPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Load recorded components"}));
+ await screen.findByRole("option",{name:"Paper / A4"});
+ fireEvent.change(screen.getByLabelText("Idea name"),{target:{value:"Cards"}});
+ fireEvent.change(screen.getByLabelText("Recorded component"),{target:{value:"paper"}});
+ fireEvent.change(screen.getByLabelText("Needed quantity"),{target:{value:"2"}});
+ fireEvent.click(screen.getByRole("button",{name:"Add requirement"}));
+ fireEvent.click(screen.getByRole("button",{name:"Add idea to comparison"}));
+ fireEvent.click(screen.getByRole("button",{name:"Compare recorded stock"}));
+ expect(await screen.findByText("Cards: Recorded quantity matches")).toBeTruthy();
+ expect(api.v9Tools).toHaveBeenCalledWith("/idea-stock","POST",{ideas:[{title:"Cards",requirements:[{component_id:"paper",quantity:2}]}]});
+});
+it("switches workspace views while retaining mounted input state",()=>{
+ render(<V9Workspaces sections={[{name:"Overview",content:<input aria-label="Draft" defaultValue="one"/>},{name:"Learning",content:<p>Study view</p>}]}/>);
+ fireEvent.change(screen.getByLabelText("Draft"),{target:{value:"edited"}});
+ fireEvent.click(screen.getByRole("button",{name:"Learning"}));
+ expect(screen.getByLabelText("Overview workspace").hidden).toBe(true);
+ expect(screen.getByLabelText("Learning workspace").hidden).toBe(false);
+ fireEvent.click(screen.getByRole("button",{name:"Overview"}));
+ expect((screen.getByLabelText("Draft") as HTMLInputElement).value).toBe("edited");
+});

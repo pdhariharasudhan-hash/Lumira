@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from app.services.resources.resource_budget_service import ResourceBudgetService
 from app.services.identity.system_prompt_service import SystemPromptService
 from app.services.conversation.context_budget_service import ContextBudgetService
+from app.services.resources.local_inference_gate import LocalInferenceGate
 
 
 class OllamaChatProvider:
@@ -21,14 +22,37 @@ class OllamaChatProvider:
     MAX_HISTORY_CHARS = 12_000
     _request_lock = Lock()
 
-    def __init__(self, *, base_url=None, model=None, timeout=90):
+    def health(self) -> dict:
+        import urllib.request
+        try:
+            with urllib.request.urlopen(
+                f"{self.base_url.rsplit('/v1', 1)[0]}/api/tags",
+                timeout=5,
+            ) as response:
+                data = json.loads(response.read(1_000_000).decode("utf-8"))
+            names = {
+                item.get("name")
+                for item in data.get("models", [])
+                if isinstance(item, dict) and isinstance(item.get("name"), str)
+            }
+            available = self.model in names or f"{self.model}:latest" in names
+            return {"success": True, "reachable": True, "model_available": available, "model": self.model}
+        except Exception as exc:
+            return {"success": False, "reachable": False, "model_available": False, "error": type(exc).__name__}
+
+    def __init__(self, *, base_url=None, model=None, timeout=90, role="chat"):
         self.base_url = (
             base_url or os.getenv("LUMIRA_OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
         ).rstrip("/")
-        self.model = model or os.getenv(
-            "LUMIRA_OLLAMA_CHAT_MODEL",
-            os.getenv("LUMIRA_OLLAMA_MODEL", "qwen2.5-coder:3b"),
-        )
+        resolved = model or os.getenv("LUMIRA_OLLAMA_CHAT_MODEL") or os.getenv("LUMIRA_OLLAMA_MODEL")
+        if resolved is None:
+            try:
+                from app.services.personal import ai_model_settings as _ams
+                role_key = role if role in _ams.ROLES else "chat"
+                resolved = _ams.AISettings().model_for(role_key) or _ams.DEFAULTS[role_key]
+            except Exception:
+                resolved = None
+        self.model = resolved or "qwen2.5:1.5b"
         self.timeout = max(5, min(int(timeout), 120))
         parsed = urlparse(self.base_url)
         try:
@@ -88,8 +112,10 @@ class OllamaChatProvider:
             raise RuntimeError("Another local model request is active; conversation was deferred to protect RAM.")
         try:
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    raw = response.read(self.MAX_OUTPUT_CHARS * 4 + 1)
+                def execute_chat():
+                    with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                        return response.read(self.MAX_OUTPUT_CHARS * 4 + 1)
+                raw = LocalInferenceGate.run("chat", "ollama", execute_chat)
             except urllib.error.HTTPError as exc:
                 raise RuntimeError(f"Local conversation endpoint returned HTTP {exc.code}.") from None
             except (urllib.error.URLError, TimeoutError, OSError):

@@ -1,5 +1,6 @@
 from typing import Dict, Any
 import textwrap
+import json
 
 from app.services.projects.project_classifier import (
     ProjectClassifier
@@ -25,6 +26,11 @@ from app.services.code.naming_service import (
 class CodeService:
 
     MAX_IDEA_LENGTH = 10000
+    DATABASE_SCHEMA = (
+        "CREATE TABLE IF NOT EXISTS records (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "owner TEXT NOT NULL, payload TEXT NOT NULL);\n"
+        "CREATE INDEX IF NOT EXISTS records_owner_id ON records(owner, id);\n"
+    )
 
     @staticmethod
     def _rejected(reason: str) -> Dict[str, Any]:
@@ -198,7 +204,7 @@ class ItemPayload(BaseModel):
 
 def _connect():
     connection = sqlite3.connect(DATABASE_FILE, timeout=10)
-    connection.execute("CREATE TABLE IF NOT EXISTS records (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, payload TEXT NOT NULL)")
+    connection.executescript({self.DATABASE_SCHEMA!r})
     connection.commit()
     return connection
 
@@ -340,11 +346,30 @@ def delete_item(
 """
         )
 
+        # Export the exact schema used by the generated server, plus an
+        # integration manifest for the stable CRUD routes.
+        collection_path = "/" + collection_name
+        contract = {
+            "schema_version": 1,
+            "framework": "FastAPI",
+            "storage": {"engine": "sqlite", "schema": "schema.sql", "owner_scoped": "auth" in features},
+            "authentication": "bearer" if "auth" in features else "none",
+            "payload_fields": {field: {"type": "string", "max_length": 5000} for field in fields},
+            "core_routes": [
+                {"method": "GET", "path": collection_path},
+                {"method": "POST", "path": collection_path},
+                {"method": "PUT", "path": collection_path + "/{item_id}"},
+                {"method": "DELETE", "path": collection_path + "/{item_id}"},
+            ],
+            "openapi_path": "/openapi.json",
+        }
         files = {
             "main.py": main_py,
             "requirements.txt": requirements_text,
+            "schema.sql": self.DATABASE_SCHEMA,
+            "api_contract.json": json.dumps(contract, indent=2) + "\n",
         }
-        file_plan = ["main.py", "requirements.txt"]
+        file_plan = list(files)
         if "auth" in features:
             files["README.md"] = (
                 "# Generated API\n\n"

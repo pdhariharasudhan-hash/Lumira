@@ -12,6 +12,9 @@ class ResearchComparisonService:
     def compare(self, research_ids: list[str]) -> dict:
         if not isinstance(research_ids, list) or not 2 <= len(research_ids) <= 10:
             raise ValueError("provide between 2 and 10 research IDs")
+        if any(not isinstance(identifier, str) or not identifier.strip() or len(identifier) > 200 for identifier in research_ids):
+            raise ValueError("each research ID must contain 1 to 200 characters")
+        research_ids = [identifier.strip() for identifier in research_ids]
         if len(set(research_ids)) != len(research_ids):
             raise ValueError("research IDs must be unique")
         records = []

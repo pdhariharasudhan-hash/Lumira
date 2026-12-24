@@ -19,11 +19,22 @@ class AIModeService:
         self.store = AtomicJsonStore(path)
         self.path = Path(path)
         if not self.path.exists():
-            self.store.write({
-                "schema_version": 1,
-                "mode": self.DEFAULT_MODE,
-                "cloud_enabled": False,
-            })
+            self.store.update(self._validate_settings, self._default_settings())
+
+    def _default_settings(self) -> dict:
+        return {"schema_version": 1, "mode": self.DEFAULT_MODE, "cloud_enabled": False}
+
+    def _validate_settings(self, data: object) -> None:
+        if not isinstance(data, dict):
+            raise ValueError("AI mode settings must contain a JSON object.")
+        version = data.get("schema_version", 1)
+        if type(version) is not int or version != 1:
+            raise ValueError("AI mode settings contain an unsupported schema.")
+        mode = data.get("mode", self.DEFAULT_MODE)
+        if not isinstance(mode, str) or mode not in self.MODES:
+            raise ValueError("AI mode settings contain an invalid mode.")
+        if type(data.get("cloud_enabled", False)) is not bool:
+            raise ValueError("AI mode settings contain invalid cloud consent.")
 
     def get(self) -> dict:
         data = self.store.read({
@@ -31,11 +42,8 @@ class AIModeService:
             "mode": self.DEFAULT_MODE,
             "cloud_enabled": False,
         })
-        if not isinstance(data, dict):
-            raise ValueError("AI mode settings must contain a JSON object.")
+        self._validate_settings(data)
         mode = data.get("mode", self.DEFAULT_MODE)
-        if not isinstance(mode, str) or mode not in self.MODES:
-            raise ValueError("AI mode settings contain an invalid mode.")
         cloud_enabled = data.get("cloud_enabled", False) is True
         external_allowed = mode != "offline" and cloud_enabled
         return {
@@ -51,8 +59,7 @@ class AIModeService:
             raise ValueError("mode must be offline, hybrid or cloud")
 
         def update(data):
-            if not isinstance(data, dict):
-                raise ValueError("AI mode settings must contain a JSON object.")
+            self._validate_settings(data)
             data["schema_version"] = 1
             data["mode"] = mode
             data.setdefault("cloud_enabled", False)
@@ -68,11 +75,8 @@ class AIModeService:
             raise ValueError("cloud_enabled must be a boolean.")
 
         def update(data):
-            if not isinstance(data, dict):
-                raise ValueError("AI mode settings must contain a JSON object.")
+            self._validate_settings(data)
             mode = data.get("mode", self.DEFAULT_MODE)
-            if not isinstance(mode, str) or mode not in self.MODES:
-                raise ValueError("AI mode settings contain an invalid mode.")
             data["schema_version"] = 1
             data["mode"] = mode
             data["cloud_enabled"] = enabled

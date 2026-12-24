@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.services.image.image_understanding_service import ImageUnderstandingService
+from app.services.brain.brain_authority import run_through_main_brain
 
 router = APIRouter()
 
@@ -13,10 +14,18 @@ class ImageAnalysisRequest(BaseModel):
     image_base64: str = Field(min_length=16, max_length=14_000_000)
     prompt: str = Field(default="Describe this image and extract any readable text.", min_length=1, max_length=4000)
     save_artifact: bool = Field(default=False, description="Save the analysis report locally; the original image is not stored.")
+    session_id: str | None = Field(default=None, max_length=128)
 
 
 @router.post("/images/analyze")
 def analyze_image(request: ImageAnalysisRequest):
+    authority = run_through_main_brain(
+        request.prompt,
+        session_id=request.session_id,
+        metadata={"operation": "image.analyze"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     try:
         image_bytes = base64.b64decode(request.image_base64, validate=True)
     except (binascii.Error, ValueError) as exc:
@@ -46,11 +55,19 @@ class ImageArtifactAnalysisRequest(BaseModel):
     artifact_id: str = Field(min_length=1, max_length=128)
     prompt: str = Field(default="Describe this image and extract any readable text.", min_length=1, max_length=4000)
     save_artifact: bool = Field(default=True, description="Save the analysis report; the source image is already stored as an artifact.")
+    session_id: str | None = Field(default=None, max_length=128)
 
 
 @router.post("/images/analyze-artifact")
 def analyze_image_artifact(request: ImageArtifactAnalysisRequest):
     """Analyze an image already in Lumira's artifact library without re-uploading it."""
+    authority = run_through_main_brain(
+        f"Analyze image artifact {request.artifact_id}: {request.prompt}",
+        session_id=request.session_id,
+        metadata={"operation": "image.analyze_artifact", "artifact_id": request.artifact_id},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     from app.services.artifacts.artifact_manager_service import ArtifactManagerService
 
     artifacts = ArtifactManagerService()

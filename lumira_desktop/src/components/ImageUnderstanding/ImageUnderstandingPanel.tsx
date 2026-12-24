@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../../api/client";
+import { useLocalFilePreview } from "../Common/useLocalFilePreview";
 
 const MAX_IMAGE_BYTES = 10_000_000;
 
@@ -33,6 +34,9 @@ export function ImageUnderstandingPanel() {
   const [file, setFile] = useState<File | null>(null);
   const [prompt, setPrompt] = useState("Describe this image and extract any readable text.");
   const [description, setDescription] = useState("");
+  const [analyzedPrompt, setAnalyzedPrompt] = useState("");
+  const validPreview = file && file.size <= MAX_IMAGE_BYTES && ["image/png", "image/jpeg", "image/webp"].includes(file.type) ? file : null;
+  const preview = useLocalFilePreview(validPreview);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [savingReport, setSavingReport] = useState(false);
@@ -70,6 +74,17 @@ export function ImageUnderstandingPanel() {
     : "Configured provider";
   const providerExecutionMode = visionProviderState?.execution_mode === "local" ? "local" : "remote/external";
 
+  function selectImage(next: File | null) {
+    if (loading || savingReport) return;
+    setFile(next);
+    setDescription("");
+    setAnalyzedPrompt("");
+    setError("");
+    setSavedImageArtifactId("");
+    setSavedReportArtifactId("");
+    setSavedReport("");
+  }
+
   async function saveAnalysis() {
     if (!description.trim() || !file || savingReport) return;
     setSavingReport(true);
@@ -104,7 +119,7 @@ export function ImageUnderstandingPanel() {
         const imageReference = imageArtifactId && imageArtifactId !== "saved"
           ? imageArtifactId
           : "Saved to Artifact Manager";
-        const content = `# ${title}\n\n**Original image artifact:** ${imageReference}\n\n**Image:** ${file.name}\n\n**Inspection request:**\n${prompt.trim()}\n\n**Lumira analysis:**\n${description.trim()}\n`;
+        const content = `# ${title}\n\n**Original image artifact:** ${imageReference}\n\n**Image:** ${file.name}\n\n**Inspection request:**\n${analyzedPrompt}\n\n**Lumira analysis:**\n${description.trim()}\n`;
         const result = await api.createArtifact({
           type: "reports",
           content,
@@ -164,7 +179,11 @@ export function ImageUnderstandingPanel() {
     try {
       const image_base64 = await fileToBase64(file);
       const result = await api.analyzeImage(image_base64, prompt.trim());
-      setDescription(typeof result.description === "string" ? result.description : "No description was returned.");
+      if (result.success === false || typeof result.description !== "string" || !result.description.trim()) {
+        throw new Error("The vision provider did not return an analysis.");
+      }
+      setAnalyzedPrompt(prompt.trim());
+      setDescription(result.description);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Image analysis failed.");
     } finally {
@@ -199,29 +218,41 @@ export function ImageUnderstandingPanel() {
               ? <p>A vision provider is enabled in configuration but was not registered. Check the relevant API key or local provider setup, then refresh.</p>
               : <p>No vision provider is registered. Configure either the remote vision provider with its API key or enable local Ollama vision.</p>}
       </div>
-      <form className="image-analysis-form" onSubmit={(event) => void analyze(event)}>
+      <form className="image-analysis-form" onSubmit={(event) => void analyze(event)}
+        onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.files.length) return;
+          event.preventDefault();
+          if (event.dataTransfer.files.length !== 1) { setError("Select one image at a time."); return; }
+          selectImage(event.dataTransfer.files[0]);
+        }}
+        onPaste={(event) => {
+          const images = Array.from(event.clipboardData.files).filter((item) => item.type.startsWith("image/"));
+          if (!images.length) return;
+          event.preventDefault();
+          if (images.length !== 1) { setError("Select one image at a time."); return; }
+          selectImage(images[0]);
+        }}>
+        <p>Choose, drop or paste one image. Preview stays on this device; analysis sends the image to the configured provider only when requested.</p>
         <label>
           Image file
           <input type="file" accept="image/png,image/jpeg,image/webp" disabled={loading || savingReport} onChange={(event) => {
-            setFile(event.target.files?.[0] ?? null);
-            setDescription("");
-            setError("");
-            setSavedImageArtifactId("");
-            setSavedReportArtifactId("");
-            setSavedReport("");
+            selectImage(event.target.files?.[0] ?? null);
+            event.target.value = "";
           }} />
         </label>
-        {file && <p className="image-analysis-file">{file.name} · {(file.size / (1024 * 1024)).toFixed(2)} MB</p>}
+        {preview && <img src={preview} alt="Selected image preview" style={{ maxWidth: "100%", maxHeight: 260, objectFit: "contain", borderRadius: 10 }} />}
+        {file && <div className="entity-actions"><p className="image-analysis-file">{file.name} · {(file.size / (1024 * 1024)).toFixed(2)} MB</p><button className="secondary-action" type="button" disabled={loading || savingReport} onClick={() => selectImage(null)}>Remove image</button></div>}
         <label>
           What should Lumira inspect?
-          <textarea rows={4} maxLength={4000} value={prompt} onChange={(event) => setPrompt(event.target.value)} />
+          <textarea rows={4} maxLength={4000} disabled={loading || savingReport} value={prompt} onChange={(event) => setPrompt(event.target.value)} />
         </label>
-        <button className="primary-action" type="submit" disabled={loading || !file}>
+        <button className="primary-action" type="submit" disabled={loading || savingReport || !file}>
           {loading ? "Analyzing…" : "Analyze image"}
         </button>
       </form>
       {error && <div className="image-analysis-message is-error" role="alert">{error}</div>}
-      {description && <section className="image-analysis-result" aria-live="polite"><h3>Analysis</h3><p>{description}</p><button className="primary-action" type="button" disabled={savingReport || Boolean(savedReport)} onClick={() => void saveAnalysis()}>{savingReport ? "Saving image and report…" : savedReport ? "Saved to Artifact Manager" : "Save image + analysis to Artifact Manager"}</button>{savedReport && <p role="status">{savedReport}</p>}</section>}
+      {description && <section className="image-analysis-result" aria-live="polite"><h3>Analysis</h3><p><strong>Request:</strong> {analyzedPrompt}</p><p>{description}</p><button className="primary-action" type="button" disabled={savingReport || Boolean(savedReport)} onClick={() => void saveAnalysis()}>{savingReport ? "Saving image and report…" : savedReport ? "Saved to Artifact Manager" : "Save image + analysis to Artifact Manager"}</button>{savedReport && <p role="status">{savedReport}</p>}</section>}
     </section>
   );
 }

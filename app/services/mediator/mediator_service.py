@@ -17,6 +17,7 @@ from app.services.mediator.mediator_models import (
     MediatorResult,
 )
 from app.services.security.security_audit_log_service import SecurityAuditLogService
+from app.services.mediator.w02_reconciliation_service import W02ReconciliationService
 
 
 class MediatorPolicyError(ValueError):
@@ -29,7 +30,7 @@ class MediatorService:
     MAX_FILES = 20
     MAX_FILE_BYTES = 131_072
     ALLOWED_SUFFIXES = {".md", ".json", ".py"}
-    ALLOWED_ROOTS = ("workflows/n8n", "app")
+    ALLOWED_ROOTS = ("workflows/n8n", "app", "tools")
     DENIED_PARTS = {
         ".git", "__pycache__", "node_modules", ".venv", "venv",
         "logs", "secrets", "credentials",
@@ -164,12 +165,17 @@ class MediatorService:
             )
 
         try:
-            evidence, result = self._collect(request)
+            if request.operation in {"reconcile", "report"}:
+                if request.evidence_scope:
+                    raise MediatorPolicyError("reconcile_uses_fixed_w02_baseline")
+                result, evidence = W02ReconciliationService(self.repository_root).reconcile(request)
+            else:
+                evidence, result = self._collect(request)
             status = "completed"
             blockers: list[str] = []
             errors: list[str] = []
             outcome = "completed"
-        except (MediatorPolicyError, OSError, UnicodeError) as exc:
+        except (MediatorPolicyError, OSError, UnicodeError, ValueError) as exc:
             evidence = []
             result = {}
             status = "rejected" if isinstance(exc, MediatorPolicyError) else "failed"

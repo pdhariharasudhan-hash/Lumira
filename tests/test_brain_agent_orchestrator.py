@@ -17,6 +17,8 @@ class FakeBrain:
             success=True,
             error=None,
             state=SimpleNamespace(
+                status="completed",
+                verification_result={"ready_for_execution": True},
                 execution_context=SimpleNamespace(execution_id="exec-test"),
                 last_completed_stage="learning",
             ),
@@ -34,6 +36,19 @@ class FakeAgents:
     def run(self, agent_name, task):
         self.calls.append((agent_name, task))
         return {"success": True, "state": "completed", "agent": agent_name, "result": {"status": "completed"}}
+
+
+def approved_brain_response(execution_id="exec-test"):
+    return SimpleNamespace(
+        success=True,
+        error=None,
+        state=SimpleNamespace(
+            status="completed",
+            verification_result={"ready_for_execution": True},
+            execution_context=SimpleNamespace(execution_id=execution_id),
+            last_completed_stage="learning",
+        ),
+    )
 
 
 def test_agent_dispatch_passes_through_main_brain_before_dispatch():
@@ -113,14 +128,7 @@ def test_existing_brain_result_does_not_construct_a_second_brain(monkeypatch):
         unexpected_brain_construction,
     )
     agents = FakeAgents()
-    brain_response = SimpleNamespace(
-        success=True,
-        error=None,
-        state=SimpleNamespace(
-            execution_context=SimpleNamespace(execution_id="existing-exec"),
-            last_completed_stage="learning",
-        ),
-    )
+    brain_response = approved_brain_response("existing-exec")
 
     result = BrainAgentOrchestrator(agent_manager=agents).execute_after_brain(
         "Research safe battery options",
@@ -137,13 +145,7 @@ def test_invalid_agent_manager_result_fails_closed():
         def dispatch(self, task):
             return None
 
-    brain_response = SimpleNamespace(
-        success=True,
-        state=SimpleNamespace(
-            execution_context=SimpleNamespace(execution_id="exec-test"),
-            last_completed_stage="learning",
-        ),
-    )
+    brain_response = approved_brain_response()
 
     result = BrainAgentOrchestrator(agent_manager=InvalidAgents()).execute_after_brain(
         "Run a bounded task",
@@ -160,13 +162,7 @@ def test_agent_dispatch_exception_returns_sanitized_failure():
         def dispatch(self, task):
             raise RuntimeError("private implementation detail")
 
-    brain_response = SimpleNamespace(
-        success=True,
-        state=SimpleNamespace(
-            execution_context=SimpleNamespace(execution_id="exec-test"),
-            last_completed_stage="learning",
-        ),
-    )
+    brain_response = approved_brain_response()
 
     result = BrainAgentOrchestrator(agent_manager=BrokenAgents()).execute_after_brain(
         "Run a bounded task",
@@ -189,13 +185,7 @@ def test_rejected_dispatch_reports_that_agent_execution_never_started():
                 "message": "No registered agent capability matches this task.",
             }
 
-    brain_response = SimpleNamespace(
-        success=True,
-        state=SimpleNamespace(
-            execution_context=SimpleNamespace(execution_id="exec-test"),
-            last_completed_stage="learning",
-        ),
-    )
+    brain_response = approved_brain_response()
 
     result = BrainAgentOrchestrator(agent_manager=RejectingAgents()).execute_after_brain(
         "Do something unsupported",
@@ -211,13 +201,7 @@ def test_missing_agent_state_does_not_claim_execution_started():
         def dispatch(self, task):
             return {"success": False, "code": "malformed_result"}
 
-    brain_response = SimpleNamespace(
-        success=True,
-        state=SimpleNamespace(
-            execution_context=SimpleNamespace(execution_id="exec-test"),
-            last_completed_stage="learning",
-        ),
-    )
+    brain_response = approved_brain_response()
 
     result = BrainAgentOrchestrator(agent_manager=MalformedAgents()).execute_after_brain(
         "Run a bounded task",
@@ -234,8 +218,33 @@ def test_non_boolean_brain_success_never_authorizes_agent_execution():
         success="false",
         error="malformed brain response",
         state=SimpleNamespace(
+            status="completed",
+            verification_result={"ready_for_execution": True},
             execution_context=SimpleNamespace(execution_id="exec-test"),
             last_completed_stage="learning",
+        ),
+    )
+
+    result = BrainAgentOrchestrator(agent_manager=agents).execute_after_brain(
+        "Run a bounded task",
+        brain_response,
+    )
+
+    assert result["success"] is False
+    assert result["code"] == "brain_validation_failed"
+    assert agents.calls == []
+
+
+def test_incomplete_brain_verification_never_authorizes_agent_execution():
+    agents = FakeAgents()
+    brain_response = SimpleNamespace(
+        success=True,
+        error=None,
+        state=SimpleNamespace(
+            status="completed",
+            verification_result={"ready_for_execution": False},
+            execution_context=SimpleNamespace(execution_id="unready-exec"),
+            last_completed_stage="verification",
         ),
     )
 
@@ -259,13 +268,7 @@ def test_failed_agent_state_does_not_claim_execution_started():
                 "code": "agent_process_failed",
             }
 
-    brain_response = SimpleNamespace(
-        success=True,
-        state=SimpleNamespace(
-            execution_context=SimpleNamespace(execution_id="exec-test"),
-            last_completed_stage="learning",
-        ),
-    )
+    brain_response = approved_brain_response()
 
     result = BrainAgentOrchestrator(agent_manager=FailedAgents()).execute_after_brain(
         "Run a bounded task",
@@ -285,13 +288,7 @@ def test_brain_agent_orchestrator_uses_central_tool_selection(monkeypatch):
         return {"success": True, "state": "completed", "agent": agent_name}
 
     monkeypatch.setattr(manager, "run", fake_run)
-    brain_response = SimpleNamespace(
-        success=True,
-        state=SimpleNamespace(
-            execution_context=SimpleNamespace(execution_id="tool-selection-exec"),
-            last_completed_stage="learning",
-        ),
-    )
+    brain_response = approved_brain_response("tool-selection-exec")
 
     result = BrainAgentOrchestrator(agent_manager=manager).execute_after_brain(
         "Investigate evidence for a database decision",

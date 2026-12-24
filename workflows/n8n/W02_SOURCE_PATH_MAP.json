@@ -1,0 +1,264 @@
+{
+  "schema_version": 1,
+  "status": "curated_source_map",
+  "note": "Paths are exact repository paths checked against the source checkout on 2026-12-02. A path establishes a review target, not implementation or runtime proof. Empty mappings are explicit unresolved gaps.",
+  "domains": [
+    {
+      "id": "R01",
+      "paths": [
+        "app/services/brain",
+        "app/core/lumira_core.py",
+        "app/routes/brain.py"
+      ],
+      "note": "Main Brain and legacy LumiraCore entry paths."
+    },
+    {
+      "id": "R02",
+      "paths": [
+        "app/routes/sessions.py",
+        "app/services/sessions/session_manager_service.py",
+        "app/services/conversation/conversation_provider_router.py"
+      ],
+      "note": "Session lifecycle and conversation provider routing."
+    },
+    {
+      "id": "R03",
+      "paths": [
+        "app/routes/memory.py",
+        "app/services/memory"
+      ],
+      "note": "Memory API and memory services."
+    },
+    {
+      "id": "R04",
+      "paths": [
+        "app/routes/voice_capture.py",
+        "app/routes/text_ideas.py",
+        "app/services/voice/voice_idea_pipeline_service.py"
+      ],
+      "note": "Text and voice idea capture pipeline."
+    },
+    {
+      "id": "R05",
+      "paths": [
+        "app/services/language/language_detection_service.py",
+        "app/services/voice/transcript_service.py",
+        "app/routes/ai_modes.py"
+      ],
+      "note": "Language detection, transcription and language-mode entry points."
+    },
+    {
+      "id": "R06",
+      "paths": [
+        "app/routes/voice_capture.py",
+        "app/routes/voice_history.py",
+        "app/services/voice",
+        "app/services/providers/startup_registration.py"
+      ],
+      "note": "Voice capture/history, voice services and provider registration."
+    },
+    {
+      "id": "R07",
+      "paths": [
+        "app/routes/projects.py",
+        "app/services/projects/project_discovery_service.py",
+        "app/services/work_items"
+      ],
+      "note": "Project discovery and work-item lifecycle."
+    },
+    {
+      "id": "R08",
+      "paths": [
+        "app/routes/code.py",
+        "app/services/code"
+      ],
+      "note": "Coding API and code services."
+    },
+    {
+      "id": "R09",
+      "paths": [
+        "app/services/autonomous_development"
+      ],
+      "note": "Bounded autonomous development workers and workspace logic."
+    },
+    {
+      "id": "R10",
+      "paths": [
+        "app/routes/project_terminal.py",
+        "app/services/workspace/windows_sandbox_provider.py",
+        "app/services/security"
+      ],
+      "note": "Terminal API, workspace sandbox and security services."
+    },
+    {
+      "id": "R11",
+      "paths": [
+        "app/routes/project_preview.py",
+        "app/services/workspace/project_preview_service.py"
+      ],
+      "note": "Preview route and workspace preview service."
+    },
+    {
+      "id": "R12",
+      "paths": [
+        "app/routes/web.py",
+        "app/services/web"
+      ],
+      "note": "Web access routes and retrieval services."
+    },
+    {
+      "id": "R13",
+      "paths": [
+        "app/routes/research_library.py",
+        "app/routes/research_compare.py",
+        "app/services/research",
+        "app/services/providers/tavily_research_provider.py"
+      ],
+      "note": "Research routes, services and research provider."
+    },
+    {
+      "id": "R14",
+      "paths": [
+        "app/routes/artifacts.py",
+        "app/services/artifacts"
+      ],
+      "note": "Artifact routes and lifecycle/integrity services."
+    },
+    {
+      "id": "R15",
+      "paths": [
+        "app/routes/search.py",
+        "app/services/search/unified_search_service.py"
+      ],
+      "note": "Unified search route and service."
+    },
+    {
+      "id": "R16",
+      "paths": [
+        "app/routes/image_generation.py",
+        "app/services/providers/openai_compatible_image_provider.py"
+      ],
+      "note": "Image generation route and provider adapter."
+    },
+    {
+      "id": "R17",
+      "paths": [
+        "app/routes/learning_loop.py",
+        "app/routes/outcome_learning.py",
+        "app/services/learning"
+      ],
+      "note": "Learning routes and learning services."
+    },
+    {
+      "id": "R18",
+      "paths": [
+        "app/routes/goals.py",
+        "app/services/goals",
+        "app/services/planner/goal_decomposer.py"
+      ],
+      "note": "Goal lifecycle and planning services."
+    },
+    {
+      "id": "R19",
+      "paths": [
+        "app/routes/workflows.py",
+        "tools/n8n_bridge.py"
+      ],
+      "note": "Workflow API and bounded read-only n8n repository bridge."
+    },
+    {
+      "id": "R20",
+      "paths": [
+        "app/routes/recovery.py",
+        "app/services/workflow_recovery"
+      ],
+      "note": "Recovery route and recovery services."
+    },
+    {
+      "id": "R21",
+      "paths": [
+        "lumira_desktop/src"
+      ],
+      "note": "Desktop application source tree; build/runtime still unverified."
+    },
+    {
+      "id": "R22",
+      "paths": [
+        "app/routes/notepad.py",
+        "app/services/notepad_service.py"
+      ],
+      "note": "Notepad route and service."
+    },
+    {
+      "id": "R23",
+      "paths": [
+        "app/routes/personal_todos.py",
+        "app/routes/quick_tasks.py",
+        "app/services/work_items"
+      ],
+      "note": "Personal todos, quick tasks and work-item services."
+    },
+    {
+      "id": "R24",
+      "paths": [
+        "app/routes/ai_modes.py",
+        "app/services/modes/ai_mode_service.py"
+      ],
+      "note": "AI mode API and offline/hybrid/cloud mode service."
+    },
+    {
+      "id": "R25",
+      "paths": [
+        "app/services/providers/startup_registration.py",
+        "app/services/providers/provider_registry.py",
+        "app/services/multi_model/model_registry.py",
+        "app/services/multi_model/multi_model_orchestrator.py"
+      ],
+      "note": "Provider startup registration, registry and multi-model routing."
+    },
+    {
+      "id": "R26",
+      "paths": [
+        "app/routes/features.py",
+        "app/services/features/feature_activation_service.py"
+      ],
+      "note": "Feature API and dependency-aware activation service."
+    },
+    {
+      "id": "R27",
+      "paths": [
+        "app/routes/devices.py",
+        "app/services/devices/device_ecosystem_service.py"
+      ],
+      "note": "Device API and device ecosystem service."
+    },
+    {
+      "id": "R28",
+      "paths": [
+        "app/routes/electronics_assistant.py",
+        "app/routes/microcontroller_projects.py"
+      ],
+      "note": "Electronics and microcontroller project routes."
+    },
+    {
+      "id": "R29",
+      "paths": [
+        "app/routes/personal_library.py",
+        "app/services/knowledge/knowledge_library_service.py"
+      ],
+      "note": "Personal library route and knowledge ingestion/retrieval service."
+    },
+    {
+      "id": "R30",
+      "paths": [
+        "app/services/plugins/plugin_registry_service.py",
+        "app/services/plugins/plugin_execution_provider.py",
+        "app/routes/plugins.py",
+        "app/services/workspace/windows_sandbox_provider.py",
+        "tests/test_plugin_registry.py",
+        "tests/test_windows_sandbox_provider.py"
+      ],
+      "note": "PARTIAL / LIVE BLOCKED: registration, approval/grants, explicit execution opt-in, source integrity, restrictive plugin source policy, audit and bounded Windows Sandbox execution provider are repository-tested. Actual isolated execution remains disabled unless Windows Sandbox is independently verified; host DISM check requires elevation."
+    }
+  ]
+}

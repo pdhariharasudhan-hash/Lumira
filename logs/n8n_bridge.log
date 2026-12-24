@@ -1,0 +1,8 @@
+Lumira read-only bridge listening on 0.0.0.0:8765; repo=E:\Hari\personal_ai_core
+127.0.0.1 - "GET /health HTTP/1.1" 401 -
+127.0.0.1 - "GET /health HTTP/1.1" 401 -
+127.0.0.1 - "GET /v1/repository/status HTTP/1.1" 200 -
+127.0.0.1 - "GET /v1/repository/tree HTTP/1.1" 200 -
+127.0.0.1 - "GET /v1/repository/status HTTP/1.1" 401 -
+127.0.0.1 - "GET /v1/repository/status HTTP/1.1" 200 -
+127.0.0.1 - "GET /v1/repository/tree HTTP/1.1" 200 -
