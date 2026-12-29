@@ -7,6 +7,9 @@ intercepted by project-reference resolution and answered with
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.services.personal.personal_memory_command_service import (
+    PersonalMemoryCommandService,
+)
 from app.services.personal.personal_os_service import PersonalMemory
 
 
@@ -137,3 +140,20 @@ def test_project_commands_still_use_reference_resolution(monkeypatch, tmp_path):
     body = response.json()
     assert body.get("reference_resolution", {}).get("status") == "unresolved"
     assert "project" in body["message"].lower()
+
+
+def test_remember_active_project_reference_falls_through(monkeypatch, tmp_path):
+    """'Remember that this project ...' is a project decision, not a
+    personal-memory write; it must reach normal command routing."""
+    client = _client(monkeypatch, tmp_path)
+    service = PersonalMemoryCommandService()
+    assert service.try_handle(
+        "Remember that this project should use JWT authentication.", "s1"
+    ) is None
+    assert service.try_handle(
+        "Remember that the project deadline is Friday.", "s1"
+    ) is None
+    # Personal phrasing must still be captured as memory.
+    assert service.try_handle(
+        "Remember that my favorite engineering project is building robots.", "s1"
+    ) is not None

@@ -10,4 +10,4 @@ uvicorn==0.34.0
 imageio-ffmpeg==0.6.0
 webrtcvad-wheels==2.0.14
 faster-whisper==1.2.1
-pillow==12.1.1
+pillow==12.3.0

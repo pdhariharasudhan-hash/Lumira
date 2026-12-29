@@ -6,6 +6,7 @@ const bases = {
   projectWorkshop: '/project-workshop', localVoiceDevice: '/local-voice-device',
   desktopTools: '/desktop-tools', milestoneStudio: '/milestone-studio', localWorkbench: '/local-workbench',
 };
+const METHODS = ['GET', 'POST', 'PATCH', 'DELETE', 'PUT'];
 const bad = new Set();
 function walk(d) {
   for (const f of fs.readdirSync(d)) {
@@ -15,13 +16,22 @@ function walk(d) {
     if (!/\.(ts|tsx)$/.test(f)) continue;
     const c = fs.readFileSync(p, 'utf8');
     for (const [fn, base] of Object.entries(bases)) {
-      const re = new RegExp(fn + "\\(\\s*[\"'`]([^\"'`]+)", 'g');
+      // Capture the path literal plus an optional literal method argument,
+      // e.g. v9Tools('/x', 'POST', data). Helpers default to GET.
+      const re = new RegExp(
+        fn + "\\(\\s*[\"'`]([^\"'`]+)[\"'`]\\s*(?:,\\s*[\"'`](GET|POST|PATCH|DELETE|PUT)[\"'`])?",
+        'g'
+      );
       let m;
       while ((m = re.exec(c))) {
         const sub = m[1].split('?')[0];
-        if (sub.includes('${')) continue;
+        // Skip template fragments and string-concatenation prefixes; a
+        // literal ending in '/' is an incomplete path, not a real route.
+        if (sub.includes('${') || sub === '' || sub.endsWith('/')) continue;
         const full = base + sub;
-        for (const meth of ['GET', 'POST', 'PATCH', 'DELETE', 'PUT']) {
+        // Helpers default to GET when no literal method argument is given.
+        const methods = m[2] ? [m[2]] : ['GET'];
+        for (const meth of methods) {
           if (!isApiRequest(full, meth)) bad.add(meth + ' ' + full);
         }
       }
@@ -30,3 +40,4 @@ function walk(d) {
 }
 walk(path.join(__dirname, '..', 'src'));
 console.log([...bad].sort().join('\n') || 'all covered');
+process.exit(bad.size ? 1 : 0);

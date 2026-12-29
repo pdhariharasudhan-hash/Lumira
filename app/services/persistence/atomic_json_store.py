@@ -106,15 +106,17 @@ class AtomicJsonStore:
                 self._decode(temporary_path.read_text(encoding="utf-8"))
             except (ValueError, RecursionError) as exc:
                 raise PersistenceIntegrityError("Stored data must be unambiguous, finite JSON") from exc
-            # Windows scanners can briefly retain a sharing lock on a file.
-            # Retry only explicit sharing/lock violations, never access-denied
-            # or an arbitrary write failure. The old document remains intact.
+            # Windows scanners and concurrent processes can briefly retain a
+            # sharing lock on a file; os.replace then reports either a sharing
+            # violation (32/33) or access denied (5). Retry only those
+            # transient codes, never an arbitrary write failure. The old
+            # document remains intact.
             for attempt in range(5):
                 try:
                     os.replace(temporary_path, self.path)
                     break
                 except OSError as exc:
-                    if getattr(exc, "winerror", None) not in (32, 33) or attempt == 4:
+                    if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 4:
                         raise
                     time.sleep(0.025 * (2 ** attempt))
         finally:

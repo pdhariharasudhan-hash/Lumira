@@ -45,6 +45,12 @@ _CONFIRM_RE = re.compile(
 )
 _CANCEL_RE = re.compile(r"^(?:no|nope|cancel|never mind|nevermind)\b", re.IGNORECASE)
 
+# "Remember that this/the project ..." refers to the active project and must
+# keep flowing to project decision routing instead of personal memory.
+_ACTIVE_PROJECT_REF = re.compile(
+    r"\b(?:this|the|our|current|active)\s+project\b", re.IGNORECASE
+)
+
 # Queries that are pure anaphora or empty of searchable content.
 _FORGET_STOPWORDS = {"it", "that", "this", "about it", "about that", "everything", "all", "them"}
 
@@ -178,6 +184,8 @@ class PersonalMemoryCommandService:
             return None
         action = intent["action"]
         if action in {"confirm", "cancel"} and not self.has_pending(session_id):
+            return None
+        if action == "remember" and _ACTIVE_PROJECT_REF.search(intent["content"]):
             return None
         return self._dispatch(intent, session_id)
 
