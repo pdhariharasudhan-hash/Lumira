@@ -1,7 +1,7 @@
 import {
 	FiActivity, FiArchive, FiBriefcase, FiCode, FiCpu, FiDatabase,
 	FiEye, FiFolder, FiLayers, FiMessageSquare, FiMinus, FiPlus,
-	FiSearch, FiSettings, FiTarget, FiZap, FiCalendar, FiUsers, FiClock, FiTrendingUp, FiHome,
+	FiSearch, FiSettings, FiTarget, FiZap, FiCalendar, FiUsers, FiClock, FiTrendingUp, FiHome, FiDollarSign,
 } from "react-icons/fi";
 import type { CSSProperties, ReactNode } from "react";
 import type { PanelMode, WorkspacePage } from "../../store/appStore";
@@ -33,6 +33,7 @@ const items: Array<{ id: WorkspacePage; label: string; icon: ReactNode }> = [
 	{ id: "market", label: "Kronos Market Intelligence", icon: <FiTrendingUp /> },
 	{ id: "creator", label: "Creator Studio", icon: <FiLayers /> },
 	{ id: "devices", label: "Device Ecosystem", icon: <FiCpu /> },
+	{ id: "business-studio", label: "AI Business Empire", icon: <FiDollarSign /> },
 	{ id: "operations", label: "Operations", icon: <FiActivity /> },
 	{ id: "agents", label: "Agents", icon: <FiUsers /> },
 	{ id: "background", label: "Background Tasks", icon: <FiClock /> },

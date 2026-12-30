@@ -105,6 +105,7 @@ from app.routes.multi_model import router as multi_model_router
 from app.routes.system_prompt import router as system_prompt_router
 from app.routes.market_intelligence import router as market_intelligence_router
 from app.routes.creator import router as creator_router
+from app.routes.business import router as business_router
 from app.routes.autonomy import router as autonomy_router
 from app.routes.capabilities import router as capabilities_router
 from app.routes.data_backup import router as data_backup_router
@@ -178,6 +179,7 @@ ROUTERS = [
     (multi_model_router, ["Multi-Model Intelligence"]),
     (market_intelligence_router, ["Kronos Market Intelligence"]),
     (creator_router, ["Creator OS"]),
+    (business_router, ["AI Business Empire"]),
     (mediator_router, ["Mediator"]),
     (plugins_router, ["Plugins"]),
     (personal_os_router, ["Personal OS"]),

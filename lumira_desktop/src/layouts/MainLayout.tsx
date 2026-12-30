@@ -69,6 +69,7 @@ import { ProjectExportPanel } from "../components/Common/ProjectExportPanel";
 import MarketWorkspace from "../pages/Market/MarketWorkspace";
 import CreatorWorkspace from "../pages/Creator/CreatorWorkspace";
 import DeviceEcosystemWorkspace from "../pages/Devices/DeviceEcosystemWorkspace";
+import BusinessStudioWorkspace from "../pages/BusinessStudio/BusinessStudioWorkspace";
 import {
 	useAppStore, type LumiraMode, type PanelMode,
 	type WorkspacePage,
@@ -117,7 +118,7 @@ type ProjectRecord = { project: string; versions?: number; latest?: JsonObject |
 
 const PAGE_TITLES: Record<WorkspacePage, string> = {
 	chats: "AI Workspace", projects: "Projects", artifacts: "Artifacts", memory: "Memory",
-	goals: "Goals", search: "Unified Search", generator: "Generator", business: "Business", market: "Kronos Market Intelligence", creator: "Creator Studio", devices: "Device Ecosystem",
+	goals: "Goals", search: "Unified Search", generator: "Generator", business: "Business", market: "Kronos Market Intelligence", creator: "Creator Studio", devices: "Device Ecosystem", "business-studio": "AI Business Empire",
 	operations: "Operations", features: "Feature Control Center", "image-understanding": "Image Analysis", settings: "Workspace Settings", planner: "Planner", observability: "System Observability", agents: "Agent Workspace", background: "Background Tasks", learning: "Self-Improvement", dashboard: "Dashboard",
 };
 
@@ -541,7 +542,7 @@ function MainLayout() {
 				}
 				else if (activePage === "features") result = await api.listFeatures();
 				else if (activePage === "memory") result = await api.getRelevantMemory(searchQuery || "recent activity", session?.session_id);
-				else if (activePage === "market" || activePage === "creator" || activePage === "devices") result = {};
+				else if (activePage === "market" || activePage === "creator" || activePage === "devices" || activePage === "business-studio") result = {};
 				else if (activePage === "business") {
 					const [goals, workflows] = await Promise.all([api.listGoals(), api.listWorkflows("business")]);
 					result = { goals, workflows };
@@ -2073,6 +2074,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 		if (activePage === "market") return <MarketWorkspace />;
 		if (activePage === "creator") return <CreatorWorkspace />;
 		if (activePage === "devices") return <DeviceEcosystemWorkspace />;
+		if (activePage === "business-studio") return <BusinessStudioWorkspace />;
 		if (activePage === "chats") return null;
 		if (pageLoading) return <div className="workspace-empty">Loading {PAGE_TITLES[activePage].toLowerCase()}…</div>;
 		if (activePage === "dashboard") return <>

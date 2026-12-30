@@ -17,6 +17,8 @@ from __future__ import annotations
 OPERATION_TO_PLAN: dict[str, str] = {
     "agent.background": "agent_background",
     "agent.collaborate": "agent_collaboration",
+    "business.evaluate": "business_evaluation",
+    "business.generate": "business_generation",
     "creator.artifact": "creator_artifact",
     "creator.audio": "creator_audio",
     "creator.local_media": "creator_local_media",
@@ -54,6 +56,8 @@ OPERATION_TO_PLAN: dict[str, str] = {
 OPERATION_PLAN_STEPS: dict[str, list[str]] = {
     "agent_background": ["validate_agent_task", "authorize_provider", "enqueue_background_task"],
     "agent_collaboration": ["validate_collaboration_tasks", "authorize_agents", "dispatch_bounded_batch"],
+    "business_evaluation": ["validate_evaluation_request", "score_business_idea"],
+    "business_generation": ["validate_business_request", "authorize_provider", "generate_deliverables", "save_artifacts"],
     "creator_artifact": ["validate_creator_request", "authorize_provider", "save_artifact"],
     "creator_audio": ["validate_audio_request", "authorize_provider", "generate_audio", "save_artifact"],
     "creator_local_media": ["validate_local_media_request", "render_local_media", "save_artifact"],
