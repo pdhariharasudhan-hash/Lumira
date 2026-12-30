@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, lazy } from "react";
+import { useUniversalScrolling } from "../hooks/useUniversalScrolling";
 import type { CSSProperties, FormEvent, KeyboardEvent } from "react";
 import {
 	FiArrowUp, FiChevronDown, FiCode, FiCpu, FiCrosshair, FiMenu, FiPaperclip,
@@ -256,6 +257,7 @@ function MainLayout() {
 	const voiceChunksRef = useRef<Blob[]>([]);
 	const voiceUnmountingRef = useRef(false);
 	const attachmentFileRef = useRef<HTMLInputElement>(null);
+	const shellRef = useRef<HTMLElement>(null);
 	const [prompt, setPrompt] = useState("");
 	const [workflow, setWorkflow] = useState<"brain" | "project">("brain");
 	const [messages, setMessages] = useState<Message[]>([]);
@@ -2303,6 +2305,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 	};
 
 	const renderedPage = pageContent();
+	useUniversalScrolling(shellRef, activePage);
 	const layoutStyle = {
 		gridTemplateColumns: columns,
 		"--nav-panel-width": `${navWidth}px`,
@@ -2310,7 +2313,7 @@ async function runArtifactVoiceAction(artifactId: string, action: "process" | "t
 	} as CSSProperties;
 
 	return (
-		<main className={`workspace-shell ${focusMode ? "focus-mode" : ""} ${topBarCompact ? "topbar-compact" : ""} ${inputMode === "compact" ? "input-compact" : ""} ${effectiveNavMode === "hidden" ? "nav-hidden" : ""}`} style={layoutStyle} data-testid="workspace-shell">
+		<main ref={shellRef} className={`workspace-shell ${focusMode ? "focus-mode" : ""} ${topBarCompact ? "topbar-compact" : ""} ${inputMode === "compact" ? "input-compact" : ""} ${effectiveNavMode === "hidden" ? "nav-hidden" : ""}`} style={layoutStyle} data-testid="workspace-shell">
 			<Sidebar mode={effectiveNavMode} activePage={activePage} width={navWidth} onResize={(change) => setPanelWidth("nav", navWidth + change)} onNavigate={navigate} onNewChat={() => void startNewSession()} onModeSelect={() => { setActivePage("settings"); window.setTimeout(() => document.querySelector<HTMLSelectElement>('.mode-select-wrap select')?.focus(), 0); }} onToggle={() => setNavMode(cyclePanel(navMode))} />
 			<ChatSidebar mode={effectiveChatMode} sessions={sessions} activeId={session?.session_id} width={chatWidth} onResize={(change) => setPanelWidth("chat", chatWidth + change)} onToggle={() => setChatMode(cyclePanel(chatMode))} onNew={() => void startNewSession()} onSelect={(record) => void changeSession(record.session_id)} onPause={(id) => void pauseSession(id)} onClose={(id) => void closeSession(id)} onDelete={(id) => void deleteSession(id)} />
 			<section className="center-workspace" aria-label="Central AI workspace">

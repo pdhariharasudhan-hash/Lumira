@@ -677,3 +677,43 @@ audio.assistant-output-media {
 .ollama-error { margin: 8px 0 0; color: var(--danger); font-size: 10px; }
 .ollama-modes, .ollama-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .ollama-modes .active { border-color: var(--accent); color: #cfe6ff; background: var(--accent-soft); }
+
+/* Universal scrollbars: thin, themed, visible whenever content overflows. */
+.workspace-shell * {
+	scrollbar-width: thin;
+	scrollbar-color: rgba(91, 157, 255, .38) transparent;
+}
+.workspace-shell *::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+.workspace-shell *::-webkit-scrollbar-track {
+	background: transparent;
+}
+.workspace-shell *::-webkit-scrollbar-thumb {
+	background: rgba(91, 157, 255, .30);
+	border: 2px solid transparent;
+	border-radius: 6px;
+	background-clip: padding-box;
+}
+.workspace-shell *::-webkit-scrollbar-thumb:hover {
+	background: rgba(91, 157, 255, .55);
+	background-clip: padding-box;
+}
+.workspace-shell *::-webkit-scrollbar-corner {
+	background: transparent;
+}
+.workspace-shell [data-lumira-scroll]:focus-visible {
+	outline: 2px solid #43d4b2;
+	outline-offset: -2px;
+}
+
+/* Popovers must scroll when their content exceeds the viewport. */
+.utility-popover {
+	max-height: min(72vh, 560px);
+	overflow-y: auto;
+}
+.ollama-panel {
+	max-height: min(70vh, 480px);
+	overflow-y: auto;
+}
