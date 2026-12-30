@@ -6,7 +6,6 @@ const bases = {
   projectWorkshop: '/project-workshop', localVoiceDevice: '/local-voice-device',
   desktopTools: '/desktop-tools', milestoneStudio: '/milestone-studio', localWorkbench: '/local-workbench',
 };
-const METHODS = ['GET', 'POST', 'PATCH', 'DELETE', 'PUT'];
 const bad = new Set();
 function walk(d) {
   for (const f of fs.readdirSync(d)) {

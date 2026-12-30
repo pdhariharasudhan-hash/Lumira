@@ -226,4 +226,10 @@ async function shutdownOllama({
   finally { shutdownInFlight = null; }
 }
 
-module.exports = { ensureOllama, readModels, shutdownOllama };
+function ownedStatus() {
+  return isChildRunning(ownedProcess)
+    ? { running: true, pid: ownedProcess.pid ?? null }
+    : { running: false, pid: null };
+}
+
+module.exports = { ensureOllama, readModels, shutdownOllama, ownedStatus };

@@ -50,6 +50,7 @@
       "electron-main.cjs",
       "electron-api-proxy.cjs",
       "ollama-runtime.cjs",
+      "ollama-manager.cjs",
       "backend-runtime.cjs",
       "package.json"
     ],

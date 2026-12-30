@@ -5,7 +5,8 @@ const path = require('path');
 const fs = require('fs');
 const { installBackendRuntime, prepareWorkspace } = require('./backend-runtime.cjs');
 const { createApiProxyHandler } = require('./electron-api-proxy.cjs');
-const { ensureOllama, shutdownOllama } = require('./ollama-runtime.cjs');
+const { shutdownOllama } = require('./ollama-runtime.cjs');
+const { createOllamaManager } = require('./ollama-manager.cjs');
 
 const API_PORT = Number(process.env.LUMIRA_API_PORT || 8000);
 const APP_PORT = Number(process.env.LUMIRA_APP_PORT || 5000);
@@ -18,6 +19,7 @@ let backendRecoveryTimer = null;
 let backendRecoveryAttempts = 0;
 let shutdownPromise = null;
 let allowQuitAfterShutdown = false;
+let ollamaManager = null;
 
 const isPackaged = app.isPackaged;
 const logDir = app.getPath('userData');
@@ -181,6 +183,68 @@ function scheduleBackendRecovery() {
   }, delay);
 }
 
+function getOllamaManager() {
+  if (!ollamaManager) {
+    ollamaManager = createOllamaManager({
+      statePath: path.join(logDir, 'ollama-manager.json'),
+      log: message => log(message),
+    });
+  }
+  return ollamaManager;
+}
+
+function sendJson(res, status, body) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(payload);
+}
+
+function readRequestBody(req, limit = 65536) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', chunk => {
+      body += chunk;
+      if (body.length > limit) { reject(new Error('Request body too large')); req.destroy(); }
+    });
+    req.on('end', () => {
+      if (!body) { resolve({}); return; }
+      try { resolve(JSON.parse(body)); } catch { reject(new Error('Invalid JSON body')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function handleOllamaApi(req, res, url) {
+  const manager = getOllamaManager();
+  const route = url.pathname;
+  try {
+    if (req.method === 'GET' && route === '/local-ollama/status') {
+      return sendJson(res, 200, await manager.refresh());
+    }
+    if (req.method === 'POST') {
+      const body = await readRequestBody(req);
+      if (route === '/local-ollama/mode') {
+        return sendJson(res, 200, await manager.setMode(String(body.mode || '')));
+      }
+      if (route === '/local-ollama/start') {
+        return sendJson(res, 200, await manager.start());
+      }
+      if (route === '/local-ollama/stop') {
+        return sendJson(res, 200, await manager.stop({ confirmed: body.confirmed === true }));
+      }
+      if (route === '/local-ollama/restart') {
+        return sendJson(res, 200, await manager.restart({ confirmed: body.confirmed === true }));
+      }
+      if (route === '/local-ollama/retry') {
+        return sendJson(res, 200, await manager.start());
+      }
+    }
+    return sendJson(res, 404, { success: false, code: 'not_found' });
+  } catch (error) {
+    return sendJson(res, 500, { success: false, code: 'manager_error', detail: String((error && error.message) || error) });
+  }
+}
+
 function mime(file) {
   const ext = path.extname(file).toLowerCase();
   return ({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.ico':'image/x-icon','.woff2':'font/woff2'})[ext] || 'application/octet-stream';
@@ -192,6 +256,14 @@ function startServer() {
 
   server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
+    if (url.pathname.startsWith('/local-ollama/')) {
+      handleOllamaApi(req, res, url).catch(error => {
+        log('Ollama manager request failed: ' + (error && error.message ? error.message : String(error)));
+        if (!res.headersSent) sendJson(res, 500, { success: false, code: 'manager_error' });
+        else res.end();
+      });
+      return;
+    }
     if (proxyApiRequest(req, res)) return;
 
     let requested = '/index.html';
@@ -232,10 +304,11 @@ async function launch() {
   const splash = createSplash();
   let win = null;
   try {
-    const ollama = await ensureOllama({ log });
+    const ollama = await getOllamaManager().autoEnsure();
     log('Local Ollama startup: ' + ollama.state);
     await ensureBackend();
     await startServer();
+    getOllamaManager().startMonitor();
     if (['not_installed', 'model_missing', 'launch_failed', 'startup_timeout'].includes(ollama.state)) {
       log('Local chat may be unavailable; Ollama readiness not confirmed.');
     }
@@ -312,6 +385,7 @@ async function closeOwnedServices() {
 
   // Stop only an Ollama process started by this Lumira instance.
   // A server already running before launch may belong to another app/session.
+  if (ollamaManager) ollamaManager.dispose();
   const provider = await shutdownOllama({ log });
   log('Local Ollama shutdown: ' + provider.state);
 }
