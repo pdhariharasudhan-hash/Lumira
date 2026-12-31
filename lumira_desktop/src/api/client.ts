@@ -416,6 +416,7 @@ export const api = {
 	localModel: (shape: string, size: number) => request<JsonObject>("/creator/local-model", json("POST", {shape,size})),
 	projectTextExport: (project: string, version: string) => request<JsonObject>(`/projects/${encodeURIComponent(project)}/${encodeURIComponent(version)}/export-text`, {method:"POST"}),
 	creatorVideo: (input: JsonObject) => request<JsonObject>("/creator/video", json("POST", input)),
+	localBuildInfo: () => request<JsonObject>("/local-build-info"),
 	businessMethods: () => request<JsonObject>("/business/methods"),
 	businessEvaluate: (input: JsonObject) => request<JsonObject>("/business/evaluate", json("POST", input)),
 	businessGenerate: (input: JsonObject) => request<JsonObject>("/business/projects", json("POST", input)),

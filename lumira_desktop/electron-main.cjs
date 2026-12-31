@@ -264,6 +264,17 @@ function startServer() {
       });
       return;
     }
+    if (url.pathname === '/local-build-info' && (req.method || 'GET') === 'GET') {
+      let info = {};
+      try { info = JSON.parse(fs.readFileSync(path.join(uiRoot, 'build-info.json'), 'utf8')); } catch {}
+      sendJson(res, 200, {
+        ...info,
+        appVersion: app.getVersion(),
+        packaged: isPackaged,
+        installPath: isPackaged ? path.dirname(process.execPath) : __dirname,
+      });
+      return;
+    }
     if (proxyApiRequest(req, res)) return;
 
     let requested = '/index.html';
