@@ -120,3 +120,142 @@ def test_empty_unified_search_keeps_research_category_shape():
     assert "research" in results
     assert results["research"] == []
     assert all(isinstance(value, list) for value in results.values())
+
+
+def test_unified_search_uses_one_memory_snapshot(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    service = UnifiedSearchService.__new__(UnifiedSearchService)
+
+    class Memory:
+        reads = 0
+
+        def get_all(self):
+            self.reads += 1
+            return {
+                "goals": [{"title": "marker goal"}],
+                "decisions": [],
+                "experiences": [],
+                "learning_records": [],
+                "memory_links": [],
+            }
+
+    memory = Memory()
+    service.memory = memory
+    for method_name in (
+        "search_artifacts",
+        "search_project_files",
+        "search_workspace_files",
+        "search_projects",
+        "search_project_versions",
+        "search_documentation",
+        "search_feature_history",
+        "search_pipeline_history",
+        "search_sessions",
+        "search_conversations",
+        "search_notes",
+        "search_workflows",
+        "search_research",
+        "search_devices",
+    ):
+        setattr(service, method_name, lambda query: [])
+
+    result = service.search_all("marker")
+
+    assert memory.reads == 1
+    assert result["goals"] == [{"title": "marker goal"}]
+    assert result["memory"]["goals"] == [{"title": "marker goal"}]
+
+
+def test_search_matches_canonically_equivalent_tamil_text():
+    import unicodedata
+    original = 'கோவில்'
+    decomposed = unicodedata.normalize('NFD', original)
+    assert original != decomposed
+    assert UnifiedSearchService._matches(decomposed, original)
+    assert UnifiedSearchService._matches(original, decomposed)
+
+
+def test_search_notes_accepts_natural_language_queries(tmp_path, monkeypatch):
+    from app.services.notepad_service import NotepadService
+    monkeypatch.chdir(tmp_path)
+    note = NotepadService().create_note('Tamil class', 'Lesson plan')
+    service = UnifiedSearchService.__new__(UnifiedSearchService)
+    assert service.search_notes('Find my Tamil class')[0]['note_id'] == note['note_id']
+
+
+def test_search_does_not_read_workspace_roots_redirected_outside(tmp_path, monkeypatch):
+    import pytest
+    outside = tmp_path / 'external'
+    outside.mkdir()
+    (outside / 'marker.md').write_text('unique outside marker', encoding='utf-8')
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    try:
+        (workspace / 'docs').symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip('directory symlinks unavailable')
+    monkeypatch.chdir(workspace)
+    service = UnifiedSearchService.__new__(UnifiedSearchService)
+    assert service.search_documentation('unique outside marker') == []
+    assert service.search_workspace_files('unique outside marker') == []
+
+
+def test_search_read_limit_enforced_even_if_file_grows_after_stat(tmp_path):
+    from io import BytesIO
+    from types import SimpleNamespace
+    class GrowingFile:
+        def is_file(self):
+            return True
+        def stat(self):
+            return SimpleNamespace(st_size=1)
+        def open(self, mode):
+            assert mode == 'rb'
+            return BytesIO(b'abcde')
+    assert UnifiedSearchService._read_text(GrowingFile(), max_bytes=4) is None
+
+
+def test_search_snippet_redaction_still_respects_output_limit():
+    snippet = UnifiedSearchService._safe_snippet('password=hidden-test-value', limit=12)
+    assert len(snippet) <= 12
+    assert 'hidden' not in snippet
+
+
+def test_flat_search_results_preserve_note_and_device_references():
+    items = UnifiedSearchService._build_unified_items({'notes': [{'note_id': 'note-1', 'title': 'marker note'}], 'devices': [{'device_id': 'device-1', 'name': 'marker device'}]}, 'marker')
+    assert {item['reference'] for item in items} == {'note-1', 'device-1'}
+
+
+def test_generated_root_link_is_rejected_before_project_discovery(tmp_path, monkeypatch):
+    import pytest
+    outside = tmp_path / 'external'
+    outside.mkdir()
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    try:
+        (workspace / 'generated').symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip('directory symlinks unavailable')
+    monkeypatch.chdir(workspace)
+    service = UnifiedSearchService.__new__(UnifiedSearchService)
+    assert service.search_projects('marker') == []
+    assert service.search_project_versions('marker') == []
+    assert service.search_project_files('marker') == []
+
+
+def test_memory_search_returns_only_matching_records_in_collection():
+    memory = {'goals': [{'title': 'Tamil lesson plan'}, {'title': 'Unrelated private note'}], 'decisions': [{'title': 'Separate topic'}], 'settings': {'description': 'Tamil lesson preference'}}
+    matches = UnifiedSearchService._filter_memory(memory, 'Tamil lesson')
+    assert matches == {'goals': [{'title': 'Tamil lesson plan'}], 'settings': {'description': 'Tamil lesson preference'}}
+
+
+def test_memory_search_terms_must_match_the_same_record():
+    memory = {'goals': [{'title': 'Tamil'}, {'title': 'lesson'}]}
+    assert UnifiedSearchService._filter_memory(memory, 'Tamil lesson') == {}
+
+
+def test_memory_search_caps_matching_collection_results():
+    memory = {'goals': [{'title': 'marker', 'id': i} for i in range(250)]}
+    result = UnifiedSearchService._filter_memory(memory, 'marker')
+    assert len(result['goals']) == 200
+    assert result['goals'][0]['id'] == 0
+    assert result['goals'][-1]['id'] == 199

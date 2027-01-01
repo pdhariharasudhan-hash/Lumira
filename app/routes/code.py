@@ -9,6 +9,7 @@ from app.services.response.response_service import (
     build_structured_response
 )
 from app.services.validation.code_validation_service import CodeValidationService
+from app.services.brain.brain_authority import run_through_main_brain
 
 router = APIRouter()
 
@@ -63,6 +64,9 @@ def analyze_code_request(content: str, execute: Dict[str, Any] | None = None) ->
 class CodeRequest(BaseModel):
     input: str = Field(max_length=10000)
     execute: Dict[str, Any]
+    session_id: str | None = Field(default=None, max_length=128)
+    workspace_id: str = Field(default="default", min_length=1, max_length=100)
+    project_id: str | None = Field(default=None, max_length=100)
 
     @field_validator("execute")
     @classmethod
@@ -118,6 +122,32 @@ def validate_code_output(
 def code_endpoint(
     payload: CodeRequest
 ):
+    authority = run_through_main_brain(
+        payload.input,
+        session_id=payload.session_id,
+        workspace=payload.workspace_id,
+        project_id=payload.project_id,
+    )
+    if authority["authorized"] is not True:
+        return build_structured_response(
+            endpoint="code",
+            status="blocked",
+            data={
+                "module": "code",
+                "result": {
+                    "success": False,
+                    "status": "reject",
+                    "code_target": None,
+                    "files": {},
+                    "current_stage": "validate",
+                    "last_completed_stage": None,
+                    "final_status": "rejected",
+                    "retry_count": 0,
+                    "error": "Lumira's main brain rejected the request.",
+                },
+                "brain": authority["brain"],
+            },
+        )
 
     if payload.execute.get("status") != "accept":
         result = {

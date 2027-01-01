@@ -51,14 +51,48 @@ class DevelopmentBacklogService:
                 raise PersistenceIntegrityError("Development program state is invalid")
             if len(program["tasks"]) > DevelopmentBacklogService.MAX_TASKS_PER_PROGRAM:
                 raise PersistenceIntegrityError("Development program exceeds task limit")
-            ids = {task.get("task_id") for task in program["tasks"] if isinstance(task, dict)}
+            task_ids = [
+                task.get("task_id")
+                for task in program["tasks"]
+                if isinstance(task, dict)
+            ]
+            if (
+                len(task_ids) != len(program["tasks"])
+                or any(not isinstance(task_id, str) or not task_id for task_id in task_ids)
+                or len(set(task_ids)) != len(task_ids)
+            ):
+                raise PersistenceIntegrityError("Development task identifiers are invalid or duplicated")
+            ids = set(task_ids)
+            dependency_graph: dict[str, set[str]] = {}
             for task in program["tasks"]:
-                if not isinstance(task, dict) or not required_task_fields.issubset(task):
+                if not required_task_fields.issubset(task):
                     raise PersistenceIntegrityError("Development task is incomplete")
                 if task["status"] not in TASK_STATES:
                     raise PersistenceIntegrityError("Development task state is invalid")
-                if not isinstance(task["dependencies"], list) or not set(task["dependencies"]).issubset(ids):
+                dependencies = task["dependencies"]
+                if (
+                    not isinstance(dependencies, list)
+                    or any(not isinstance(item, str) for item in dependencies)
+                    or len(dependencies) != len(set(dependencies))
+                    or not set(dependencies).issubset(ids)
+                    or task["task_id"] in dependencies
+                ):
                     raise PersistenceIntegrityError("Development task dependencies are invalid")
+                dependency_graph[task["task_id"]] = set(dependencies)
+
+            resolved: set[str] = set()
+            pending = dict(dependency_graph)
+            while pending:
+                ready = {
+                    task_id
+                    for task_id, dependencies in pending.items()
+                    if dependencies.issubset(resolved)
+                }
+                if not ready:
+                    raise PersistenceIntegrityError("Development task dependencies contain a cycle")
+                resolved.update(ready)
+                for task_id in ready:
+                    pending.pop(task_id)
         return document
 
     def get_program(self, program_id: str) -> dict[str, Any] | None:
@@ -196,6 +230,7 @@ class DevelopmentBacklogService:
             self._validate(document)
             document["programs"].append(program)
             document["programs"] = document["programs"][-self.MAX_PROGRAMS:]
+            self._validate(document)
             return deepcopy(program)
 
         return self.store.update(append, {"schema_version": BACKLOG_SCHEMA_VERSION, "programs": [], "lessons": []})

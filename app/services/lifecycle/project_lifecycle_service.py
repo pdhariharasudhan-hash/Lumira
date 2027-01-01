@@ -9,7 +9,8 @@ from app.services.workspace.workspace_service import (
     WorkspaceService
 )
 
-from app.services.projects.project_paths import resolve_project_path
+from app.services.projects.project_paths import resolve_project_path, is_link
+from app.services.persistence.atomic_json_store import AtomicJsonStore
 
 
 class ProjectLifecycleService:
@@ -116,64 +117,52 @@ class ProjectLifecycleService:
 
         result = {}
         total_bytes = 0
-
-        metadata_file = (
-
-            project_folder
-            / "metadata.json"
-        )
-
-        if metadata_file.is_file():
-            if metadata_file.stat().st_size > 100_000:
-                return {"success": False, "message": "Project metadata exceeds the read limit"}
-            if project_folder.resolve() not in metadata_file.resolve().parents:
-                return {"success": False, "message": "Project metadata is outside the version directory"}
-
-            with open(
-                metadata_file,
-                "r",
-                encoding="utf-8"
-            ) as f:
-
-                result[
-                    "metadata"
-                ] = json.load(
-                    f
-                )
-
         files = {}
+        seen_names = {"metadata.json"}
+        try:
+            metadata_file = project_folder / "metadata.json"
+            if is_link(metadata_file):
+                return {"success": False, "message": "Project metadata is outside the version directory"}
+            if metadata_file.exists():
+                if not metadata_file.is_file() or metadata_file.stat().st_size > 100_000:
+                    return {"success": False, "message": "Project metadata exceeds the read limit or is invalid"}
+                with metadata_file.open("rb") as stream:
+                    raw = stream.read(100_001)
+                if len(raw) > 100_000:
+                    return {"success": False, "message": "Project metadata exceeds the read limit"}
+                metadata = AtomicJsonStore._decode(raw.decode("utf-8"))
+                if not isinstance(metadata, dict) or metadata.get("version", version) != version:
+                    return {"success": False, "message": "Project metadata is invalid or identifies a different version"}
+                result["metadata"] = {**metadata, "version": version}
 
-        for file in project_folder.iterdir():
+            for file in sorted(project_folder.iterdir(), key=lambda path: path.name):
+                if file.name == "metadata.json":
+                    continue
+                if not file.is_file() or is_link(file):
+                    continue
+                resolved = resolve_project_path(project_name, version, file.name)
+                if resolved is None or resolved.parent != project_folder:
+                    continue
+                # Do not load runtime credentials into project context or previews.
+                lower_name = file.name.casefold()
+                if lower_name in {".env", "secrets.json", "credentials.json"} or lower_name.startswith(".env.") and lower_name != ".env.example":
+                    continue
+                if lower_name in seen_names:
+                    return {"success": False, "message": "Project contains ambiguous file names"}
+                seen_names.add(lower_name)
+                budget = min(2_000_000, 10_000_000 - total_bytes)
+                if len(files) >= 100 or file.stat().st_size > budget:
+                    return {"success": False, "message": "Project version exceeds the read limit"}
+                with resolved.open("rb") as stream:
+                    raw = stream.read(budget + 1)
+                if len(raw) > budget:
+                    return {"success": False, "message": "Project version exceeds the read limit"}
+                files[file.name] = raw.decode("utf-8")
+                total_bytes += len(raw)
+        except (OSError, ValueError, RecursionError):
+            return {"success": False, "message": "Project version contains unreadable or invalid data"}
 
-            if (
-                file.name
-                ==
-                "metadata.json"
-            ):
-
-                continue
-
-            resolved_file = file.resolve()
-            if project_folder.resolve() not in resolved_file.parents or not file.is_file():
-                continue
-            file_size = file.stat().st_size
-            total_bytes += file_size
-            if file_size > 2_000_000 or total_bytes > 10_000_000:
-                return {"success": False, "message": "Project version exceeds the read limit"}
-
-            with open(
-                file,
-                "r",
-                encoding="utf-8"
-            ) as f:
-
-                files[
-                    file.name
-                ] = f.read()
-
-        result[
-            "files"
-        ] = files
+        result["files"] = files
 
         return {
 

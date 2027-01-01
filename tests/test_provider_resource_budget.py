@@ -1,10 +1,22 @@
 from __future__ import annotations
 
+import pytest
+
 from app.services.autonomous_development.worker.openai_compatible_provider import (
     OpenAICompatibleDevelopmentProvider,
 )
-from app.services.resources.resource_budget_service import ResourceBudgetService
+from app.services.resources.local_inference_gate import LocalInferenceDeferred
 from app.services.autonomous_development.worker.development_worker import DevelopmentWorker
+from app.services.autonomous_development.worker.development_code_generator import (
+    DevelopmentCodeGenerator,
+)
+from app.services.autonomous_development.worker.development_provider import (
+    DevelopmentProvider,
+)
+from app.services.autonomous_development.worker.development_provider_registry import (
+    DevelopmentProviderRegistry,
+)
+from app.services.resources.resource_budget_service import ResourceBudgetService
 
 
 def test_provider_fails_closed_when_authoritative_file_exceeds_budget(monkeypatch):
@@ -74,6 +86,138 @@ def test_provider_defers_when_resource_pressure_is_critical(monkeypatch):
     assert result["success"] is False
     assert result["state"] == "deferred"
     assert result["code"] == "resource_pressure_critical"
+
+
+@pytest.mark.parametrize(
+    "pressure, expected_code",
+    [
+        ("constrained", "resource_pressure_constrained"),
+        ("unknown", "resource_pressure_unknown"),
+    ],
+)
+def test_provider_defers_when_memory_is_constrained_or_unverified(
+    monkeypatch,
+    pressure,
+    expected_code,
+):
+    monkeypatch.setattr(
+        ResourceBudgetService,
+        "execution_guidance",
+        lambda self: {"resource_pressure": pressure},
+    )
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("provider must not be called without verified memory headroom")
+        ),
+    )
+    provider = OpenAICompatibleDevelopmentProvider(
+        base_url="http://localhost:11434/v1",
+    )
+
+    result = provider.generate_changes(
+        goal="Make a small change",
+        workspace="/workspace",
+        files=[],
+    )
+
+    assert result["success"] is False
+    assert result["state"] == "deferred"
+    assert result["code"] == expected_code
+
+
+def test_provider_does_not_hide_resource_guidance_errors(monkeypatch):
+    def failed_guidance(self):
+        raise RuntimeError("resource telemetry failed")
+
+    monkeypatch.setattr(ResourceBudgetService, "execution_guidance", failed_guidance)
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("provider must not run when resource guidance fails")
+        ),
+    )
+    provider = OpenAICompatibleDevelopmentProvider(
+        base_url="http://localhost:11434/v1",
+    )
+
+    with pytest.raises(RuntimeError, match="resource telemetry failed"):
+        provider.generate_changes(
+            goal="Make a small change",
+            workspace="/workspace",
+            files=[],
+        )
+
+
+def test_provider_uses_shared_gate_for_local_model_requests(monkeypatch):
+    monkeypatch.setattr(
+        ResourceBudgetService,
+        "execution_guidance",
+        lambda self: {
+            "resource_pressure": "normal",
+            "max_provider_files": 6,
+            "max_file_characters": 12000,
+            "max_context_characters": 30000,
+        },
+    )
+    monkeypatch.setattr(
+        "app.services.autonomous_development.worker.openai_compatible_provider.LocalInferenceGate.run",
+        lambda operation, provider, fn: (_ for _ in ()).throw(
+            LocalInferenceDeferred("occupied")
+        ),
+    )
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("busy local inference gate must prevent network calls")
+        ),
+    )
+    provider = OpenAICompatibleDevelopmentProvider(
+        base_url="http://localhost:11434/v1",
+    )
+
+    result = provider.generate_changes(
+        goal="Make a small change",
+        workspace="/workspace",
+        files=[],
+    )
+
+    assert result["success"] is False
+    assert result["state"] == "deferred"
+    assert result["code"] == "local_inference_busy"
+
+
+def test_code_generator_does_not_fail_over_after_resource_deferral():
+    class Provider(DevelopmentProvider):
+        def __init__(self, name: str, result: dict):
+            self.name = name
+            self.result = result
+            self.calls = 0
+
+        def generate_changes(self, **kwargs):
+            self.calls += 1
+            return self.result
+
+    registry = DevelopmentProviderRegistry()
+    deferred = Provider(
+        "openai_compatible",
+        {
+            "success": False,
+            "state": "deferred",
+            "code": "resource_pressure_critical",
+        },
+    )
+    backup = Provider("backup", {"success": True, "changes": [{"path": "x.py"}]})
+    registry.register(deferred)
+    registry.register(backup)
+    generator = DevelopmentCodeGenerator(registry=registry)
+
+    result = generator.generate_changes(goal="Add a test", files=[])
+
+    assert result["state"] == "deferred"
+    assert result["code"] == "resource_pressure_critical"
+    assert deferred.calls == 1
+    assert backup.calls == 0
 
 
 def test_worker_blocks_oversized_source_instead_of_truncating(tmp_path, monkeypatch):

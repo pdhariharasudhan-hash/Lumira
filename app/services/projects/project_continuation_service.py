@@ -19,8 +19,11 @@ class ProjectContinuationService:
     """Continue a saved project from its actual source files, not metadata alone."""
 
     MAX_INSTRUCTION_CHARS = 1_500
-    MAX_SOURCE_CONTEXT_CHARS = 4_000
-    MAX_PROMPT_CHARS = 9_500
+    # Sized for the coding chat model (qwen2.5-coder:3b, 32k-token context):
+    # ~48k source chars plus prompt scaffolding stays well inside the window
+    # while still rejecting pathological multi-megabyte projects.
+    MAX_SOURCE_CONTEXT_CHARS = 48_000
+    MAX_PROMPT_CHARS = 60_000
     MAX_RESPONSE_CHARS = 12_000
     MAX_FILES = 100
     MAX_FILE_BYTES = 2_000_000

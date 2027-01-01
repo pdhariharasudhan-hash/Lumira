@@ -28,3 +28,9 @@ lumira_desktop/release-user-journey-*/
 pytest_*/
 _pytest_*/
 Lumira_pytest_*/
+
+
+# Local autonomous-development process state (machine-specific runtime data)
+memory/local_development_worker.sqlite3*
+memory/local_development_worker.log
+_local_worker_pytest_tmp/

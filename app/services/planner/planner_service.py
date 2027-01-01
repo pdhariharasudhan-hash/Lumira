@@ -17,6 +17,8 @@ Handoff 12 - Planner Intelligence
 
 from datetime import datetime, timezone
 
+from app.services.brain.operation_plans import REGISTERED_PLAN_NAMES
+
 from app.services.decision.decision_models import (
     DecisionState,
 )
@@ -203,6 +205,9 @@ class PlannerService:
         reasoning: ReasoningState,
         state: PlannerState,
         mode: ModeState | None = None,
+        *,
+        capability_plan: str | None = None,
+        goal_text: str | None = None,
     ) -> PlannerState:
         """
         Convert DecisionState into a Brain execution plan.
@@ -302,7 +307,19 @@ class PlannerService:
         # Normal Planning Path
         # ----------------------------------
 
-        plan = self.create_plan(decision.selected_option)
+        if capability_plan in REGISTERED_PLAN_NAMES:
+            registered = self.registry.get_plan(capability_plan)
+            plan = {"success": bool(registered), "steps": registered or []}
+        else:
+            # decision.selected_option is a reasoning conclusion (e.g. "Enough
+            # information exists to continue planning"), never the user's goal.
+            # Decompose the actual request text so intent detection sees the
+            # real objective; fall back to selected_option only when no goal
+            # text was supplied.
+            plan = self.create_plan(
+                goal_text if isinstance(goal_text, str) and goal_text.strip()
+                else decision.selected_option
+            )
         state.parallel_tasks = []
 
         # A missing or malformed plan is a blocker, not an empty successful plan.

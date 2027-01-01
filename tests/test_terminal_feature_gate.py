@@ -93,3 +93,25 @@ def test_terminal_os_error_does_not_disclose_machine_paths(tmp_path, monkeypatch
 
 def test_project_terminal_is_hard_disabled_by_default():
     assert ProjectTerminalService.OS_SANDBOX_ENABLED is False
+
+
+def test_terminal_readiness_reports_default_lock(tmp_path):
+    service = ProjectTerminalService(tmp_path / "runs.json")
+    assert service.execution_readiness() == {
+        "execution_enabled": False, "reason": "execution_disabled"
+    }
+
+
+def test_terminal_readiness_rejects_unverified_provider(tmp_path, monkeypatch):
+    monkeypatch.setattr(ProjectTerminalService, "OS_SANDBOX_ENABLED", True)
+    service = ProjectTerminalService(tmp_path / "runs.json")
+    assert service.execution_readiness() == {
+        "execution_enabled": False, "reason": "sandbox_unverified"
+    }
+
+
+def test_terminal_commands_reports_execution_lock():
+    from app.routes.project_terminal import terminal_commands
+    result = terminal_commands("demo", "v1")
+    assert result["execution_enabled"] is False
+    assert result["reason"] == "execution_disabled"

@@ -31,6 +31,23 @@ function copyMissingTree(source, destination) {
   }
 }
 
+// Windows may briefly hold a directory open after copying or scanning files.
+// Retry only transient sharing/permission failures; never delete the active runtime.
+function renameWithRetry(source, destination) {
+  const delays = [50, 100, 200, 400, 800];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(source, destination);
+      return;
+    } catch (error) {
+      if (process.platform !== 'win32' || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code) || attempt >= delays.length) {
+        throw error;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delays[attempt]);
+    }
+  }
+}
+
 function prepareWorkspace(userData, log = () => {}) {
   const workspace = path.join(userData, 'workspace');
   const legacy = path.join(userData, 'backend');
@@ -39,7 +56,7 @@ function prepareWorkspace(userData, log = () => {}) {
     if (!fs.existsSync(workspace)) {
       // The old release stored application code and user data together.
       // Move the complete directory so no user-owned files are discarded.
-      fs.renameSync(legacy, workspace);
+      renameWithRetry(legacy, workspace);
       log('Migrated legacy backend directory to persistent workspace');
     } else {
       // Recover a partial migration by copying only missing user data.
@@ -119,13 +136,13 @@ function installBackendRuntime({ userData, bundled, appVersion, log = () => {} }
     let previous = null;
     if (fs.existsSync(runtime)) {
       previous = path.join(userData, 'backend-runtime.previous-' + Date.now());
-      fs.renameSync(runtime, previous);
+      renameWithRetry(runtime, previous);
     }
     try {
-      fs.renameSync(stage, runtime);
+      renameWithRetry(stage, runtime);
     } catch (installError) {
       if (previous && fs.existsSync(previous) && !fs.existsSync(runtime)) {
-        fs.renameSync(previous, runtime);
+        renameWithRetry(previous, runtime);
       }
       throw installError;
     }

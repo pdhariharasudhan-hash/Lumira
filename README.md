@@ -329,3 +329,22 @@ The primary /command parser supports explicit feature discovery and lifecycle re
 - `activate image generation`, `disable image generation` — request a dependency-checked lifecycle change.
 
 Feature names are resolved case-insensitively; spaces, hyphens, and repeated whitespace are normalized to registry IDs. Selected aliases such as `voice capture` resolve to `voice_idea_capture`. Dependency failures are reported instead of being treated as success. The terminal feature remains blocked until genuine OS-level sandboxing is implemented and verified.
+
+
+## Optional Word, Excel and PowerPoint generation
+
+The Document Library workspace can generate bounded \`.docx\`, \`.xlsx\` and \`.pptx\` files and save them through Artifact Manager. The three office libraries are optional and loaded only when the matching format is requested; they are not included in the core dependency installation or loaded during backend startup.
+
+Install them into the same Python environment as Lumira:
+
+\`\`\`powershell
+.\\.venv\\Scripts\\python.exe -m pip install --no-cache-dir -r requirements-office-documents.txt
+\`\`\`
+
+Restart the backend after installation, open **Documents** in the desktop workspace, select Word, Excel or PowerPoint, enter the title and content, then choose **Create office document**. Download links appear only after the backend confirms that the generated file passed format validation and was stored in Artifact Manager.
+
+- **Word:** separate paragraphs with a blank line.
+- **Excel:** provide tab-separated cells, one worksheet named \`Sheet1\`; a cell beginning with \`=\` is treated as a formula request and accepted only for the bounded formula subset (\`SUM\`, \`AVERAGE\`, \`MIN\`, \`MAX\`, \`COUNT\`, \`COUNTA\`, or simple cell arithmetic).
+- **PowerPoint:** separate slides with a blank line; the first line of each block is the slide title and remaining lines become bullets.
+
+Input, row, slide, cell, archive-member and output sizes are bounded. Excel user text is stored as text rather than interpreted as a formula. These libraries are used through their public APIs; Lumira does not vendor their code. See \`docs/third_party_notices.md\`. If the optional dependencies are absent, Lumira returns an explicit unavailable response; it does not fabricate a document or a download link.

@@ -86,7 +86,23 @@ def _service(
     }
 
     worker = service.development_loop.worker
-    # Unit tests inject a fake command runner; production remains blocked without OS isolation.
+    # Unit tests inject a fake Sandbox provider. Production uses the real Windows Sandbox.
+    class TestSandboxProvider:
+        def status(self):
+            from types import SimpleNamespace
+            return SimpleNamespace(available=True, provider="test-sandbox", reason="verified")
+
+        def run(self, command, project_path, *, timeout):
+            return subprocess.run(
+                list(command),
+                cwd=project_path,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                shell=False,
+            )
+
+    worker.sandbox_provider = TestSandboxProvider()
     monkeypatch.setattr(worker, "_os_sandbox_is_verified", lambda: True)
     apply_worker_changes = worker.apply_changes
     generation_contexts: list[dict] = []
@@ -140,13 +156,14 @@ def test_validation_is_blocked_without_verified_os_sandbox(tmp_path: Path, monke
     def forbidden_run(*args, **kwargs):
         pytest.fail("project-controlled validation command must not run without OS isolation")
 
+    monkeypatch.setattr(worker, "_os_sandbox_is_verified", lambda: False)
     monkeypatch.setattr(subprocess, "run", forbidden_run)
 
     result = worker.run_validation(1)
 
     assert result.status == "blocked"
     assert result.return_code is None
-    assert "OS-level sandboxing is not implemented" in result.output
+    assert "Windows Sandbox provider is not ready" in result.output
 
 
 def test_autonomous_development_requires_code_permission_before_creating_workflow(
@@ -187,7 +204,7 @@ def test_authorized_autonomous_development_records_start_before_workflow_creatio
     assert permissions.status()["recent_events"][-1]["state"] == "started"
 
 
-def test_blocked_validation_stops_autonomous_loop_without_diagnosis_or_retry(
+def test_unavailable_sandbox_blocks_before_generation_or_repository_changes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -202,17 +219,12 @@ def test_blocked_validation_stops_autonomous_loop_without_diagnosis_or_retry(
 
     result = service.execute("Add a harmless operational test")
 
-    workflow = service.work_items.get_workflow(result["workflow_id"])
-    recovery = service.recovery.get_run(result["recovery_run_id"])
     assert result["success"] is False
     assert result["state"] == "blocked"
     assert result["code"] == "os_sandbox_unverified"
-    assert len(generation_contexts) == 1
-    assert workflow["status"] == "blocked"
-    assert workflow["tasks"][3]["status"] == "blocked"
-    assert all(task["status"] != "pending" for task in workflow["tasks"])
-    assert recovery["status"] == "blocked"
-    assert recovery["resume_allowed"] is False
+    assert generation_contexts == []
+    assert service.work_items.list_workflows() == []
+    assert not list(tmp_path.glob("generated_iteration_*.txt"))
 
 
 def test_write_file_limit_rejects_before_creating_extra_file(tmp_path: Path) -> None:
@@ -959,7 +971,12 @@ def test_change_applier_requires_exact_old_content_and_workspace_boundary(
 
 
 def test_worker_can_create_new_file_inside_workspace(tmp_path: Path) -> None:
-    worker = DevelopmentWorker(tmp_path)
+    class TestSandbox:
+        def status(self):
+            from types import SimpleNamespace
+            return SimpleNamespace(available=True, provider="test-sandbox", reason="verified")
+
+    worker = DevelopmentWorker(tmp_path, sandbox_provider=TestSandbox())
     worker.begin_iteration(1)
 
     result = worker.apply_changes(
@@ -1503,3 +1520,146 @@ def test_failure_persistence_transitions_pending_stage_before_failure(
     assert persisted["tasks"][0]["status"] == "failed"
     assert persisted["tasks"][1]["status"] == "blocked"
     assert persisted["tasks"][2]["status"] == "blocked"
+
+
+def _validation_command_service(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Service with fake sandbox/provider whose validation commands are recorded."""
+    work_items = WorkItemService(tmp_path / "work_items.json")
+    service = AutonomousDevelopmentService(
+        tmp_path,
+        workflow_engine=object(),
+        work_items=work_items,
+        recovery=RunRecoveryService(tmp_path / "workflow_runs.json"),
+    )
+    service.development_loop.inspect_and_plan = lambda goal: {
+        "success": True,
+        "plan": {"steps": ["inspect", "plan", "implement", "test", "verify"]},
+    }
+    worker = service.development_loop.worker
+
+    class TestSandboxProvider:
+        def status(self):
+            from types import SimpleNamespace
+            return SimpleNamespace(available=True, provider="test-sandbox", reason="verified")
+
+        def run(self, command, project_path, *, timeout):
+            return subprocess.CompletedProcess(list(command), 0, "ok", "")
+
+    worker.sandbox_provider = TestSandboxProvider()
+    monkeypatch.setattr(worker, "_os_sandbox_is_verified", lambda: True)
+
+    def generate(*, goal: str, iteration: int, context: dict) -> dict:
+        worker.begin_iteration(iteration)
+        return {
+            "success": True,
+            "changes": [
+                {
+                    "path": f"generated_{iteration}.txt",
+                    "old_content": None,
+                    "new_content": f"bounded fixture {iteration}\n",
+                    "reason": "Apply the bounded test fixture change.",
+                }
+            ],
+        }
+
+    worker.generate_changes = generate
+
+    seen: list[tuple[str, ...]] = []
+
+    def fake_validation(iteration, command=("python", "-m", "pytest", "-q")):
+        seen.append(tuple(command))
+        record = worker.begin_iteration(iteration)
+        record.command = list(command)
+        record.status = "completed"
+        record.return_code = 0
+        record.output = "ok"
+        return record
+
+    monkeypatch.setattr(worker, "run_validation", fake_validation)
+    return service, seen
+
+
+def test_execute_uses_task_declared_allowlisted_validation_command(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, seen = _validation_command_service(tmp_path, monkeypatch)
+    program = service.backlog.create_program(
+        "Validation command selection goal",
+        [
+            {
+                "objective": "Apply bounded fixture change",
+                "validation_commands": [["python", "-m", "compileall", "app"]],
+            }
+        ],
+        audit={},
+    )
+    task = service.backlog.next_ready_task(program["program_id"])
+    assert task is not None
+
+    result = service.execute(
+        task["objective"],
+        _backlog_program_id=program["program_id"],
+        _backlog_task=task,
+    )
+
+    assert result["success"] is True
+    assert seen
+    assert all(command == ("python", "-m", "compileall", "app") for command in seen)
+
+
+def test_execute_blocks_task_when_no_declared_command_is_allowlisted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, seen = _validation_command_service(tmp_path, monkeypatch)
+    program = service.backlog.create_program(
+        "Validation command rejection goal",
+        [
+            {
+                "objective": "Apply bounded fixture change",
+                "validation_commands": [["definitely", "not", "allowed"]],
+            }
+        ],
+        audit={},
+    )
+    task = service.backlog.next_ready_task(program["program_id"])
+    assert task is not None
+
+    result = service.execute(
+        task["objective"],
+        _backlog_program_id=program["program_id"],
+        _backlog_task=task,
+    )
+
+    assert result["success"] is False
+    assert result["state"] == "blocked"
+    assert result["code"] == "validation_command_not_allowed"
+    assert seen == []
+
+
+def test_validation_command_defaults_and_rejects_malformed_entries(
+    tmp_path: Path,
+) -> None:
+    service = AutonomousDevelopmentService(tmp_path)
+    default = ("python", "-m", "pytest", "-q")
+
+    assert service._validation_command(None) == default
+    assert service._validation_command({}) == default
+    assert service._validation_command({"validation_commands": "pytest"}) == default
+    assert service._validation_command({"validation_commands": []}) == default
+    assert service._validation_command(
+        {"validation_commands": [["npm", "test"], ["python", "-m", "pytest"]]}
+    ) == ("npm", "test")
+    assert service._validation_command(
+        {"validation_commands": [["not", "allowed"], ["also", "not"]]}
+    ) is None
+    assert service._validation_command(
+        {"validation_commands": [["python", "-m", "pytest", "--hax"]]}
+    ) is None
+    assert service._validation_command(
+        {"validation_commands": [42, ["npm", "test"]]}
+    ) == ("npm", "test")

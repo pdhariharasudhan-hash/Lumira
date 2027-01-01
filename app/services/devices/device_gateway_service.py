@@ -29,9 +29,11 @@ class DeviceGatewayService:
     MAX_MESSAGES = 200
     STORE_SCHEMA_VERSION = 1
 
-    def __init__(self, transport: DeviceTransport | None = None, path: str | Path = "memory/device_messages.json", *, provider_policy=None):
+    def __init__(self, transport: DeviceTransport | None = None, path: str | Path = "memory/device_messages.json", *, provider_policy=None, safety=None, audit=None):
         self.transport = ProviderRegistry.get("device_transport") if transport is None else transport
         self.provider_policy = provider_policy or ProviderAccessPolicyService()
+        self.safety = safety
+        self.audit = audit
         self.store = AtomicJsonStore(path)
         self.path = Path(path)
         if not self.path.exists():
@@ -128,13 +130,31 @@ class DeviceGatewayService:
             return {"success": False, "code": "invalid_payload", "message": "Command payload must contain valid JSON data."}
         if self.transport is None:
             return {"success": False, "code": "provider_unavailable", "message": "No device transport is configured; no command was sent."}
+        if self.safety is not None and self.safety.is_active():
+            return {"success": False, "code": "emergency_stop_active", "message": "Device emergency stop is engaged; no command was sent."}
         try:
             self.provider_policy.authorize(self.transport, "device command transport")
             result = self.transport.send_command(device_id, device_type, action.strip(), redact_sensitive_value(payload))
         except ProviderAccessDenied as error:
             return {"success": False, "code": error.code, "message": error.user_message}
         except Exception:
+            result = {"success": False, "code": "provider_error"}
+        if self.audit is not None:
+            try:
+                self.audit.record(
+                    device_id, device_type, action.strip(),
+                    result.get("command_id") if isinstance(result, dict) else None,
+                    isinstance(result, dict) and result.get("success") is True,
+                    getattr(self.transport, "provider_scope", "") or "",
+                )
+            except Exception:
+                pass  # audit failure must never mask the command result
+        if not isinstance(result, dict):
             return {"success": False, "code": "provider_error", "message": "The device transport failed; command delivery is unconfirmed."}
+        if not result.get("success"):
+            code = result.get("code")
+            message = result.get("message") or "The device transport did not confirm command delivery."
+            return {"success": False, "code": code if isinstance(code, str) else "command_unconfirmed", "message": message}
         if not isinstance(result, dict) or result.get("success") is not True:
             return {"success": False, "code": "command_unconfirmed", "message": "The device transport did not confirm command delivery."}
         command_id = result.get("command_id")

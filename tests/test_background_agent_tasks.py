@@ -8,6 +8,9 @@ class FakeExecutor:
     def execute(self, task, agent_name=None):
         self.calls.append((task, agent_name))
         return self.result
+    def execute_after_brain(self, task, brain_response, agent_name=None, autonomous=False):
+        self.calls.append((task, agent_name, brain_response, autonomous))
+        return self.result
 
 def test_background_agent_task_persists_queue_and_completion(tmp_path):
     executor = FakeExecutor()
@@ -51,6 +54,17 @@ def test_background_task_api_queues_and_persists_completion(tmp_path, monkeypatc
 
     executor = FakeExecutor()
     monkeypatch.setattr(route, "service", BackgroundAgentTaskService(tmp_path / "api_jobs.json", executor=executor))
+    brain_response = object()
+    brain_calls = []
+    monkeypatch.setattr(
+        route,
+        "run_through_main_brain",
+        lambda *args, **kwargs: brain_calls.append((args, kwargs)) or {
+            "authorized": True,
+            "brain_response": brain_response,
+            "brain": {},
+        },
+    )
     client = TestClient(app)
 
     response = client.post("/background-tasks", json={"task": "Plan a bounded project", "agent_name": "planner_agent"})
@@ -59,7 +73,8 @@ def test_background_task_api_queues_and_persists_completion(tmp_path, monkeypatc
     detail = client.get(f"/background-tasks/{task_id}")
     assert detail.status_code == 200
     assert detail.json()["task"]["status"] == "completed"
-    assert executor.calls == [("Plan a bounded project", "planner_agent")]
+    assert executor.calls == [("Plan a bounded project", "planner_agent", brain_response, False)]
+    assert len(brain_calls) == 1
 
 
 def test_background_task_api_rejects_unknown_agent(tmp_path, monkeypatch):

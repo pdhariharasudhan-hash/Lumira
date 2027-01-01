@@ -455,7 +455,21 @@ class DevelopmentAuditService:
     ) -> list[dict[str, Any]]:
         findings = []
         checked = 0
-        unsafe = []
+        unsafe_process = []
+        dynamic_code = []
+        unsafe_deserialization = []
+
+        def qualified_name(node, module_aliases, symbol_aliases):
+            if isinstance(node, ast.Name):
+                return symbol_aliases.get(
+                    node.id,
+                    module_aliases.get(node.id, node.id),
+                )
+            if isinstance(node, ast.Attribute):
+                parent = qualified_name(node.value, module_aliases, symbol_aliases)
+                return f"{parent}.{node.attr}" if parent else node.attr
+            return ""
+
         for path in files:
             normalized = path.replace("\\", "/")
             if not normalized.startswith(("app/", "core/", "lumira_desktop/src/")) or not normalized.endswith((".py", ".ts", ".tsx", ".js", ".jsx")):
@@ -473,40 +487,130 @@ class DevelopmentAuditService:
                 tree = ast.parse(source.removeprefix("\ufeff"), filename=path)
             except SyntaxError:
                 continue
+
+            module_aliases = {}
+            symbol_aliases = {}
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        bound_name = alias.asname or alias.name.split(".", 1)[0]
+                        module_aliases[bound_name] = alias.name if alias.asname else bound_name
+                elif isinstance(node, ast.ImportFrom) and node.module in {
+                    "builtins", "pickle", "marshal", "yaml",
+                }:
+                    for alias in node.names:
+                        symbol_aliases[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call):
                     continue
-                call_name = (
-                    node.func.attr
-                    if isinstance(node.func, ast.Attribute)
-                    else node.func.id
-                    if isinstance(node.func, ast.Name)
-                    else ""
-                )
+
+                call_path = qualified_name(node.func, module_aliases, symbol_aliases)
+                call_name = call_path.rsplit(".", 1)[-1]
+
                 if call_name in {"system", "popen"}:
-                    unsafe.append({"path": path, "line": getattr(node, "lineno", None), "pattern": f"{call_name}()"})
+                    unsafe_process.append({
+                        "path": path,
+                        "line": getattr(node, "lineno", None),
+                        "pattern": f"{call_path}()",
+                        "category": "unsafe_process_execution",
+                    })
                     continue
+
                 if call_name in {"run", "Popen", "call", "check_call", "check_output"} and any(
                     keyword.arg == "shell"
                     and isinstance(keyword.value, ast.Constant)
                     and keyword.value.value is True
                     for keyword in node.keywords
                 ):
-                    unsafe.append({"path": path, "line": getattr(node, "lineno", None), "pattern": "shell=True process call"})
-        for evidence in unsafe[: self.MAX_INTEGRATION_FINDINGS]:
-            path = evidence["path"]
-            findings.append({
-                "path": path,
-                "category": "unsafe_process_execution",
-                "priority": 100,
-                "objective": f"Remove or explicitly sandbox unsafe process execution in {path}",
-                "acceptance": "Validation uses shell=False and only the closed allowlisted commands; tests prove arbitrary commands are rejected.",
-                "evidence": evidence,
-            })
+                    unsafe_process.append({
+                        "path": path,
+                        "line": getattr(node, "lineno", None),
+                        "pattern": "shell=True process call",
+                        "category": "unsafe_process_execution",
+                    })
+                    continue
+
+                if call_path in {"eval", "exec", "builtins.eval", "builtins.exec"}:
+                    dynamic_code.append({
+                        "path": path,
+                        "line": getattr(node, "lineno", None),
+                        "pattern": f"{call_path}()",
+                        "category": "dynamic_code_execution",
+                    })
+                    continue
+
+                if call_path in {
+                    "pickle.load", "pickle.loads",
+                    "marshal.load", "marshal.loads",
+                }:
+                    unsafe_deserialization.append({
+                        "path": path,
+                        "line": getattr(node, "lineno", None),
+                        "pattern": f"{call_path}()",
+                        "category": "unsafe_deserialization",
+                    })
+                    continue
+
+                if call_path == "yaml.load":
+                    loader = next(
+                        (keyword.value for keyword in node.keywords if keyword.arg == "Loader"),
+                        None,
+                    )
+                    loader_name = qualified_name(loader, module_aliases, symbol_aliases) if loader is not None else ""
+                    if loader_name not in {"yaml.SafeLoader", "yaml.CSafeLoader"}:
+                        unsafe_deserialization.append({
+                            "path": path,
+                            "line": getattr(node, "lineno", None),
+                            "pattern": "yaml.load() without SafeLoader",
+                            "category": "unsafe_deserialization",
+                        })
+
+        evidence_groups = (
+            (
+                unsafe_process,
+                "unsafe_process_execution",
+                100,
+                "Remove or explicitly sandbox unsafe process execution",
+                "Use shell=False and a closed command allowlist; tests must reject arbitrary commands.",
+            ),
+            (
+                dynamic_code,
+                "dynamic_code_execution",
+                100,
+                "Remove or isolate dynamic code evaluation",
+                "Do not evaluate untrusted source; any required execution must be isolated by a verified OS sandbox and explicit policy.",
+            ),
+            (
+                unsafe_deserialization,
+                "unsafe_deserialization",
+                95,
+                "Replace unsafe deserialization with a safe format or loader",
+                "Use a safe serialization format or a reviewed safe loader; untrusted pickle/marshal payloads must never be loaded.",
+            ),
+        )
+        for evidence_items, category, priority, objective, acceptance in evidence_groups:
+            for evidence in evidence_items[: self.MAX_INTEGRATION_FINDINGS - len(findings)]:
+                path = evidence["path"]
+                findings.append({
+                    "path": path,
+                    "category": category,
+                    "priority": priority,
+                    "objective": f"{objective} in {path}",
+                    "acceptance": acceptance,
+                    "evidence": evidence,
+                })
+
         checks["security_shell_scan"] = {
             "status": "completed",
             "source_files_checked": checked,
-            "unsafe_process_calls": unsafe,
+            "unsafe_process_calls": unsafe_process,
+        }
+        checks["security_risk_scan"] = {
+            "status": "completed",
+            "dynamic_code_calls": dynamic_code,
+            "unsafe_deserialization_calls": unsafe_deserialization,
+            "finding_count": len(dynamic_code) + len(unsafe_deserialization),
         }
         return findings
 

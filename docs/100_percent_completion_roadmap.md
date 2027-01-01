@@ -1,7 +1,7 @@
 # Lumira 100% Completion Roadmap
 
 **Status:** Active engineering plan; not a completion claim
-**Baseline:** Current local checkout on `main`, with pre-existing uncommitted changes
+**Baseline note (2026-12-18):** Live Windows checkout is on `codex/w02-mediator-next` at `2e13768` with pre-existing user/runtime changes. Preserve those changes. The 14 weighted V1.0 contract is tracked in the repository-root `LUMIRA_FEATURE_MATRIX.md`; the historical 28-feature registry below remains a separate inventory.
 **Rule:** Preserve all existing source edits, user data, memory, artifacts, and configuration. Never commit runtime state files.
 
 ## 1. Definition of 100% complete

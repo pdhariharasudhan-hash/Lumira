@@ -1,0 +1,20 @@
+import {cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {afterEach,expect,it,vi} from "vitest";
+import {api} from "../api/client";
+import {V9CheckSuitePanel} from "../components/Common/V9CheckSuitePanel";
+vi.mock("../api/client",()=>({api:{v9Assurance:vi.fn()}}));
+afterEach(()=>{cleanup();vi.resetAllMocks();vi.restoreAllMocks();});
+it("shows actual results and does not start a second check after stop",async()=>{
+ let resolve!:(value:Record<string,unknown>)=>void;
+ const promise=new Promise<Record<string,unknown>>(r=>{resolve=r;});
+ vi.spyOn(window,"confirm").mockReturnValue(true);
+ vi.mocked(api.v9Assurance).mockResolvedValueOnce({checks:[{id:"memory",title:"Memory",kind:"integration"},{id:"study",title:"Study",kind:"integration"}]}).mockReturnValueOnce(promise);
+ render(<V9CheckSuitePanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Load fixed test plan"}));await screen.findByText("Memory: pending");
+ fireEvent.click(screen.getByRole("button",{name:"Run reviewed test plan"}));await screen.findByText("Memory: running");
+ fireEvent.click(screen.getByRole("button",{name:"Stop after current check"}));
+ resolve({id:"memory",status:"passed",cases:[{name:"Persistence",passed:true}]});
+ expect(await screen.findByText("Memory: passed")).toBeTruthy();
+ expect(screen.getByText("Study: pending")).toBeTruthy();
+ expect(api.v9Assurance).toHaveBeenCalledTimes(2);
+});

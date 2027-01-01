@@ -16,6 +16,17 @@ class DeviceEcosystemService:
         devices = self.registry.list_devices(limit=200)
         profiles = self.profiles.list()
         profile_index = {item.get("profile_id"): item for item in profiles}
+        transport = ProviderRegistry.get("device_transport")
+        simulated_ids = set()
+        if getattr(transport, "SIMULATED", False) is True and callable(getattr(transport, "list_devices", None)):
+            try:
+                simulated_ids = {
+                    str(record.get("device_id"))
+                    for record in transport.list_devices()
+                    if isinstance(record, dict) and record.get("device_id")
+                }
+            except Exception:
+                simulated_ids = set()
         items, connections, types = [], {}, {}
         for device in devices:
             device_type = device.get("device_type", "unknown")
@@ -27,6 +38,7 @@ class DeviceEcosystemService:
             except Exception:
                 fresh = False
             items.append({**device, "heartbeat_fresh": fresh,
+                          "simulated": device.get("device_id") in simulated_ids,
                           "effective_status": "online" if fresh else "offline_or_stale",
                           "profile": profile_index.get(device.get("device_id"))})
         return {"success": True, "devices": items, "profiles": profiles,
@@ -34,7 +46,8 @@ class DeviceEcosystemService:
                             "fresh_devices": sum(1 for x in items if x["heartbeat_fresh"]),
                             "stale_or_offline": sum(1 for x in items if not x["heartbeat_fresh"]),
                             "by_type": types, "by_connection": connections},
-                "transport": {"configured": ProviderRegistry.get("device_transport") is not None,
+                "transport": {"configured": transport is not None,
+                              "simulated": getattr(transport, "SIMULATED", False) is True,
                               "note": "A configured adapter is required for physical discovery and command delivery."},
                 "scope": "Inventory is based on explicitly registered devices and profiles; no nearby-device scan is performed."}
 

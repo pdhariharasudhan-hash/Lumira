@@ -1,6 +1,6 @@
 # Lumira — 28-Feature Completion Matrix
 
-**Purpose:** authoritative completion inventory for the 28 catalog entries. The latest consolidated GitHub verification workflow passed backend and desktop checks on the current audited baseline. This matrix does not treat automated tests as proof that external providers, microphones, hardware, or deployment-only capabilities work in every environment; those operational gates remain explicit below.
+**Purpose:** authoritative legacy inventory for the 28 catalog entries. The separate weighted V1.0 requirements and scoring contract now live in the repository-root `LUMIRA_FEATURE_MATRIX.md`; do not transfer a percentage between these inventories. This matrix does not treat automated tests as proof that external providers, microphones, hardware, or deployment-only capabilities work in every environment; those operational gates remain explicit below.
 
 | # | Feature | Implementation surface found | Current state / remaining gate |
 |---:|---|---|---|
@@ -26,7 +26,7 @@
 | 20 | `research` | Research capability and Tavily provider | Provider-dependent; activation reports missing provider instead of implying live research is ready. |
 | 21 | `device_management` | Device gateway and `/devices` | Device registry/status path exists; actual hardware integrations require device-specific verification. |
 | 22 | `mode_management` | Mode registry/detection and `/modes` | Mode discovery and session-persisted selection exist; mixed-language semantic detection remains limited. |
-| 23 | `terminal` | Project terminal route/service | Intentionally blocked. A Boolean/environment flag cannot enable it; genuine verified OS-level isolation is still missing. |
+| 23 | `terminal` | Project terminal route/service | IN PROGRESS. Windows Sandbox now has explicit opt-in backend wiring, checked readiness, Main Brain and trust gates, feature activation checks, and desktop controls; default remains disabled. Mocked integration tests pass. Real production-route guest execution, packaged installation, and end-to-end isolation acceptance remain unverified. |
 | 24 | `project_preview` | `ProjectPreviewService` and `/projects/{project}/{version}/preview` (GET/POST), `/projects/{project}/{version}/preview/stop` (POST) | Safe loopback-only preview registration and stop/get persistence exist; this registers a URL but does not launch a preview process. Runtime/browser coverage remains.
 | 25 | `notepad` | Persistent Notepad service and `/notepad` | Atomic JSON persistence and CRUD exist; runtime tests remain unrun. |
 | 26 | `capability_system` | Capability router and command integration | Broad capability routing exists; keep changes scoped because the router is large and highly coupled. |

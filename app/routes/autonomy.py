@@ -33,3 +33,11 @@ def update_autonomy_permission(operation: str, request: PermissionUpdate):
         return service.set_permission(operation, request.enabled, request.reason)
     except (ValueError, PersistenceIntegrityError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/permissions/revoke-all")
+def revoke_all_permissions():
+    try:
+        return service.revoke_all()
+    except (PersistenceIntegrityError, OSError):
+        raise HTTPException(503, "Permission state unavailable; revocation not confirmed")

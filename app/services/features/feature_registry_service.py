@@ -227,6 +227,18 @@ class FeatureRegistryService:
         feature = self.get_feature(feature_name)
         return list(feature.get("dependencies", [])) if feature else []
 
+    @staticmethod
+    def _terminal_activation_blockers() -> list[str]:
+        """Feature activation must agree with the live sandbox execution gate."""
+        try:
+            from app.services.workspace.terminal_runtime import create_project_terminal_service
+
+            if create_project_terminal_service().execution_readiness()["execution_enabled"] is True:
+                return []
+        except Exception:
+            pass
+        return ["verified OS-level sandbox is not currently available; terminal activation is blocked"]
+
     def can_enable(self, feature_name: str) -> tuple[bool, list[str]]:
         name = self._normalize_name(feature_name)
         if not name:
@@ -236,9 +248,9 @@ class FeatureRegistryService:
         if not feature:
             return False, [f"unknown feature: {name}"]
         if name == "terminal":
-            return False, [
-                "verified OS-level sandbox is not currently available; terminal activation is blocked"
-            ]
+            terminal_blockers = self._terminal_activation_blockers()
+            if terminal_blockers:
+                return False, terminal_blockers
 
         # Use one persisted snapshot so concurrent registry updates cannot make
         # a single readiness decision combine multiple inconsistent states.
@@ -253,10 +265,10 @@ class FeatureRegistryService:
             # The terminal safety gate must also apply when terminal appears
             # transitively in another feature's dependency graph.
             if feature_id == "terminal":
-                blockers.append(
-                    "verified OS-level sandbox is not implemented; terminal activation is blocked"
-                )
-                return
+                terminal_blockers = self._terminal_activation_blockers()
+                if terminal_blockers:
+                    blockers.extend(terminal_blockers)
+                    return
             if feature_id in visited:
                 return
             visited.add(feature_id)
@@ -317,8 +329,10 @@ class FeatureRegistryService:
         blockers = []
         for name in ordered:
             if name == "terminal":
-                blockers.append("verified OS-level sandbox is not currently available; terminal activation is blocked")
-                continue
+                terminal_blockers = self._terminal_activation_blockers()
+                if terminal_blockers:
+                    blockers.extend(terminal_blockers)
+                    continue
             item = registry.get(name)
             if item is None:
                 blockers.append(f"unknown feature: {name}")
@@ -361,8 +375,10 @@ class FeatureRegistryService:
 
         for name in ordered:
             if name == "terminal":
-                blockers.append("verified OS-level sandbox is not currently available; terminal activation is blocked")
-                continue
+                terminal_blockers = self._terminal_activation_blockers()
+                if terminal_blockers:
+                    blockers.extend(terminal_blockers)
+                    continue
             item = registry.get(name)
             if item is None:
                 blockers.append(f"unknown feature: {name}")

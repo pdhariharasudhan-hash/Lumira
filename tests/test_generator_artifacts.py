@@ -47,6 +47,8 @@ def test_report_generator_persists_searchable_outline_and_video_is_truthfully_un
 
     report = client.post("/command", json={"input": "Write a report about PCB manufacturing"})
     assert report.status_code == 200
+    brain = report.json().get("brain", {})
+    assert "result" in report.json(), (brain.get("error"), brain.get("state", {}).get("verification_result"), brain.get("state", {}).get("current_stage"))
     report_result = report.json()["result"]
     assert report_result["success"] is True
     assert report_result["document"]["status"] == "outline_only"
@@ -163,3 +165,40 @@ def test_legacy_image_generation_never_saves_a_json_spec_as_an_image(tmp_path, m
     assert result["artifact"]["type"] == "images"
     assert result["artifact"]["file"].endswith(".png")
     assert open(result["artifact"]["file"], "rb").read() == png
+
+
+def test_document_and_video_planning_do_not_require_a_software_stack():
+    from app.services.brain.brain_state import BrainState
+    from app.services.constraints.constraint_module import ConstraintModule
+    from app.services.decision.decision_models import DecisionState
+    from app.services.planner.planner_module import PlannerModule
+    for request, expected_step in (
+        ("Write a report about PCB manufacturing", "generate_document_outline"),
+        ("Generate a video about Saturn", "authorize_provider"),
+    ):
+        state = BrainState(user_input=request)
+        state = ConstraintModule().execute(state)
+        assert state.constraints.missing_information == []
+        state.decision = DecisionState(next_action="Proceed to planning.", selected_option="Generate artifact")
+        state = PlannerModule().execute(state)
+        assert expected_step in state.planner.execution_steps
+        assert not state.planner.blocked_tasks
+
+
+def test_content_plan_never_overrides_missing_information_decision():
+    from app.services.brain.brain_state import BrainState
+    from app.services.decision.decision_models import DecisionState
+    from app.services.planner.planner_module import PlannerModule
+    state = BrainState(user_input="Write a report about Saturn")
+    state.decision = DecisionState(next_action="Collect missing information.")
+    state = PlannerModule().execute(state)
+    assert state.planner.blocked_tasks
+    assert state.planner.execution_steps == ["collect_missing_information"]
+
+
+def test_software_build_preserves_stack_requirement():
+    from app.services.brain.brain_state import BrainState
+    from app.services.constraints.constraint_module import ConstraintModule
+    state = ConstraintModule().execute(BrainState(user_input="Build an expense API"))
+    assert "Programming language not specified." in state.constraints.missing_information
+    assert "Framework not specified." in state.constraints.missing_information

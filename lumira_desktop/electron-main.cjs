@@ -5,6 +5,8 @@ const path = require('path');
 const fs = require('fs');
 const { installBackendRuntime, prepareWorkspace } = require('./backend-runtime.cjs');
 const { createApiProxyHandler } = require('./electron-api-proxy.cjs');
+const { shutdownOllama } = require('./ollama-runtime.cjs');
+const { createOllamaManager } = require('./ollama-manager.cjs');
 
 const API_PORT = Number(process.env.LUMIRA_API_PORT || 8000);
 const APP_PORT = Number(process.env.LUMIRA_APP_PORT || 5000);
@@ -15,6 +17,9 @@ let server = null;
 let shuttingDown = false;
 let backendRecoveryTimer = null;
 let backendRecoveryAttempts = 0;
+let shutdownPromise = null;
+let allowQuitAfterShutdown = false;
+let ollamaManager = null;
 
 const isPackaged = app.isPackaged;
 const logDir = app.getPath('userData');
@@ -133,6 +138,9 @@ async function ensureBackend() {
     backendEnv.LUMIRA_LOCAL_TRANSCRIPTION_ENABLED ||= 'true';
     backendEnv.LUMIRA_LOCAL_TRANSCRIPTION_MODEL ||= 'base';
     backendEnv.LUMIRA_LOCAL_TRANSCRIPTION_COMPUTE_TYPE ||= 'int8';
+    // Virtual device simulator: exercises the full device pipeline without
+    // hardware. Clearly labelled "simulated"; opt out with =0.
+    backendEnv.LUMIRA_DEVICE_SIMULATION_ENABLED ||= 'true';
   }
 
   log('Starting backend code from ' + root + ' with persistent workspace ' + workspace);
@@ -175,6 +183,68 @@ function scheduleBackendRecovery() {
   }, delay);
 }
 
+function getOllamaManager() {
+  if (!ollamaManager) {
+    ollamaManager = createOllamaManager({
+      statePath: path.join(logDir, 'ollama-manager.json'),
+      log: message => log(message),
+    });
+  }
+  return ollamaManager;
+}
+
+function sendJson(res, status, body) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(payload);
+}
+
+function readRequestBody(req, limit = 65536) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', chunk => {
+      body += chunk;
+      if (body.length > limit) { reject(new Error('Request body too large')); req.destroy(); }
+    });
+    req.on('end', () => {
+      if (!body) { resolve({}); return; }
+      try { resolve(JSON.parse(body)); } catch { reject(new Error('Invalid JSON body')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function handleOllamaApi(req, res, url) {
+  const manager = getOllamaManager();
+  const route = url.pathname;
+  try {
+    if (req.method === 'GET' && route === '/local-ollama/status') {
+      return sendJson(res, 200, await manager.refresh());
+    }
+    if (req.method === 'POST') {
+      const body = await readRequestBody(req);
+      if (route === '/local-ollama/mode') {
+        return sendJson(res, 200, await manager.setMode(String(body.mode || '')));
+      }
+      if (route === '/local-ollama/start') {
+        return sendJson(res, 200, await manager.start());
+      }
+      if (route === '/local-ollama/stop') {
+        return sendJson(res, 200, await manager.stop({ confirmed: body.confirmed === true }));
+      }
+      if (route === '/local-ollama/restart') {
+        return sendJson(res, 200, await manager.restart({ confirmed: body.confirmed === true }));
+      }
+      if (route === '/local-ollama/retry') {
+        return sendJson(res, 200, await manager.start());
+      }
+    }
+    return sendJson(res, 404, { success: false, code: 'not_found' });
+  } catch (error) {
+    return sendJson(res, 500, { success: false, code: 'manager_error', detail: String((error && error.message) || error) });
+  }
+}
+
 function mime(file) {
   const ext = path.extname(file).toLowerCase();
   return ({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.ico':'image/x-icon','.woff2':'font/woff2'})[ext] || 'application/octet-stream';
@@ -186,6 +256,25 @@ function startServer() {
 
   server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
+    if (url.pathname.startsWith('/local-ollama/')) {
+      handleOllamaApi(req, res, url).catch(error => {
+        log('Ollama manager request failed: ' + (error && error.message ? error.message : String(error)));
+        if (!res.headersSent) sendJson(res, 500, { success: false, code: 'manager_error' });
+        else res.end();
+      });
+      return;
+    }
+    if (url.pathname === '/local-build-info' && (req.method || 'GET') === 'GET') {
+      let info = {};
+      try { info = JSON.parse(fs.readFileSync(path.join(uiRoot, 'build-info.json'), 'utf8')); } catch {}
+      sendJson(res, 200, {
+        ...info,
+        appVersion: app.getVersion(),
+        packaged: isPackaged,
+        installPath: isPackaged ? path.dirname(process.execPath) : __dirname,
+      });
+      return;
+    }
     if (proxyApiRequest(req, res)) return;
 
     let requested = '/index.html';
@@ -226,8 +315,14 @@ async function launch() {
   const splash = createSplash();
   let win = null;
   try {
+    const ollama = await getOllamaManager().autoEnsure();
+    log('Local Ollama startup: ' + ollama.state);
     await ensureBackend();
     await startServer();
+    getOllamaManager().startMonitor();
+    if (['not_installed', 'model_missing', 'launch_failed', 'startup_timeout'].includes(ollama.state)) {
+      log('Local chat may be unavailable; Ollama readiness not confirmed.');
+    }
 
     win = new BrowserWindow({
       width: 1440, height: 900, minWidth: 1000, minHeight: 700,
@@ -249,16 +344,76 @@ async function launch() {
 }
 
 function stop(child) {
-  if (!child || child.killed) return;
-  if (process.platform === 'win32') execFile('taskkill', ['/pid', String(child.pid), '/t', '/f'], () => {});
-  else child.kill('SIGTERM');
+  if (!child || child.exitCode != null || child.signalCode != null) return Promise.resolve(true);
+  return new Promise(resolve => {
+    let settled = false;
+    let timer;
+    const finish = stopped => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.removeListener('exit', onExit);
+      resolve(stopped);
+    };
+    const onExit = () => finish(true);
+    child.once('exit', onExit);
+    timer = setTimeout(() => finish(child.exitCode != null || child.signalCode != null), 5000);
+
+    if (process.platform === 'win32' && Number.isInteger(child.pid) && child.pid > 0) {
+      execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 4000 }, error => {
+        if (error && child.exitCode == null && child.signalCode == null) {
+          try { child.kill(); } catch {}
+        }
+      });
+    } else {
+      try { child.kill('SIGTERM'); } catch { finish(false); }
+    }
+  });
+}
+
+async function closeOwnedServices() {
+  shuttingDown = true;
+  if (backendRecoveryTimer) {
+    clearTimeout(backendRecoveryTimer);
+    backendRecoveryTimer = null;
+  }
+
+  if (server) {
+    const activeServer = server;
+    server = null;
+    await Promise.race([
+      new Promise(resolve => activeServer.close(() => resolve())),
+      new Promise(resolve => setTimeout(resolve, 1500)),
+    ]);
+  }
+
+  if (ownsBackend) {
+    const stopped = await stop(backend);
+    log('Lumira-owned backend shutdown: ' + (stopped ? 'stopped' : 'timeout'));
+    backend = null;
+    ownsBackend = false;
+  }
+
+  // Stop only an Ollama process started by this Lumira instance.
+  // A server already running before launch may belong to another app/session.
+  if (ollamaManager) ollamaManager.dispose();
+  const provider = await shutdownOllama({ log });
+  log('Local Ollama shutdown: ' + provider.state);
 }
 
 app.whenReady().then(launch);
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => {
-  shuttingDown = true;
-  if (backendRecoveryTimer) clearTimeout(backendRecoveryTimer);
-  if (server) server.close();
-  if (ownsBackend) stop(backend);
+app.on('before-quit', event => {
+  if (allowQuitAfterShutdown) return;
+  event.preventDefault();
+  if (shutdownPromise) return;
+
+  shutdownPromise = closeOwnedServices()
+    .catch(error => {
+      log('Shutdown cleanup failed: ' + (error && error.message ? error.message : String(error)));
+    })
+    .finally(() => {
+      allowQuitAfterShutdown = true;
+      app.quit();
+    });
 });

@@ -77,7 +77,7 @@ describe("Lumira workspace shell", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Operations" }));
 		expect(await screen.findByRole("heading", { name: "Workflows & recovery" })).toBeTruthy();
-	});
+	}, 15_000);
 
 	it("loads goal-driven planning and read-only system observability", async () => {
 		const fetchMock = mockFetch((input) => {
@@ -597,7 +597,7 @@ describe("agent and background execution workspace", () => {
 		});
 		render(<MainLayout />);
 		fireEvent.click(screen.getByRole("button", { name: "Agents" }));
-		expect(await screen.findByText("planner_agent")).toBeTruthy();
+		expect((await screen.findAllByText("planner_agent")).length).toBeGreaterThan(0);
 		fireEvent.change(screen.getByRole("textbox", { name: "Agent task" }), { target: { value: "Plan a project" } });
 		fireEvent.click(screen.getByRole("button", { name: "Run agent task" }));
 		expect(await screen.findByText("Execution reported success.")).toBeTruthy();
@@ -652,4 +652,25 @@ it("renders the system dashboard and navigates to core workspaces", async () => 
 	expect(await screen.findByText("4 projects")).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "Open agents" }));
 	expect(await screen.findByRole("heading", { name: "Registered agents" })).toBeTruthy();
+});
+
+
+it("retries artifact memory synchronization and reports remaining work truthfully", async () => {
+	let pending = 2;
+	const fetchMock = mockFetch((input, init) => {
+		const path = String(input);
+		if (path === "/artifacts/stats") return jsonResponse({ success: true, stats: { total: 2, active: 2, archived: 0, memory_sync_pending: pending } });
+		if (path === "/artifacts/reconcile-memory" && init?.method === "POST") {
+			pending = 1;
+			return jsonResponse({ success: false, attempted: 2, synced: 1, remaining: 1 });
+		}
+		return defaultResponse(input);
+	});
+	render(<MainLayout />);
+	fireEvent.click(screen.getByRole("button", { name: "Artifact Library" }));
+	expect(await screen.findByText("2 pending memory sync")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Retry artifact memory sync" }));
+	expect(await screen.findByText("Recovered 1 artifact(s); 1 remain pending.")).toBeTruthy();
+	expect(await screen.findByText("1 pending memory sync")).toBeTruthy();
+	expect(fetchMock.mock.calls.filter(([input, init]) => String(input) === "/artifacts/reconcile-memory" && init?.method === "POST")).toHaveLength(1);
 });

@@ -233,6 +233,14 @@ def test_builder_mode_project_and_followups_keep_context(tmp_path, monkeypatch):
 
 def test_voice_upload_persists_audio_and_reports_missing_provider(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "app.routes.voice_capture.run_through_main_brain",
+        lambda *args, **kwargs: {
+            "authorized": True,
+            "brain_response": None,
+            "brain": {"state": {}, "trace": []},
+        },
+    )
     client = TestClient(app)
 
     uploaded = client.post(
@@ -257,6 +265,21 @@ def test_voice_upload_persists_audio_and_reports_missing_provider(tmp_path, monk
     )
     assert transcript.status_code == 501
     assert transcript.json()["detail"]["code"] == "provider_unavailable"
+
+
+def test_invalid_voice_upload_is_rejected_before_main_brain(monkeypatch):
+    def unexpected_brain_call(*args, **kwargs):
+        raise AssertionError("invalid upload must be rejected before Main Brain")
+
+    monkeypatch.setattr(
+        "app.routes.voice_capture.run_through_main_brain",
+        unexpected_brain_call,
+    )
+    response = TestClient(app).post(
+        "/voice/upload",
+        files={"audio": ("unsupported.exe", b"not audio", "application/octet-stream")},
+    )
+    assert response.status_code == 400
 
 
 def test_unified_search_finds_records_in_all_supported_sources(tmp_path, monkeypatch):

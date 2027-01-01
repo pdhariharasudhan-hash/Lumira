@@ -344,7 +344,7 @@ def test_terminal_sandbox_gate_applies_to_transitive_dependencies(tmp_path):
     allowed, blockers = registry.can_enable("terminal_dependent")
 
     assert allowed is False
-    assert any("verified OS-level sandbox is not implemented" in blocker for blocker in blockers)
+    assert any("verified OS-level sandbox is not currently available" in blocker for blocker in blockers)
 
 
 def test_image_understanding_readiness_mentions_local_and_remote_provider_options(monkeypatch, tmp_path):

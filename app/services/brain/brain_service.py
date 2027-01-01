@@ -74,7 +74,10 @@ from app.services.objective.objective_models import ObjectiveState
 from app.services.history.event_logger_service import EventLoggerService
 from app.services.language.intent_classifier_service import IntentClassifierService
 from app.services.resources.resource_budget_service import ResourceBudgetService
-from app.services.brain.execution_control import BrainExecutionControlRegistry
+from app.services.brain.execution_control import (
+    BrainExecutionControlRegistry,
+    BrainExecutionInterrupted,
+)
 from app.services.system.core_event_log_service import CoreEventLogService
 from app.services.notifications.notification_service import NotificationService
 from app.services.brain.brain_execution_coordinator import BrainExecutionCoordinator
@@ -497,51 +500,46 @@ class BrainService:
         # Brain Pipeline
         # ----------------------------------
 
-        trace = []
         control = BrainExecutionControlRegistry.register(
             execution_id=state.execution_context.execution_id,
             session_id=session["session_id"],
         )
 
         try:
-
-            result = (
-                self.pipeline.execute_with_trace(
-                    state,
-                    control=control,
-                )
+            return self._execute_registered(state, session, control)
+        finally:
+            BrainExecutionControlRegistry.release(
+                state.execution_context.execution_id
             )
 
-            final_state = result["state"]
-
+    def _execute_registered(self, state, session: dict, control) -> BrainResponse:
+        trace = []
+        try:
+            result = self.pipeline.execute_with_trace(state, control=control)
+            state = result["state"]
+            final_state = state
             trace = result["trace"]
-
-        except Exception as exc:
-
-            BrainExecutionControlRegistry.release(state.execution_context.execution_id)
-            error = redact_sensitive_text(f"{type(exc).__name__}: {exc}")
+            control.check()
+        except BrainExecutionInterrupted as interrupted:
+            state.status = interrupted.status
+            state.current_stage = ""
+            error = redact_sensitive_text(str(interrupted))
             trace = redact_sensitive_value(trace)
-
-            self._record_pipeline(
-                state=state,
-                success=False,
-                trace=trace,
-                error=error,
-            )
-
+            self._record_pipeline(state=state, success=False, trace=trace, error=error)
             self._persist_run(state, session, success=False, error=error)
             self._publish_execution_outcome(state, session, success=False)
-
-            return BrainResponse(
-                success=False,
-                state=state,
-                trace=trace,
-                error=error,
-            )
+            return BrainResponse(success=False, state=state, trace=trace, error=error)
+        except Exception as exc:
+            state.status = "failed"
+            state.current_stage = ""
+            error = redact_sensitive_text(f"{type(exc).__name__}: {exc}")
+            trace = redact_sensitive_value(trace)
+            self._record_pipeline(state=state, success=False, trace=trace, error=error)
+            self._persist_run(state, session, success=False, error=error)
+            self._publish_execution_outcome(state, session, success=False)
+            return BrainResponse(success=False, state=state, trace=trace, error=error)
 
         # A verification rejection or interrupted/failed run is terminal.
-        BrainExecutionControlRegistry.release(state.execution_context.execution_id)
-
         if final_state.status in {"cancelled", "timed_out", "failed"}:
             status_errors = {
                 "cancelled": "Brain execution was cancelled",
@@ -549,133 +547,68 @@ class BrainService:
                 "failed": "Brain execution failed before completion",
             }
             error = redact_sensitive_text(status_errors[final_state.status])
-            self._record_pipeline(
-                state=final_state,
-                success=False,
-                trace=trace,
-                error=error,
-            )
+            self._record_pipeline(state=final_state, success=False, trace=trace, error=error)
             self._persist_run(final_state, session, success=False, error=error)
             self._publish_execution_outcome(final_state, session, success=False)
-            return BrainResponse(
-                success=False,
-                state=final_state,
-                trace=trace,
-                error=error,
-            )
+            return BrainResponse(success=False, state=final_state, trace=trace, error=error)
 
         if final_state.status == "rejected":
             error = redact_sensitive_text("Verification rejected execution")
-            self._record_pipeline(
-                state=final_state,
-                success=False,
-                trace=trace,
-                error=error,
-            )
+            self._record_pipeline(state=final_state, success=False, trace=trace, error=error)
             self._persist_run(final_state, session, success=False, error=error)
             self._publish_execution_outcome(final_state, session, success=False)
-            return BrainResponse(
-                success=False,
-                state=final_state,
-                trace=trace,
-                error=error,
-            )
+            return BrainResponse(success=False, state=final_state, trace=trace, error=error)
 
-        # ----------------------------------
-        # Final validation
-        # ----------------------------------
-
-        final_validation = (
-            self.validator.validate_state(
-                final_state
-            )
-        )
-
+        final_validation = self.validator.validate_state(final_state)
         if not final_validation["valid"]:
-
             error = redact_sensitive_text(str(final_validation))
-
-            self._record_pipeline(
-                state=final_state,
-                success=False,
-                trace=trace,
-                error=error,
-            )
-
+            self._record_pipeline(state=final_state, success=False, trace=trace, error=error)
             self._persist_run(final_state, session, success=False, error=error)
             self._publish_execution_outcome(final_state, session, success=False)
+            return BrainResponse(success=False, state=final_state, trace=trace, error=error)
 
-            return BrainResponse(
-                success=False,
-                state=final_state,
-                trace=trace,
-                error=error,
-            )
-
-        requested_capability = final_state.execution_context.metadata.get(
-            "execute_capability"
-        )
+        requested_capability = final_state.execution_context.metadata.get("execute_capability")
         if requested_capability is not None:
-            execution_result = self.execution_coordinator.execute(
-                capability=requested_capability,
-                payload=final_state.execution_context.metadata.get(
-                    "capability_payload", {}
-                ),
-                ready_for_execution=final_state.verification_result.get(
-                    "ready_for_execution", False
-                ),
-                autonomous=final_state.execution_context.metadata.get(
-                    "autonomous", False
-                ),
-                instruction=final_state.user_input,
-            )
+            try:
+                execution_result = self.execution_coordinator.execute(
+                    capability=requested_capability,
+                    payload=final_state.execution_context.metadata.get("capability_payload", {}),
+                    ready_for_execution=final_state.verification_result.get(
+                        "ready_for_execution", False
+                    ),
+                    autonomous=final_state.execution_context.metadata.get("autonomous", False),
+                    instruction=final_state.user_input,
+                )
+            except Exception as exc:
+                execution_result = {
+                    "success": False,
+                    "status": "failed",
+                    "code": "capability_execution_failed",
+                    "error_type": type(exc).__name__,
+                }
             final_state.selected_capability = (
-                requested_capability
-                if isinstance(requested_capability, str)
-                else ""
+                requested_capability if isinstance(requested_capability, str) else ""
             )
             final_state.execution_result = execution_result
-            if execution_result.get("success") is not True:
+            if not isinstance(execution_result, dict) or execution_result.get("success") is not True:
                 final_state.status = "failed"
+                final_state.current_stage = ""
                 error = redact_sensitive_text(
                     execution_result.get("message")
                     or execution_result.get("code")
                     or "Requested capability execution failed"
+                    if isinstance(execution_result, dict)
+                    else "Requested capability execution returned an invalid result"
                 )
-                self._record_pipeline(
-                    state=final_state,
-                    success=False,
-                    trace=trace,
-                    error=error,
-                )
+                self._record_pipeline(state=final_state, success=False, trace=trace, error=error)
                 self._persist_run(final_state, session, success=False, error=error)
                 self._publish_execution_outcome(final_state, session, success=False)
-                return BrainResponse(
-                    success=False,
-                    state=final_state,
-                    trace=trace,
-                    error=error,
-                )
+                return BrainResponse(success=False, state=final_state, trace=trace, error=error)
 
-        # ----------------------------------
-        # Successful pipeline history
-        # ----------------------------------
-
-        self._record_pipeline(
-            state=final_state,
-            success=True,
-            trace=trace,
-            error=None,
-        )
-
+        self._record_pipeline(state=final_state, success=True, trace=trace, error=None)
         self._persist_run(final_state, session, success=True)
         self._publish_execution_outcome(final_state, session, success=True)
-
-        return BrainResponse(
-            success=True,
-            state=final_state,
-            trace=trace,
-        )
+        return BrainResponse(success=True, state=final_state, trace=trace)
 
     def _publish_execution_outcome(self, state, session: dict, success: bool) -> None:
         """Publish a compact execution outcome when event integrations are available."""

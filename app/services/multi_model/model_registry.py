@@ -19,8 +19,20 @@ class MultiModelRegistry:
     _lock = RLock()
     @classmethod
     def register(cls, profile: ModelProfile, provider: MultiModelProvider) -> None:
-        if not profile.model_id.strip() or len(profile.model_id) > 120: raise ValueError("model_id must contain 1 to 120 characters")
-        if provider is None or not callable(getattr(provider, "generate", None)): raise ValueError("provider must implement generate")
+        if not isinstance(profile, ModelProfile):
+            raise ValueError("profile must be a ModelProfile")
+        if not isinstance(profile.model_id, str) or not profile.model_id.strip() or len(profile.model_id) > 120:
+            raise ValueError("model_id must contain 1 to 120 characters")
+        if not isinstance(profile.provider, str) or not profile.provider.strip() or len(profile.provider) > 120:
+            raise ValueError("provider name must contain 1 to 120 characters")
+        if not isinstance(profile.capabilities, frozenset) or not profile.capabilities or any(
+            not isinstance(item, str) or not item.strip() or len(item) > 80 for item in profile.capabilities
+        ):
+            raise ValueError("capabilities must be a nonempty frozenset of capability names")
+        if type(profile.enabled) is not bool or type(profile.priority) is not int:
+            raise ValueError("enabled must be boolean and priority must be an integer")
+        if provider is None or not callable(getattr(provider, "generate", None)):
+            raise ValueError("provider must implement generate")
         with cls._lock: cls._entries[profile.model_id] = (profile, provider)
     @classmethod
     def unregister(cls, model_id: str) -> None:

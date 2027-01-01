@@ -19,3 +19,18 @@ def test_detects_pure_tamil_unicode_and_romanized_tamil():
 
 def test_english_is_not_misclassified_as_tamil():
     assert LanguageDetectionService().detect("Please build a robot")["language"] == "en"
+
+
+def test_tamil_numerals_do_not_make_english_input_mixed():
+    detector = LanguageDetectionService()
+    assert detector.detect('Page ௧௨')['language'] == 'en'
+    assert detector.detect('௧௨')['language'] == 'unknown'
+    assert detector.detect('பக்கம் ௧௨')['language'] == 'ta'
+
+
+def test_common_romanized_tamil_variants():
+    detector = LanguageDetectionService()
+    assert detector.detect('vanakkam nandri')['language'] == 'ta'
+    assert detector.detect('notes kudunga')['language'] == 'ta-en'
+    assert detector.detect('lesson thirumba padikka')['language'] == 'ta-en'
+    assert detector.detect('Please read the lesson')['language'] == 'en'

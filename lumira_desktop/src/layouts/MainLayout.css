@@ -86,7 +86,7 @@
 .icon-button:hover,
 .composer-tool:hover { border-color: var(--line-strong); background: var(--panel-soft); color: var(--text); }
 .nav-label,.list-caption { padding: 18px 9px 8px; color: var(--quiet); font-size: 9px; font-weight: 750; letter-spacing: 1.25px; }
-.nav-items { display: flex; flex-direction: column; gap: 3px; overflow: auto; }
+.nav-items { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-gutter: stable; }
 .nav-item { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #a7b5bc; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .nav-item:hover { background: #141e28; color: var(--text); }
 .nav-item.active { border-color: #23493f; background: var(--accent-soft); color: #c4f7e8; }
@@ -655,3 +655,65 @@ audio.assistant-output-media {
 .notepad-editor label { display: grid; gap: 6px; color: #90a2aa; font-size: 10px; }
 .notepad-editor input,.notepad-editor textarea { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid var(--line-strong); border-radius: 6px; outline: 0; background: #0b131a; color: var(--text); font: inherit; font-size: 11px; resize: vertical; }
 .notepad-editor textarea { min-height: 180px; line-height: 1.55; }
+
+/* Ollama status indicator + control panel */
+.ollama-indicator { position: relative; display: inline-flex; }
+.ollama-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 999px; background: #0d1622; color: var(--muted); font: inherit; font-size: 9px; font-weight: 700; letter-spacing: .4px; white-space: nowrap; cursor: pointer; }
+.ollama-pill:hover { border-color: var(--line-strong); color: var(--text); }
+.ollama-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--quiet); }
+.ollama-green .ollama-dot { background: #2fd08c; box-shadow: 0 0 8px rgba(47, 208, 140, .55); }
+.ollama-green { color: #7fe3bd; }
+.ollama-yellow .ollama-dot { background: #e8c15a; box-shadow: 0 0 8px rgba(232, 193, 90, .5); }
+.ollama-yellow { color: #e8d189; }
+.ollama-red .ollama-dot { background: var(--danger); box-shadow: 0 0 8px rgba(255, 100, 124, .45); }
+.ollama-red { color: #ff9db0; }
+.ollama-gray .ollama-dot { background: var(--quiet); }
+.ollama-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: 300px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--panel-raised); box-shadow: 0 18px 48px rgba(0, 0, 0, .55); }
+.ollama-panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; color: var(--text); font-size: 12px; }
+.ollama-panel-head strong { flex: 1; }
+.ollama-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid rgba(92, 140, 196, .10); font-size: 10px; }
+.ollama-row span { color: var(--quiet); }
+.ollama-row strong { color: var(--text); font-weight: 600; text-align: right; word-break: break-word; }
+.ollama-error { margin: 8px 0 0; color: var(--danger); font-size: 10px; }
+.ollama-modes, .ollama-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ollama-modes .active { border-color: var(--accent); color: #cfe6ff; background: var(--accent-soft); }
+
+/* Universal scrollbars: thin, themed, visible whenever content overflows. */
+.workspace-shell * {
+	scrollbar-width: thin;
+	scrollbar-color: rgba(91, 157, 255, .38) transparent;
+}
+.workspace-shell *::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+.workspace-shell *::-webkit-scrollbar-track {
+	background: transparent;
+}
+.workspace-shell *::-webkit-scrollbar-thumb {
+	background: rgba(91, 157, 255, .30);
+	border: 2px solid transparent;
+	border-radius: 6px;
+	background-clip: padding-box;
+}
+.workspace-shell *::-webkit-scrollbar-thumb:hover {
+	background: rgba(91, 157, 255, .55);
+	background-clip: padding-box;
+}
+.workspace-shell *::-webkit-scrollbar-corner {
+	background: transparent;
+}
+.workspace-shell [data-lumira-scroll]:focus-visible {
+	outline: 2px solid #43d4b2;
+	outline-offset: -2px;
+}
+
+/* Popovers must scroll when their content exceeds the viewport. */
+.utility-popover {
+	max-height: min(72vh, 560px);
+	overflow-y: auto;
+}
+.ollama-panel {
+	max-height: min(70vh, 480px);
+	overflow-y: auto;
+}

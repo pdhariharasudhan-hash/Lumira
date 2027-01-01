@@ -63,3 +63,22 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+
+## Optional office document generation
+
+The following libraries are pinned in \`requirements-office-documents.txt\` and imported lazily by \`DocumentGenerationService\`. They are dependencies used through public APIs; Lumira does not copy or vendor their source code.
+
+| Library | Version | License | Upstream project |
+|---|---:|---|---|
+| python-docx | 1.2.0 | MIT | https://github.com/python-openxml/python-docx |
+| openpyxl | 3.1.5 | MIT | https://foss.heptapod.net/openpyxl/openpyxl |
+| python-pptx | 1.0.2 | MIT | https://github.com/scanny/python-pptx |
+
+The package metadata describes python-docx as a Word DOCX reader/writer and identifies its MIT license and Python 3.9+ requirement. The selected 1.2.0 release is the current project release recorded on PyPI. See https://pypi.org/project/python-docx/.
+
+openpyxl reads and writes Excel Office Open XML files; the selected 3.1.5 release is MIT-licensed. See https://pypi.org/project/openpyxl/. The project documentation notes that openpyxl does not by default guard against certain XML expansion attacks when reading untrusted workbooks; Lumira's current office generator creates new workbooks and the Artifact Manager validates a bounded OOXML package rather than loading arbitrary user workbooks into openpyxl.
+
+python-pptx supports PowerPoint presentation creation and updates, is MIT-licensed, and requires Python 3.8 or newer according to its PyPI metadata. The selected 1.0.2 release is used through the public \`Presentation\` API. See https://pypi.org/project/python-pptx/.
+
+These libraries and their transitive dependencies retain their own license obligations. Review the pinned distributions and their license files again before redistributing a packaged Lumira build. The dependencies remain optional so users who do not need office generation do not pay the installation or startup cost.

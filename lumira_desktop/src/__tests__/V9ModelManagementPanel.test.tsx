@@ -1,0 +1,20 @@
+import {cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {afterEach,expect,it,vi} from "vitest";
+import {api} from "../api/client";
+import {V9ModelManagementPanel} from "../components/Common/V9ModelManagementPanel";
+vi.mock("../api/client",()=>({api:{v9Tools:vi.fn()}}));
+afterEach(()=>{cleanup();vi.resetAllMocks();vi.restoreAllMocks();});
+it("confirms model selection and opts in to probe metadata separately",async()=>{
+ vi.spyOn(window,"confirm").mockReturnValue(true);
+ vi.mocked(api.v9Tools).mockImplementation(async(path)=>path==="/model-selection"?{selection:{provider:"lm_studio"},review_token:"fixture",model_listed:true}:path==="/probe-usage"?{count:0,responded:0}:{recording:{recorded:true}});
+ render(<V9ModelManagementPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Refresh model and usage"}));
+ await screen.findByText(/Recorded probes:/);
+ fireEvent.change(screen.getByLabelText("Conversation provider"),{target:{value:"lm_studio"}});
+ fireEvent.change(screen.getByLabelText("Listed model name"),{target:{value:"demo"}});
+ fireEvent.click(screen.getByRole("button",{name:"Select conversation model"}));
+ expect(await screen.findByText("Local conversation model selected.")).toBeTruthy();
+ fireEvent.click(screen.getByLabelText("Record synthetic probe metadata"));
+ fireEvent.click(screen.getByRole("button",{name:"Run measured probe"}));
+ expect(api.v9Tools).toHaveBeenCalledWith("/model-probe","POST",{provider:"lm_studio",expected:"demo",record_usage:true,confirmed:true});
+});

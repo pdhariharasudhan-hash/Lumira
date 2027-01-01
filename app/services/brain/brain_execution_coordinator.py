@@ -42,8 +42,8 @@ class BrainExecutionCoordinator:
 
         normalized = capability.strip().lower()
         operation = self._permission_operation(normalized)
-        if operation is not None and instruction is not None:
-            preflight = UnsafeOperationDetectionService.analyze(instruction)
+        if operation is not None:
+            preflight = UnsafeOperationDetectionService.analyze_request(instruction, payload)
             allowed = preflight.get("success") is True and preflight.get("allowed") is True
             try:
                 SecurityAuditLogService().append(
@@ -76,10 +76,16 @@ class BrainExecutionCoordinator:
                     "security_preflight": preflight,
                 }
         if operation is not None:
-            authorization = AutonomyPermissionService().authorize(
-                operation,
-                autonomous=autonomous,
-            )
+            try:
+                authorization = AutonomyPermissionService().authorize(
+                    operation,
+                    autonomous=autonomous,
+                )
+            except (ValueError, OSError):
+                return self._failure(
+                    "autonomous_permission_state_unavailable",
+                    "Permission state is unavailable; execution was blocked.",
+                )
             if authorization.get("allowed") is not True:
                 return {
                     "success": False,

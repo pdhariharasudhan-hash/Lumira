@@ -85,6 +85,8 @@ class DevelopmentCodeGenerator:
             )
             if result.get("success") or result.get("code") == "provider_no_change":
                 return result
+            if result.get("state") == "deferred":
+                return result
             errors.append({"provider": name, "code": result.get("code")})
 
         if len(candidates) == 1:

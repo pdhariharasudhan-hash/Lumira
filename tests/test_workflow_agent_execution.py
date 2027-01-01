@@ -83,12 +83,22 @@ class FakeAgentManager:
 def agent_route(monkeypatch):
     service = FakeWorkItemService()
     manager = FakeAgentManager()
+    class AcceptedBrain:
+        success = True
+        state = None
+        trace = []
+        error = None
     class FakeBrainAgentOrchestrator:
         def execute(self, task, agent_name=None, project_id=None, goal_id=None):
             return manager.dispatch(task) if agent_name is None else manager.run(agent_name, task)
     monkeypatch.setattr(route, "WorkItemService", lambda: service)
     monkeypatch.setattr(route, "BrainAgentOrchestrator", FakeBrainAgentOrchestrator)
     monkeypatch.setattr(route, "ArtifactManagerService", FakeArtifactManager)
+    monkeypatch.setattr(route, "run_through_main_brain", lambda *args, **kwargs: {
+        "authorized": True,
+        "brain_response": AcceptedBrain(),
+        "brain": {},
+    })
     return service, manager
 
 

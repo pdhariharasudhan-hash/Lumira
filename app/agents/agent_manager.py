@@ -1,13 +1,12 @@
 import time
 import multiprocessing
 from queue import Empty
-from threading import BoundedSemaphore
 
 from app.agents.agent_registry import AgentRegistry
 from app.agents.code_agent import CodeAgent
 from app.agents.planner_agent import PlannerAgent
 from app.agents.research_agent import ResearchAgent
-from app.services.resources.resource_budget_service import ResourceBudgetService
+from app.services.resources.local_execution_gate import LocalExecutionGate
 from app.services.multi_model.multi_model_orchestrator import MultiModelIntelligenceOrchestrator
 
 
@@ -20,14 +19,46 @@ def _execute_agent_process(agent, task, output):
         output.put({"ok": False, "error_type": type(exc).__name__})
 
 
+def _terminate_agent_process(process, grace_seconds: float = 2.0) -> bool:
+    """Stop an agent worker and confirm exit, escalating when terminate is insufficient."""
+    if process is None:
+        return True
+    try:
+        if not process.is_alive():
+            return True
+    except Exception:
+        return False
+
+    try:
+        process.terminate()
+    except Exception:
+        # Still attempt the stronger kill operation below when available.
+        pass
+
+    try:
+        process.join(timeout=grace_seconds)
+    except Exception:
+        pass
+
+    try:
+        if process.is_alive():
+            kill = getattr(process, "kill", None)
+            if callable(kill):
+                kill()
+                process.join(timeout=grace_seconds)
+    except Exception:
+        pass
+
+    try:
+        return not process.is_alive()
+    except Exception:
+        return False
+
+
 class AgentManager:
     """Deterministic, bounded dispatcher for the locally available agents."""
 
     MAX_TASK_LENGTH = 10000
-    # Lumira's current target host has 8 GiB RAM. Keep direct callers bounded
-    # to one child process as well as the higher-level orchestrator path.
-    MAX_CONCURRENT_AGENTS = 1
-    _slots = BoundedSemaphore(MAX_CONCURRENT_AGENTS)
 
     def __init__(self, timeout_seconds: float = 30.0):
         if timeout_seconds <= 0:
@@ -41,6 +72,19 @@ class AgentManager:
         self.registry.register(agent)
 
     def run(self, agent_name: str, task: str):
+        result = self._run(agent_name, task)
+        # Record runtime metadata only, never the prompt, generated output or
+        # credential values. Storage failure cannot promote a task to success.
+        from app.agents.agent_outcome_review_service import AgentOutcomeReviewService
+        if isinstance(agent_name, str) and agent_name in AgentOutcomeReviewService.AGENTS and isinstance(result, dict):
+            try:
+                result["outcome_review_id"] = AgentOutcomeReviewService().record(agent_name, result)
+                result["outcome_review_storage"] = "stored"
+            except (ValueError, OSError, TypeError):
+                result["outcome_review_storage"] = "unavailable"
+        return result
+
+    def _run(self, agent_name: str, task: str):
         if not isinstance(task, str) or not task.strip():
             return {"success": False, "state": "rejected", "code": "invalid_task", "message": "Task must be a non-empty string."}
         if len(task) > self.MAX_TASK_LENGTH:
@@ -50,15 +94,20 @@ class AgentManager:
             return {"success": False, "state": "rejected", "code": "agent_not_found", "message": "agent not found"}
 
         started = time.monotonic()
-        if not self._slots.acquire(blocking=False):
+        admission = LocalExecutionGate.acquire("agent.dispatch")
+        if admission.get("allowed") is not True:
             return {
                 "success": False,
-                "state": "rejected",
+                "state": "deferred",
                 "code": "agent_capacity_reached",
-                "message": f"At most {self.MAX_CONCURRENT_AGENTS} agents may run at once.",
+                "message": admission.get("message", "Local execution capacity is occupied."),
                 "task": task.strip(),
                 "retry_count": 0,
+                "resource_pressure": admission.get("resource_pressure", "unknown"),
+                "active_local_workers": admission.get("active"),
+                "max_concurrent_local_workers": admission.get("capacity", 1),
             }
+        admission_token = admission["token"]
         process = None
         output = None
         try:
@@ -76,8 +125,7 @@ class AgentManager:
                 outcome = output.get(timeout=self.timeout_seconds)
             except Empty:
                 if process.is_alive():
-                    process.terminate()
-                    process.join(timeout=2)
+                    cleanup_confirmed = _terminate_agent_process(process)
                     return {
                         "success": False,
                         "state": "timed_out",
@@ -86,6 +134,7 @@ class AgentManager:
                         "task": task.strip(),
                         "timeout_seconds": self.timeout_seconds,
                         "retry_count": 0,
+                        "process_cleanup": "confirmed" if cleanup_confirmed else "unconfirmed",
                         "duration_ms": round((time.monotonic() - started) * 1000, 2),
                     }
                 return {
@@ -100,8 +149,18 @@ class AgentManager:
                 }
             process.join(timeout=2)
             if process.is_alive():
-                process.terminate()
-                process.join(timeout=2)
+                cleanup_confirmed = _terminate_agent_process(process)
+                if not cleanup_confirmed:
+                    return {
+                        "success": False,
+                        "state": "failed",
+                        "code": "agent_process_cleanup_failed",
+                        "agent": agent_name,
+                        "task": task.strip(),
+                        "process_cleanup": "unconfirmed",
+                        "retry_count": 0,
+                        "duration_ms": round((time.monotonic() - started) * 1000, 2),
+                    }
             if not outcome["ok"]:
                 return {
                     "success": False,
@@ -130,12 +189,17 @@ class AgentManager:
                 "duration_ms": round((time.monotonic() - started) * 1000, 2),
             }
         finally:
-            if process is not None and process.is_alive():
-                process.terminate()
-                process.join(timeout=2)
+            cleanup_confirmed = process is None or _terminate_agent_process(process)
             if output is not None:
-                output.close()
-            self._slots.release()
+                try:
+                    output.close()
+                except Exception:
+                    pass
+            if cleanup_confirmed:
+                LocalExecutionGate.release(admission_token)
+            else:
+                # Do not admit more work when this child may still be alive.
+                LocalExecutionGate.quarantine(admission_token)
         if not isinstance(result, dict):
             return {
                 "success": False,
@@ -152,8 +216,18 @@ class AgentManager:
         # Keep the legacy default for structured results that omit success,
         # but reject truthy non-boolean values such as 1 or "false".
         succeeded = result.get("success", True) is True
-        state = result.get("status", "completed" if succeeded else "failed")
-        if not succeeded and state == "completed":
+        state = result.get("status", result.get("state", "completed" if succeeded else "failed"))
+        success_states = {"completed", "planned", "accept", "accepted", "success"}
+        # Child processes must not report success for pending, rejected or
+        # malformed state values, even when the success flag is literal True.
+        for key in ("status", "state", "final_status"):
+            if key in result:
+                reported = result[key]
+                if not isinstance(reported, str) or reported.strip().casefold() not in success_states:
+                    succeeded = False
+        if not isinstance(state, str) or not state.strip():
+            state = "failed"
+        elif not succeeded and state.strip().casefold() in success_states:
             state = "failed"
         return {
             "success": succeeded,

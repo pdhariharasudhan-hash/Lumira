@@ -10,6 +10,10 @@ from urllib.parse import urlsplit, urlunsplit
 from app.services.autonomous_development.worker.development_provider import (
     DevelopmentProvider,
 )
+from app.services.resources.local_inference_gate import (
+    LocalInferenceDeferred,
+    LocalInferenceGate,
+)
 from app.services.resources.resource_budget_service import ResourceBudgetService
 
 
@@ -81,19 +85,30 @@ class OpenAICompatibleDevelopmentProvider(DevelopmentProvider):
                 ),
             }
 
-        # Bound source context before serializing a request to a local or remote
-        # model. Resource telemetry is optional; conservative defaults still apply.
-        try:
-            guidance = ResourceBudgetService().execution_guidance()
-        except Exception:
-            guidance = {}
-        if guidance.get("resource_pressure") == "critical":
+        # Bound source context only after confirming the host has safe model headroom.
+        guidance = ResourceBudgetService().execution_guidance()
+        resource_pressure = guidance.get("resource_pressure")
+        if resource_pressure not in {"normal", "constrained", "critical"}:
             return {
                 "success": False,
                 "state": "deferred",
-                "code": "resource_pressure_critical",
+                "code": "resource_pressure_unknown",
                 "provider": self.name,
-                "message": "Development generation was deferred because available system memory is critically low.",
+                "message": (
+                    "Development generation was deferred because available system "
+                    "memory could not be verified."
+                ),
+            }
+        if resource_pressure in {"constrained", "critical"}:
+            return {
+                "success": False,
+                "state": "deferred",
+                "code": f"resource_pressure_{resource_pressure}",
+                "provider": self.name,
+                "message": (
+                    "Development generation was deferred because available system "
+                    f"memory is {resource_pressure}."
+                ),
             }
 
         max_files = guidance.get("max_provider_files", 6)
@@ -238,7 +253,7 @@ class OpenAICompatibleDevelopmentProvider(DevelopmentProvider):
             method="POST",
         )
 
-        try:
+        def read_response() -> bytes:
             try:
                 response_context = urllib.request.urlopen(
                     request,
@@ -260,7 +275,6 @@ class OpenAICompatibleDevelopmentProvider(DevelopmentProvider):
                     fallback_request,
                     timeout=self.timeout,
                 )
-
             with response_context as response:
                 try:
                     raw_bytes = response.read(self.MAX_RESPONSE_BYTES + 1)
@@ -269,14 +283,37 @@ class OpenAICompatibleDevelopmentProvider(DevelopmentProvider):
                     # that expose read() without a size argument.
                     raw_bytes = response.read()
                 if len(raw_bytes) > self.MAX_RESPONSE_BYTES:
-                    return {
-                        "success": False,
-                        "code": "provider_response_too_large",
-                        "provider": self.name,
-                        "message": "Provider response exceeded the configured size limit.",
-                    }
-                raw = raw_bytes.decode("utf-8")
+                    raise OverflowError("Provider response exceeded the configured size limit.")
+                return raw_bytes
 
+        try:
+            if self._is_local_endpoint():
+                raw_bytes = LocalInferenceGate.run(
+                    "development",
+                    self.name,
+                    read_response,
+                )
+            else:
+                raw_bytes = read_response()
+            raw = raw_bytes.decode("utf-8")
+        except LocalInferenceDeferred:
+            return {
+                "success": False,
+                "state": "deferred",
+                "code": "local_inference_busy",
+                "provider": self.name,
+                "message": (
+                    "Development generation was deferred because another local "
+                    "model request is active."
+                ),
+            }
+        except OverflowError:
+            return {
+                "success": False,
+                "code": "provider_response_too_large",
+                "provider": self.name,
+                "message": "Provider response exceeded the configured size limit.",
+            }
         except urllib.error.HTTPError as exc:
             return {
                 "success": False,
@@ -339,8 +376,9 @@ class OpenAICompatibleDevelopmentProvider(DevelopmentProvider):
 
     def _requires_api_key(self) -> bool:
         """Return True when the configured endpoint is remote."""
-        from urllib.parse import urlparse
+        return not self._is_local_endpoint()
 
+    def _is_local_endpoint(self) -> bool:
         local_hosts = {
             "localhost",
             "127.0.0.1",
@@ -348,11 +386,11 @@ class OpenAICompatibleDevelopmentProvider(DevelopmentProvider):
         }
 
         try:
-            hostname = urlparse(self.base_url).hostname
+            hostname = urlsplit(self.base_url).hostname
         except ValueError:
             hostname = None
 
-        return hostname not in local_hosts
+        return hostname in local_hosts
 
     @staticmethod
     def _is_local_connection_refused(error: urllib.error.URLError) -> bool:

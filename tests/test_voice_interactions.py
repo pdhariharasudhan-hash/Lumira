@@ -1,9 +1,22 @@
 from fastapi.testclient import TestClient
+import pytest
 
 from app.main import app
 from app.services.artifacts.artifact_manager_service import ArtifactManagerService
 from app.services.providers.provider_registry import ProviderRegistry
 from app.services.voice.transcript_service import TranscriptService
+
+
+@pytest.fixture(autouse=True)
+def authorize_voice_routes(monkeypatch):
+    monkeypatch.setattr(
+        "app.routes.voice_capture.run_through_main_brain",
+        lambda *args, **kwargs: {
+            "authorized": True,
+            "brain_response": None,
+            "brain": {"state": {}, "trace": []},
+        },
+    )
 
 
 def test_voice_activation_and_playback_have_truthful_provider_boundaries(tmp_path, monkeypatch):

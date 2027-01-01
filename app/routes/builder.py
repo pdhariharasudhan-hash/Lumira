@@ -10,6 +10,7 @@ from app.services.builder.builder_service import (
 from app.services.response.response_service import (
     build_structured_response
 )
+from app.services.brain.brain_authority import run_through_main_brain
 
 router = APIRouter()
 
@@ -84,6 +85,30 @@ def builder_endpoint(
 ):
 
     content = payload.input.strip()
+    authority = run_through_main_brain(
+        content,
+        session_id=payload.session_id,
+        workspace=payload.workspace_id,
+        project_id=payload.project_id,
+    )
+    if authority["authorized"] is not True:
+        return build_structured_response(
+            endpoint="builder",
+            status="blocked",
+            data={
+                "module": "builder",
+                "result": {
+                    "success": False,
+                    "status": "reject",
+                    "current_stage": "validate",
+                    "last_completed_stage": None,
+                    "final_status": "rejected",
+                    "retry_count": 0,
+                    "error": "Lumira's main brain rejected the request.",
+                },
+                "brain": authority["brain"],
+            },
+        )
 
     result = builder_service.build(
         content

@@ -1,4 +1,5 @@
 import re
+import unicodedata
 
 
 class LanguageDetectionService:
@@ -14,7 +15,11 @@ class LanguageDetectionService:
         "mudiyuma", "mudiyum", "venam", "romba", "sari", "seri", "sei", "seiya", "seiyunga", "sollu",
         "sollunga", "thodar", "thodaru", "thodarunga", "thedu",
         "thedunga", "vaa", "vaanga", "venum", "vendum", "yen",
-        "yenna", "unga", "ungalukku",
+        "yenna", "unga", "ungalukku", "vanakkam", "nandri", "dayavuseithu",
+        "dayavuseidhu", "kudunga", "kodunga", "eduthu", "ezhuthu",
+        "ezhuthunga", "padi", "padikka", "padikkalam", "paarunga",
+        "kaamichu", "theriyala", "theriyum", "mudikka", "mudichiten",
+        "thirumba", "marubadiyum", "thayavu", "seithu", "seyyunga",
     }
 
     def detect_many(self, texts):
@@ -28,7 +33,10 @@ class LanguageDetectionService:
         if not isinstance(text, str) or not text.strip():
             return {"language": "unknown", "confidence": 0.0}
 
-        tamil_found = any("\u0B80" <= char <= "\u0BFF" for char in text)
+        # Tamil numerals, symbols and isolated combining marks alone do not
+        # establish that a message contains Tamil language text.
+        tamil_found = any("\u0B80" <= char <= "\u0BFF" and unicodedata.category(char).startswith("L")
+                          for char in text)
         ascii_tokens = re.findall(r"[a-z]+", text.lower())
         english_script_found = bool(ascii_tokens)
 

@@ -54,7 +54,7 @@ class BrainAgentOrchestrator:
         if rejected:
             return rejected
         authorization = self._authorize_autonomous(autonomous)
-        if not authorization["allowed"]:
+        if authorization.get("allowed") is not True:
             return authorization
 
         if self.brain_service is None:
@@ -72,7 +72,10 @@ class BrainAgentOrchestrator:
                 message=task.strip(),
                 session_id=session_id or "",
                 project=project_id or "",
-                metadata=metadata,
+                metadata={
+                    **metadata,
+                    "require_execution_ready": True,
+                },
             )
         )
         return self.execute_after_brain(task, brain, agent_name=agent_name, autonomous=autonomous)
@@ -83,11 +86,18 @@ class BrainAgentOrchestrator:
         if rejected:
             return rejected
         authorization = self._authorize_autonomous(autonomous)
-        if not authorization["allowed"]:
+        if authorization.get("allowed") is not True:
             return authorization
         # Only a literal boolean success may authorize downstream agent execution.
         # Truthy strings/integers are malformed and must fail closed.
-        if getattr(brain_response, "success", False) is not True:
+        state = getattr(brain_response, "state", None)
+        verification_result = getattr(state, "verification_result", None)
+        if (
+            getattr(brain_response, "success", False) is not True
+            or getattr(state, "status", None) != "completed"
+            or not isinstance(verification_result, dict)
+            or verification_result.get("ready_for_execution") is not True
+        ):
             error = getattr(brain_response, "error", None)
             return {
                 "allowed": False,
@@ -135,7 +145,6 @@ class BrainAgentOrchestrator:
                 "code": "invalid_agent_result",
                 "message": "The agent manager returned an invalid result; orchestration stopped safely.",
             }
-        state = getattr(brain_response, "state", None)
         execution_context = getattr(state, "execution_context", None)
         agent_state = result.get("state")
         normalized_agent_state = agent_state.strip().lower() if isinstance(agent_state, str) else ""
@@ -170,7 +179,7 @@ class BrainAgentOrchestrator:
 
         try:
             authorization = AutonomyPermissionService().authorize("agent.dispatch", autonomous=True)
-        except PersistenceIntegrityError:
+        except (PersistenceIntegrityError, OSError):
             return {
                 "allowed": False,
                 "success": False,
@@ -178,7 +187,7 @@ class BrainAgentOrchestrator:
                 "code": "autonomous_permission_state_unavailable",
                 "message": "Autonomous agent execution is blocked because permission state is unavailable.",
             }
-        if not authorization["allowed"]:
+        if authorization.get("allowed") is not True:
             return {
                 "allowed": False,
                 "success": False,

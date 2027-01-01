@@ -89,6 +89,8 @@ class RunRecoveryService:
             stage_positions = [run["steps"].index(record["stage"]) for record in stage_records]
             if stage_positions != sorted(stage_positions):
                 raise PersistenceIntegrityError("Workflow stage records are out of plan order")
+            if stage_positions != list(range(len(stage_records))):
+                raise PersistenceIntegrityError("Workflow stage history contains a gap in the plan")
             encountered_incomplete = False
             for record in stage_records:
                 if record.get("status") == "completed":
@@ -117,6 +119,8 @@ class RunRecoveryService:
             # and allow that stage to execute twice during resume.
             stage_by_name = {record["stage"]: record for record in stage_records}
             current_stage = run.get("current_stage")
+            if current_stage is not None and not isinstance(current_stage, str):
+                raise PersistenceIntegrityError("Workflow run contains an invalid current_stage")
             current_record = stage_by_name.get(current_stage) if current_stage is not None else None
             if current_stage is not None and current_record is None:
                 raise PersistenceIntegrityError("Workflow run current stage has no matching stage record")
@@ -299,6 +303,10 @@ class RunRecoveryService:
         record = next((item for item in document["runs"] if item.get("run_id") == run_id), None)
         if record is None:
             return None
+        return self._describe_run(record)
+
+    def _describe_run(self, record: dict) -> dict:
+        """Build an inspection view from an already validated snapshot."""
         run = deepcopy(record)
         if run["status"] == "running" and run.get("current_stage"):
             run["recovery_state"] = "interrupted_or_in_progress"
@@ -314,7 +322,7 @@ class RunRecoveryService:
         document = self._validate_document(self.store.read({"schema_version": RUN_STORE_SCHEMA_VERSION, "runs": []}))
         if limit == 0:
             return []
-        return [self.get_run(item["run_id"]) for item in reversed(document["runs"][-limit:])]
+        return [self._describe_run(item) for item in reversed(document["runs"][-limit:])]
 
     @staticmethod
     def _next_safe_stage(run: dict) -> str | None:

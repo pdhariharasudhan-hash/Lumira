@@ -237,3 +237,172 @@ def test_experience_writes_reject_malformed_or_unbounded_fields(tmp_path):
     with pytest.raises(MemoryValidationError, match="outcome must be"):
         service.record_experience("success", "Valid summary", " ")
     assert service.summarize()["counts"]["experiences"] == 0
+
+
+def test_concurrent_learning_consolidation_is_idempotent(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    path = tmp_path / "memory.json"
+    service = MemoryService(str(path))
+    experience = service.record_experience(
+        "success", "Verified stable workflow", "Success confirmed",
+        lessons=["Every recorded lesson must reference verified evidence"],
+        verified=True,
+    )
+    def consolidate(_):
+        return MemoryService(str(path)).consolidate_learning(experience)["learning_id"]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        ids = list(pool.map(consolidate, range(18)))
+    assert len(set(ids)) == 1
+    assert len(service.get_all()["learning_records"]) == 1
+
+
+def test_correcting_experience_invalidates_learning_until_reverified(tmp_path):
+    service = MemoryService(str(tmp_path / "memory.json"))
+    original = service.record_experience(
+        "success", "Obsolete phrase xyzold", "Original outcome",
+        lessons=["Verify durable evidence before consolidating a learning record"],
+        verified=True,
+    )
+    old_learning = service.consolidate_learning(original)
+    corrected = service.evolve("experiences", original["experience_id"], correction={
+        "summary": "Corrected phrase xyznew", "outcome": "Corrected outcome",
+    })
+    assert corrected["verified"] is False
+    assert service.consolidate_learning(original) is None
+    assert service.search("xyzold")["experiences"] == []
+    active = service.search("xyznew")["experiences"][0]
+    assert "superseded_record" not in active
+    assert service.search("xyzold")["learning_records"] == []
+    reverified = service.verify_experience(original["experience_id"])
+    assert reverified["learning"]["learning_id"] != old_learning["learning_id"]
+    assert reverified["learning"]["outcome"] == "Corrected outcome"
+    all_learning = service.get_all()["learning_records"]
+    assert all_learning[0]["archived"] is True
+    assert service.archive("experiences", original["experience_id"])
+    assert service.search("xyznew")["learning_records"] == []
+    assert service.consolidate_learning(original) is None
+
+
+def test_memory_evolution_route_cannot_forge_verification_or_identity(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    monkeypatch.chdir(tmp_path)
+    service = MemoryService()
+    record = service.record_experience("success", "Unverified", "Pending")
+    payload = {"collection": "experiences", "record_id": record["experience_id"]}
+    client = TestClient(app)
+    for correction in ({"verified": True}, {"experience_id": "changed"}, {"owner_id": "other"}, {"summary": "x" * 4001}):
+        assert client.post("/memory/evolve", json={**payload, "correction": correction}).status_code == 422
+    assert client.post("/memory/evolve", json={**payload, "forget": "false"}).status_code == 422
+    result = client.post("/memory/evolve", json={**payload, "correction": {"outcome": "Updated"}})
+    assert result.status_code == 200
+    assert result.json()["data"]["verified"] is False
+    assert MemoryService().get_all()["experiences"][0]["outcome"] == "Updated"
+    assert client.post("/memory/evolve", json={**payload, "record_id": "missing", "forget": True}).status_code == 404
+
+
+def test_legacy_memory_migration_rejects_corrupt_collection_without_replacing(tmp_path):
+    import pytest
+    path = tmp_path / "memory.json"
+    original = b'{"schema_version":0,"artifacts":"invalid"}'
+    path.write_bytes(original)
+    with pytest.raises(MemoryValidationError, match="artifacts must be a list"):
+        MemoryService(str(path)).get_all()
+    assert path.read_bytes() == original
+
+
+def test_concurrent_memory_initialization_preserves_all_writes(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    path = tmp_path / "memory.json"
+    def append(i):
+        MemoryService(str(path)).update(f"preference_{i}", i)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(append, range(32)))
+    all_memory = MemoryService(str(path)).get_all()
+    assert all(all_memory[f"preference_{i}"] == i for i in range(32))
+
+
+def test_memory_evolution_full_app_persists_correction_and_revokes_learning(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.routes import memory as route
+    from app.routes import outcome_learning
+    from app.services.learning.learning_evolution_service import LearningEvolutionService
+
+    monkeypatch.chdir(tmp_path)
+    memory = MemoryService(str(tmp_path / "memory.json"))
+    monkeypatch.setattr(route, "memory_service", memory)
+    monkeypatch.setattr(outcome_learning, "_evolution", LearningEvolutionService(tmp_path / "registry.json", memory_service=memory))
+    exp = memory.record_experience("success", "Original observation", "Passed", lessons=["Preserve original observations during an audited correction"], verified=True)
+    lesson = memory.consolidate_learning(exp)
+    client = TestClient(app)
+    proposal = client.post("/system/learning/knowledge", json={
+        "topic": "Planning", "observation": "Original observation", "source": "Local experience",
+        "source_experience_ids": [exp["experience_id"]]
+    })
+    assert proposal.status_code == 200
+    assert proposal.json()["knowledge"]["evidence_status"] == "verified_memory_sources"
+    corrected = client.post("/memory/evolve", json={
+        "collection": "experiences", "record_id": exp["experience_id"],
+        "correction": {"summary": "Corrected observation"}, "reason": "reviewed"
+    })
+    assert corrected.status_code == 200, corrected.text
+    assert corrected.json()["status"] == "ok"
+    saved = MemoryService(str(tmp_path / "memory.json")).get_all()
+    record = next(x for x in saved["experiences"] if x["experience_id"] == exp["experience_id"])
+    assert record["summary"] == "Corrected observation"
+    assert record["superseded_record"]["summary"] == "Original observation"
+    assert record["verified"] is False
+    assert next(x for x in saved["learning_records"] if x["learning_id"] == lesson["learning_id"])["archived"] is True
+    registry = client.get("/system/learning/registry").json()
+    assert registry["knowledge_updates"][0]["evidence_status"] == "source_changed_or_unavailable"
+    assert registry["knowledge_updates"][0]["approved"] is False
+    assert client.post("/memory/evolve", json={"collection": "experiences", "record_id": exp["experience_id"], "correction": {"verified": True}}).status_code == 422
+
+def test_memory_search_uses_unicode_tokens_punctuation_and_exact_phrase_ranking(tmp_path):
+    service = MemoryService(str(tmp_path / "memory.json"))
+    phrase = service.record_experience(
+        "success",
+        "Deterministic memory retrieval handles Unicode.",
+        "The ranked result preserves an exact multi-term phrase.",
+    )
+    split = service.record_experience(
+        "success",
+        "Memory retrieval remains predictable.",
+        "A separate deterministic result supports auditability.",
+    )
+
+    results = service.search("DETERMINISTIC, MEMORY!")["experiences"]
+
+    assert [item["experience_id"] for item in results] == [
+        phrase["experience_id"],
+        split["experience_id"],
+    ]
+
+
+def test_memory_search_preserves_short_technical_terms_and_tamil_text(tmp_path):
+    service = MemoryService(str(tmp_path / "memory.json"))
+    ai_record = service.record_experience(
+        "success",
+        "AI assistant memory is stored locally.",
+        "The short technical acronym remains searchable.",
+    )
+    tamil_record = service.record_experience(
+        "success",
+        "விழிப்புணர்வு நினைவகம் சேவை",
+        "தமிழ் பதிவை நினைவக தேடல் கண்டுபிடிக்கிறது",
+    )
+
+    assert service.search("AI")["experiences"][0]["experience_id"] == ai_record["experience_id"]
+    assert service.search("நினைவகம்")["experiences"][0]["experience_id"] == tamil_record["experience_id"]
+
+
+def test_memory_search_does_not_match_inside_unrelated_words(tmp_path):
+    service = MemoryService(str(tmp_path / "memory.json"))
+    service.record_experience(
+        "success",
+        "The startup service begins with a secure start-up sequence.",
+        "No matching standalone token is present in this record.",
+    )
+
+    assert service.search("art")["experiences"] == []

@@ -1,12 +1,14 @@
 ﻿from __future__ import annotations
 
 import subprocess
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .development_code_generator import DevelopmentCodeGenerator
 from .workspace_boundary import WorkspaceBoundary
+from app.services.workspace.windows_sandbox_provider import WindowsSandboxProvider
 
 
 @dataclass
@@ -65,8 +67,11 @@ class DevelopmentWorker:
         max_iterations: int = MAX_ITERATIONS,
         timeout_seconds: int = DEFAULT_TIMEOUT,
         code_generator: DevelopmentCodeGenerator | None = None,
+        sandbox_provider: Any | None = None,
     ) -> None:
         self.boundary = WorkspaceBoundary(workspace)
+        self.sandbox_provider = sandbox_provider or WindowsSandboxProvider()
+        self.deadline_epoch: float | None = None
 
         self.max_iterations = max(
             1,
@@ -635,6 +640,25 @@ class DevelopmentWorker:
                 ),
             }
 
+        if not self._os_sandbox_is_verified():
+            record.status = "blocked"
+            return {
+                "success": False,
+                "state": "blocked",
+                "code": "os_sandbox_unverified",
+                "message": "Source changes were not applied because the real OS-level Windows Sandbox is unavailable.",
+                "files_changed": [],
+            }
+        if self.deadline_epoch is not None and self.deadline_epoch - time.time() < 130:
+            record.status = "blocked"
+            return {
+                "success": False,
+                "state": "blocked",
+                "code": "development_deadline_too_close",
+                "message": "The remaining development window is too short for a complete bounded edit-and-validation cycle; no source changes were applied.",
+                "files_changed": [],
+            }
+
         applied: list[str] = []
 
         try:
@@ -867,19 +891,16 @@ class DevelopmentWorker:
             record.status = "blocked"
             record.return_code = None
             record.output = (
-                "Validation blocked: OS-level sandboxing is not implemented. "
+                "Validation blocked: the real Windows Sandbox provider is not ready. "
                 "Project-controlled test/build commands must not execute without verified isolation."
             )
             return record
 
         try:
-            result = subprocess.run(
-                list(command),
-                cwd=self.boundary.workspace,
-                capture_output=True,
-                text=True,
-                timeout=self.timeout_seconds,
-                shell=False,
+            result = self.sandbox_provider.run(
+                tuple(command),
+                self.boundary.workspace,
+                timeout=min(self.timeout_seconds, 120),
             )
 
         except subprocess.TimeoutExpired as exc:
@@ -972,10 +993,13 @@ class DevelopmentWorker:
 
         return record
 
-    @staticmethod
-    def _os_sandbox_is_verified() -> bool:
-        """Fail closed until a concrete OS-level sandbox provider is implemented."""
-        return False
+    def _os_sandbox_is_verified(self) -> bool:
+        """Return true only when the real configured OS-level Sandbox reports ready."""
+        try:
+            status = self.sandbox_provider.status()
+            return getattr(status, "available", False) is True
+        except Exception:
+            return False
 
     def _is_allowed_command(
         self,

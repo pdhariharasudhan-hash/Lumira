@@ -1,0 +1,49 @@
+{
+  "name": "W02 - Lumira Requirement Inventory",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "w02-trigger",
+      "name": "Run Inventory",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const domains = [\n[\"Lumira Core / Brain\",\"intent, routing, deterministic stage control, state transitions, recovery\"],\n[\"Personal Conversation AI\",\"conversation context, response policy, session continuity\"],\n[\"Personal Memory\",\"structured memory, retrieval, update provenance, owner controls\"],\n[\"Idea Capture\",\"capture, classify, deduplicate, retain source\"],\n[\"Language Support\",\"English, Tamil, mixed Tamil-English, Romanized Tamil\"],\n[\"Voice\",\"wake phrase, capture, recording, storage, playback, transcription, summaries\"],\n[\"Project Management\",\"project registry, milestones, tasks, dependencies, progress\"],\n[\"Coding Assistant\",\"code explanation, generation, modification proposals\"],\n[\"Autonomous Development\",\"bounded planning, patch proposal, review gates, rollback plan\"],\n[\"Safe Project Terminal\",\"allowlisted commands, working-directory restriction, time/resource limits\"],\n[\"Project Preview\",\"isolated preview, start/stop lifecycle, local-only exposure\"],\n[\"Universal Safe Link Access\",\"URL validation, HTTPS policy, redirect and response limits\"],\n[\"Personal Research\",\"source collection, provenance, comparison, summaries\"],\n[\"Artifact Manager\",\"artifact metadata, storage, retrieval, lifecycle\"],\n[\"Unified Search\",\"projects, memory, artifacts, ranked results\"],\n[\"Image Generation\",\"prompt construction, provider call, output tracking\"],\n[\"Personal Learning\",\"learning goals, lessons, progress evidence\"],\n[\"Goals / Tasks\",\"goal records, task decomposition, status, deadlines\"],\n[\"Workflow Automation\",\"trigger policy, approvals, retries, audit trail\"],\n[\"Recovery\",\"checkpointing, resume eligibility, safe abort\"],\n[\"Desktop Application\",\"desktop shell, local service lifecycle, settings\"],\n[\"Notepad\",\"create, edit, search, retrieve notes\"],\n[\"To-do and Progress\",\"task views, progress evidence, overdue handling\"],\n[\"Offline / Hybrid / Cloud Modes\",\"mode selection, capability availability, fallback\"],\n[\"Provider Support\",\"provider registry, credential references, model capabilities, quotas\"],\n[\"Feature Activation\",\"feature registry, dependency checks, enable/disable audit\"],\n[\"Personal Device Integration\",\"device enrollment, permissions, health, disconnect\"],\n[\"Electronics / Inventor Assistant\",\"component knowledge, schematics, safety checks, project records\"],\n[\"Personal Knowledge Library\",\"ingestion, indexing, provenance, access controls\"],\n[\"Plugin System\",\"manifest validation, capability scopes, install/disable lifecycle\"]\n];\nconst acceptance = [\n\"Requirement has a stable ID and one measurable outcome.\",\n\"Dependencies and required permissions are explicit.\",\n\"Implementation status is backed by repository evidence, not assumptions.\",\n\"Acceptance criteria are observable and independently reviewable.\",\n\"Owner approval is required for consequential or destructive actions.\"\n];\nreturn [{json:{workflow:\"W02\",title:\"Lumira Requirement Inventory\",source_of_truth:\"Existing memory/feature_registry.json remains authoritative for feature activation; this workflow creates a reviewable inventory view and does not overwrite it.\",status_values:[\"NOT_STARTED\",\"IN_PROGRESS\",\"IMPLEMENTED\",\"INTEGRATED\",\"VERIFIED\",\"ACCEPTED\",\"BLOCKED\"],domains:domains.map((d,i)=>({requirement_group_id:\"LUM-\"+String(i+1).padStart(2,\"0\"),domain:d[0],starter_scope:d[1],status:\"NOT_ASSESSED\",evidence:[],acceptance_criteria:acceptance,blockers:[]})),rules:[\"Do not infer implementation from filenames alone.\",\"Do not mark VERIFIED without permitted verification evidence.\",\"Do not mark ACCEPTED without owner review.\",\"Do not write to the repository or memory from this workflow.\"],next_step:\"Compare each domain against the existing feature registry and source evidence, then split into atomic requirements.\"}}];"
+      },
+      "id": "w02-inventory-code",
+      "name": "Generate Inventory View",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Run Inventory": {
+      "main": [
+        [
+          {
+            "node": "Generate Inventory View",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "pinData": {},
+  "active": false,
+  "tags": []
+}

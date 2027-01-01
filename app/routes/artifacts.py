@@ -118,12 +118,16 @@ def artifact_types():
 
 @router.get("/artifacts/stats")
 def artifact_stats():
-    manager = _manager()
-    stats = manager.stats()
-    artifacts = manager.get_all_artifacts()
-    stats["archived"] = sum(1 for item in artifacts if item.get("archived", False))
-    stats["active"] = len(artifacts) - stats["archived"]
-    return {"success": True, "stats": stats}
+    return {"success": True, "stats": _manager().stats()}
+
+
+@router.post("/artifacts/reconcile-memory")
+def reconcile_artifact_memory(limit: int = Query(default=100, ge=1, le=500)):
+    try:
+        result = _manager().reconcile_pending_memory(limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Artifact index unavailable") from exc
+    return {"success": result["remaining"] == 0, **result}
 
 
 @router.get("/artifacts/{artifact_id}/content")

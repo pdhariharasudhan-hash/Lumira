@@ -5,6 +5,8 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.services.command_parser_service import CommandParserService
 from app.routes.command import _command_result_success
+from app.services.brain.brain_response import BrainResponse
+from app.services.brain.brain_state import BrainState
 
 
 def test_command_result_does_not_treat_non_object_as_success():
@@ -49,12 +51,12 @@ def test_command_parser_requires_explicit_agent_delegation():
 
 def test_primary_command_passes_existing_brain_result_to_agent_orchestrator(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    brain_response = SimpleNamespace(
+    brain_response = BrainResponse(
         success=True,
         error=None,
-        state=SimpleNamespace(
-            mode=SimpleNamespace(active_mode="personal"),
-            execution_context=SimpleNamespace(execution_id="brain-command-test"),
+        state=BrainState(
+            status="completed",
+            verification_result={"ready_for_execution": True},
             last_completed_stage="learning",
         ),
         trace=[],
@@ -175,6 +177,65 @@ def test_primary_command_rejects_non_boolean_brain_success_before_agent_dispatch
     assert response.json()["success"] is False
 
 
+def test_primary_command_rejects_malformed_readiness_before_agent_dispatch(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    brain_response = BrainResponse(
+        success=True,
+        state=BrainState(
+            status="completed",
+            verification_result={"ready_for_execution": "true"},
+        ),
+    )
+
+    class FakeBrainService:
+        def execute(self, request):
+            return brain_response
+
+    class FakeOrchestrator:
+        def validate_request(self, task, agent_name=None):
+            return None
+
+        def execute_after_brain(self, task, response, agent_name=None):
+            raise AssertionError("malformed readiness must not reach agent dispatch")
+
+    monkeypatch.setattr("app.routes.command.BrainService", FakeBrainService)
+    monkeypatch.setattr("app.routes.command.BrainAgentOrchestrator", FakeOrchestrator)
+
+    response = TestClient(app).post(
+        "/command",
+        json={"input": "delegate to research_agent: Research safe ESP32 power options"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["success"] is False
+
+
+def test_mode_change_does_not_require_an_execution_plan(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    requests = []
+
+    class FakeBrainService:
+        def execute(self, request):
+            requests.append(request)
+            state = BrainState(
+                status="completed",
+                verification_result={"ready_for_execution": False},
+            )
+            state.mode.active_mode = request.metadata["active_mode"]
+            return BrainResponse(success=True, state=state)
+
+    monkeypatch.setattr("app.routes.command.BrainService", FakeBrainService)
+    response = TestClient(app).post(
+        "/command",
+        json={"input": "Lumira, enter Builder Mode."},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert response.json()["result"]["mode"] == "builder"
+    assert requests[0].metadata["require_execution_ready"] is False
+
+
 def test_agent_selection_recommends_without_executing(monkeypatch):
     from app.agents.agent_manager import AgentManager
 
@@ -210,12 +271,12 @@ def test_agents_dispatch_accepts_explicit_registered_agent_selection(monkeypatch
 
 def test_primary_command_routes_through_central_tool_selection(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    brain_response = SimpleNamespace(
+    brain_response = BrainResponse(
         success=True,
         error=None,
-        state=SimpleNamespace(
-            mode=SimpleNamespace(active_mode="personal"),
-            execution_context=SimpleNamespace(execution_id="tool-route-test"),
+        state=BrainState(
+            status="completed",
+            verification_result={"ready_for_execution": True},
             last_completed_stage="learning",
         ),
         trace=[],

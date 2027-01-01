@@ -115,7 +115,7 @@ class ResearchCapabilityService:
             saved = self.library.add(
                 title=request[:300],
                 source=primary_source,
-                summary=summary,
+                summary=summary[:10000],
                 tags=[research_type],
             )
             research_id = saved.get("research_id") if isinstance(saved, dict) else None

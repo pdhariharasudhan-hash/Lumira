@@ -1,7 +1,7 @@
 import json
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from app.services.memory.memory_service import MemoryService, MemoryValidationError
 from app.services.artifacts.artifact_manager_service import ArtifactManagerService
@@ -30,6 +30,15 @@ class MemoryArchivePayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     collection: str = Field(min_length=1, max_length=40)
     record_id: str = Field(min_length=1, max_length=128)
+
+
+class MemoryEvolutionPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    collection: str = Field(pattern="^(goals|decisions|experiences|learning_records)$")
+    record_id: str = Field(min_length=1, max_length=128)
+    correction: dict[str, object] | None = Field(default=None, max_length=10)
+    forget: StrictBool = False
+    reason: str = Field(default="", max_length=500)
 
 
 class DecisionCreateRequest(BaseModel):
@@ -221,6 +230,17 @@ def link_memory(payload: MemoryLinkPayload):
         raise
     except MemoryValidationError as exc:
         raise HTTPException(status_code=503, detail="Memory store is unavailable or incompatible") from exc
+
+
+@router.post("/memory/evolve")
+def evolve_memory(payload: MemoryEvolutionPayload):
+    try:
+        record = memory_service.evolve(**payload.model_dump())
+        return {"status": "ok", "data": redact_sensitive_value(record)}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="memory record not found") from exc
+    except MemoryValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/memory/archive")

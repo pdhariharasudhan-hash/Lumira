@@ -1,0 +1,55 @@
+import { cleanup,fireEvent,render,screen,waitFor } from "@testing-library/react";
+import { afterEach,beforeEach,expect,it,vi } from "vitest";
+import { api } from "../api/client";
+import { MilestoneStudioPanel } from "../components/Common/MilestoneStudioPanel";
+vi.mock("../api/client",()=>({api:{milestoneStudio:vi.fn(),voiceActivity:vi.fn(),agentPlan:vi.fn(),artifactContentUrl:(id:string)=>"/artifacts/"+id+"/content"}}));
+beforeEach(()=>{vi.resetAllMocks();vi.spyOn(window,"confirm").mockReturnValue(true);});
+afterEach(cleanup);
+it("renders generated PNG and MP4 artifacts",async()=>{
+  vi.mocked(api.milestoneStudio).mockResolvedValueOnce({success:true,format:"png",artifact:{artifact_id:"png-1"}}).mockResolvedValueOnce({success:true,format:"mp4",artifact:{artifact_id:"mp4-1"}});
+  const {container}=render(<MilestoneStudioPanel/>);
+  fireEvent.click(screen.getByRole("button",{name:"Generate PNG"}));
+  expect((await screen.findByAltText("Generated geometric art")).getAttribute("src")).toBe("/artifacts/png-1/content");
+  fireEvent.click(screen.getByRole("button",{name:"Generate MP4"}));
+  await waitFor(()=>expect(container.querySelector("video")?.getAttribute("src")).toBe("/artifacts/mp4-1/content"));
+});
+it("analyzes explicitly selected audio",async()=>{
+  vi.mocked(api.voiceActivity).mockResolvedValue({success:true,speech_candidate_ms:800,speech_candidate_segments:[{start_ms:200,end_ms:1000}]});
+  render(<MilestoneStudioPanel/>);
+  const file=new File(["fixture"],"speech.wav",{type:"audio/wav"});
+  fireEvent.change(screen.getByLabelText("Selected WAV"),{target:{files:[file]}});
+  fireEvent.click(screen.getByRole("button",{name:"Analyze speech activity"}));
+  expect(await screen.findByText("800 ms of estimated speech activity")).toBeTruthy();
+  expect(api.voiceActivity).toHaveBeenCalledWith(file);
+});
+it("requires confirmation before retrying a stored checkpoint",async()=>{
+  const cp={id:"cp-1",state:"interrupted",attempts:1,created_at:"today"};
+  vi.mocked(api.milestoneStudio).mockResolvedValueOnce({success:true,items:[cp]}).mockResolvedValueOnce({success:true,checkpoint:cp,job:null}).mockResolvedValueOnce({success:true,items:[cp]}).mockResolvedValueOnce({success:true,checkpoint:{...cp,state:"running",attempts:2},job:{state:"running"}}).mockResolvedValueOnce({success:true,items:[]});
+  render(<MilestoneStudioPanel/>);
+  fireEvent.click(screen.getByRole("button",{name:"Load checkpoints"}));
+  fireEvent.click(await screen.findByRole("button",{name:"today / interrupted"}));
+  await screen.findByText("Checkpoint: interrupted / 1 attempts");
+  fireEvent.change(screen.getByLabelText("Diagnostic checkpoint source"),{target:{value:"x=1"}});
+  await waitFor(()=>expect((screen.getByRole("button",{name:"Run or retry checkpoint"}) as HTMLButtonElement).disabled).toBe(false));
+  vi.mocked(window.confirm).mockReturnValueOnce(false);
+  fireEvent.click(screen.getByRole("button",{name:"Run or retry checkpoint"}));
+  expect(api.milestoneStudio).toHaveBeenCalledTimes(3);
+  fireEvent.click(screen.getByRole("button",{name:"Run or retry checkpoint"}));
+  expect(await screen.findByText("Checkpoint: running / 2 attempts")).toBeTruthy();
+  expect(api.milestoneStudio).toHaveBeenCalledWith("/checkpoints/cp-1/run","POST",{source:"x=1",confirmed:true});
+});
+it("previews and applies an independent task order only after confirmation",async()=>{
+  vi.mocked(api.agentPlan).mockResolvedValueOnce({success:true,state:"preview",order:[1,0],baseline_mean_completion_ms:300,proposed_mean_completion_ms:200}).mockResolvedValueOnce({success:true,results:[]});
+  render(<MilestoneStudioPanel/>);
+  fireEvent.change(screen.getByLabelText("Independent task 1"),{target:{value:"Plan study project"}});
+  fireEvent.change(screen.getByLabelText("Independent task 2"),{target:{value:"Research local documents"}});
+  fireEvent.click(screen.getByLabelText("Tasks are independent"));
+  fireEvent.click(screen.getByRole("button",{name:"Preview optimized order"}));
+  expect(await screen.findByText("Proposed order: 2, 1")).toBeTruthy();
+  vi.mocked(window.confirm).mockReturnValueOnce(false);
+  fireEvent.click(screen.getByRole("button",{name:"Execute reviewed order"}));
+  expect(api.agentPlan).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button",{name:"Execute reviewed order"}));
+  expect(await screen.findByText("Optimized batch completed.")).toBeTruthy();
+  expect(api.agentPlan).toHaveBeenLastCalledWith(expect.objectContaining({confirmed:true,order:[1,0]}),true);
+});

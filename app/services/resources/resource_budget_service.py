@@ -142,7 +142,7 @@ class ResourceBudgetService:
             "prefer_streaming_and_incremental_results": True,
             "avoid_loading_multiple_local_models": True,
             "defer_optional_heavy_media_work_when_under_pressure": pressure in {"critical", "constrained"},
-            "enforcement": "partially_enforced_by_selected_consumers",
+            "enforcement": "enforced_by_resource_gate_and_selected_heavy_consumers",
         }
         return {
             "memory": memory,
@@ -150,7 +150,7 @@ class ResourceBudgetService:
             "policy": policy,
             "notes": [
                 "RAM measurements use psutil when available, with Windows native and Linux/WSL procfs fallbacks; telemetry can still be unavailable.",
-                "Selected consumers enforce provider context limits and defer image generation/analysis plus speech synthesis/transcription under memory pressure; global concurrency limits remain advisory.",
+                "LocalExecutionGate enforces in-process concurrency across agent and workflow workers; other consumers and multiple server processes are not globally coordinated.",
                 "No processes are terminated and no operating-system settings are changed.",
             ],
         }

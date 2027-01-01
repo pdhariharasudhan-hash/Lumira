@@ -49,6 +49,8 @@ class ConstraintService:
         objective: ObjectiveState,
         context: ContextState,
         state: ConstraintState,
+        *,
+        requires_software_stack: bool = True,
     ) -> ConstraintState:
 
         text = " ".join(
@@ -92,7 +94,7 @@ class ConstraintService:
         )
 
         state.missing_information = (
-            self._missing_information(context)
+            self._missing_information(context) if requires_software_stack else []
         )
 
         state.confidence = (

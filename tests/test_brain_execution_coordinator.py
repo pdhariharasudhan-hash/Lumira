@@ -124,3 +124,24 @@ def test_coordinator_rejects_autonomous_code_without_permission(monkeypatch):
     assert result["success"] is False
     assert result["code"] == "autonomous_permission_required"
     assert router.calls == []
+
+
+def test_protected_payload_is_checked_before_dispatch(monkeypatch, tmp_path):
+    audit = _use_test_audit_log(monkeypatch, tmp_path)
+    router = Router({"success": True, "status": "accept"})
+    result = BrainExecutionCoordinator(router).execute(
+        capability="code_generation", payload={"idea": "Delete the entire directory"},
+        instruction="Create a report", ready_for_execution=True)
+    assert result["success"] is False and result["status"] == "blocked"
+    assert router.calls == []
+    assert audit.verify_integrity()["event_count"] == 1
+
+
+def test_protected_payload_bounds_fail_closed(monkeypatch, tmp_path):
+    audit = _use_test_audit_log(monkeypatch, tmp_path)
+    router = Router({"success": True, "status": "accept"})
+    result = BrainExecutionCoordinator(router).execute(
+        capability="workflow", payload={"items": ["study"] * 300},
+        instruction="Prepare a report", ready_for_execution=True)
+    assert result["success"] is False and router.calls == []
+    assert audit.recent_events()[0]["outcome"] == "blocked"

@@ -29,7 +29,7 @@ class PlannerAgent(
         )
 
         self.core = (
-            LumiraCore()
+            LumiraCore(authorize_external=False)
         )
 
     def execute(

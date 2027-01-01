@@ -60,3 +60,30 @@ def test_audit_log_rejects_invalid_limits_and_details(tmp_path):
         service.recent_events(0)
     with pytest.raises(ValueError):
         service.append(event_type="test", action="read", outcome="allowed", details=["not", "an object"])
+
+
+def test_actual_app_audit_summary_and_integrity_failure(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    monkeypatch.chdir(tmp_path)
+    client = TestClient(app)
+    empty = client.get("/security/audit/summary").json()
+    assert empty["integrity_valid"] is True and empty["event_count"] == 0
+    result = client.post("/security/preflight", json={"instruction": "Create a plain text study note"})
+    assert result.status_code == 200
+    service = SecurityAuditLogService()
+    service.append(event_type="review", action="read", outcome="allowed", details={"note": "private detail"})
+    response = client.get("/security/audit/summary?limit=1")
+    assert response.status_code == 200, response.text
+    summary = response.json()
+    assert summary["event_count"] == 2
+    assert len(summary["events"]) == 1
+    assert summary["events"][0]["event_type"] == "review"
+    assert "details" not in summary["events"][0] and "private detail" not in response.text
+    assert sum(summary["outcomes"].values()) == 2
+    document = service.store.read()
+    document["events"][0]["outcome"] = "changed"
+    service.store.write(document)
+    before = service.store.path.read_bytes()
+    assert client.get("/security/audit/summary").status_code == 503
+    assert service.store.path.read_bytes() == before

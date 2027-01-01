@@ -142,7 +142,9 @@ class ContextService:
         text: str,
     ) -> str:
 
-        if "python" in text:
+        # Python web frameworks unambiguously imply the Python language even
+        # when the user does not say "python" explicitly.
+        if "python" in text or "fastapi" in text or "django" in text or "flask" in text:
             return "Python"
 
         if "javascript" in text:

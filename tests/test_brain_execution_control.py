@@ -239,6 +239,7 @@ def test_brain_service_persists_cancelled_pipeline_as_failure(monkeypatch):
     from app.services.brain.brain_request import BrainRequest
     from app.services.history.event_logger_service import EventLoggerService
     from app.services.resources.resource_budget_service import ResourceBudgetService
+    from app.services.brain.execution_control import BrainExecutionControlRegistry
 
     session = {
         "session_id": "cancelled-service-session",
@@ -280,8 +281,17 @@ def test_brain_service_persists_cancelled_pipeline_as_failure(monkeypatch):
     service.pipeline = Pipeline()
     recorded = []
     persisted = []
-    service._record_pipeline = lambda **kwargs: recorded.append(kwargs)
-    service._persist_run = lambda *args, **kwargs: persisted.append(kwargs)
+
+    def record_pipeline(**kwargs):
+        assert BrainExecutionControlRegistry.active_count() == 1
+        recorded.append(kwargs)
+
+    def persist_run(*args, **kwargs):
+        assert BrainExecutionControlRegistry.active_count() == 1
+        persisted.append(kwargs)
+
+    service._record_pipeline = record_pipeline
+    service._persist_run = persist_run
 
     monkeypatch.setattr(EventLoggerService, "log", lambda self, **kwargs: None)
     monkeypatch.setattr(ResourceBudgetService, "execution_guidance", lambda self: {})
@@ -292,7 +302,147 @@ def test_brain_service_persists_cancelled_pipeline_as_failure(monkeypatch):
     assert response.state.status == "cancelled"
     assert recorded[-1]["success"] is False
     assert persisted[-1]["success"] is False
+    assert BrainExecutionControlRegistry.active_count() == 0
+
+
+def test_brain_execution_control_covers_capability_and_persistence(monkeypatch):
+    from app.services.brain.brain_service import BrainService
+    from app.services.brain.brain_request import BrainRequest
+    from app.services.history.event_logger_service import EventLoggerService
+    from app.services.resources.resource_budget_service import ResourceBudgetService
     from app.services.brain.execution_control import BrainExecutionControlRegistry
+
+    session = {
+        "session_id": "controlled-capability-session",
+        "active_project": None,
+        "active_mode": None,
+        "goal_id": None,
+        "cognitive_state": None,
+        "context_snapshots": [],
+    }
+
+    class Sessions:
+        def resolve_session(self, **kwargs):
+            return session
+
+    class Memory:
+        def retrieve_relevant(self, **kwargs):
+            return {}
+
+        def get_all(self):
+            return {"goals": [], "decisions": [], "memory_links": []}
+
+    class Pipeline:
+        def execute_with_trace(self, state, control=None):
+            assert control is not None
+            state.status = "completed"
+            state.verification_result = {"ready_for_execution": True}
+            return {"state": state, "trace": []}
+
+    class Coordinator:
+        def __init__(self):
+            self.calls = 0
+
+        def execute(self, **kwargs):
+            self.calls += 1
+            assert BrainExecutionControlRegistry.active_count() == 1
+            return {"success": True, "status": "completed"}
+
+    service = BrainService.__new__(BrainService)
+    service.sessions = Sessions()
+    service.memory = Memory()
+    state = BrainState(user_input="run an approved capability")
+    state.execution_context.update(session_id=session["session_id"])
+    state.execution_context.metadata["execute_capability"] = "planning"
+    service.create_state = lambda request: state
+    service._restore_session_state = lambda state, session: None
+    service._resolve_mode = lambda state: None
+    service._record_command = lambda state: None
+    service.validate = lambda state: {"valid": True}
+    service.validator = type(
+        "Validator",
+        (),
+        {"validate_state": lambda self, state: {"valid": True}},
+    )()
+    service.pipeline = Pipeline()
+    coordinator = Coordinator()
+    service.execution_coordinator = coordinator
+    service._record_pipeline = lambda **kwargs: (
+        BrainExecutionControlRegistry.active_count() == 1
+    ) or (_ for _ in ()).throw(AssertionError("execution control released too early"))
+    service._persist_run = lambda *args, **kwargs: (
+        BrainExecutionControlRegistry.active_count() == 1
+    ) or (_ for _ in ()).throw(AssertionError("execution control released before persistence"))
+
+    monkeypatch.setattr(EventLoggerService, "log", lambda self, **kwargs: None)
+    monkeypatch.setattr(ResourceBudgetService, "execution_guidance", lambda self: {})
+
+    response = service.execute(BrainRequest(
+        message="run an approved capability",
+        session_id=session["session_id"],
+        metadata={"execute_capability": "planning"},
+    ))
+
+    assert response.success is True
+    assert coordinator.calls == 1
+    assert BrainExecutionControlRegistry.active_count() == 0
+
+
+def test_brain_service_releases_control_when_pipeline_is_interrupted(monkeypatch):
+    from app.services.brain.brain_service import BrainService
+    from app.services.brain.brain_request import BrainRequest
+    from app.services.history.event_logger_service import EventLoggerService
+    from app.services.resources.resource_budget_service import ResourceBudgetService
+    from app.services.brain.execution_control import BrainExecutionControlRegistry
+
+    session = {
+        "session_id": "interrupted-service-session",
+        "active_project": None,
+        "active_mode": None,
+        "goal_id": None,
+        "cognitive_state": None,
+        "context_snapshots": [],
+    }
+
+    class Sessions:
+        def resolve_session(self, **kwargs):
+            return session
+
+    class Memory:
+        def retrieve_relevant(self, **kwargs):
+            return {}
+
+        def get_all(self):
+            return {"goals": [], "decisions": [], "memory_links": []}
+
+    class Pipeline:
+        def execute_with_trace(self, state, control=None):
+            assert control is not None
+            raise KeyboardInterrupt
+
+    service = BrainService.__new__(BrainService)
+    service.sessions = Sessions()
+    service.memory = Memory()
+    state = BrainState(user_input="interrupt me")
+    state.execution_context.update(session_id=session["session_id"])
+    service.create_state = lambda request: state
+    service._restore_session_state = lambda state, session: None
+    service._resolve_mode = lambda state: None
+    service._record_command = lambda state: None
+    service.validate = lambda state: {"valid": True}
+    service.pipeline = Pipeline()
+    monkeypatch.setattr(EventLoggerService, "log", lambda self, **kwargs: None)
+    monkeypatch.setattr(ResourceBudgetService, "execution_guidance", lambda self: {})
+
+    try:
+        service.execute(
+            BrainRequest(message="interrupt me", session_id=session["session_id"])
+        )
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError("pipeline interruption must propagate")
+
     assert BrainExecutionControlRegistry.active_count() == 0
 
 

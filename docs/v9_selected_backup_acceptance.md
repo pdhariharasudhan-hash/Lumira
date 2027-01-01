@@ -1,0 +1,3 @@
+# V9 selected local backup acceptance
+
+Explicit selection of healthy recognized local JSON stores. A bounded snapshot is copied under the in-process atomic store lock, schema-checked, archived with the existing manifest format and restored into temporary storage for verification before download. No credentials, arbitrary paths, other files or live restoration. Tests confirm exclusion of unselected stores, rejection of invalid inputs and unchanged original data. Windows: 24 backend tests (including real proxy and inventory regression), four desktop tests, build and lint passed. Vite chunk-size advisory remains. This is the supported local backup/rehearsal slice only.

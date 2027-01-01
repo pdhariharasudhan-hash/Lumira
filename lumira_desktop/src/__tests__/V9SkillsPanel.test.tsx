@@ -1,0 +1,32 @@
+import {cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {afterEach,expect,it,vi} from "vitest";
+import {api} from "../api/client";
+import {V9SkillsPanel} from "../components/Common/V9SkillsPanel";
+vi.mock("../api/client",()=>({api:{v9Skills:vi.fn(),projectWorkshop:vi.fn()}}));
+afterEach(()=>{cleanup();vi.resetAllMocks();vi.restoreAllMocks();});
+it("runs only the confirmed registered operation and shows its receipt",async()=>{
+ const overview={operations:[{id:"grid",description:"Solve puzzle",permission:"Confirm"}],skills:[{id:"local",name:"My puzzle",operation:"grid"}],receipts:[]};
+ vi.mocked(api.v9Skills).mockResolvedValueOnce(overview).mockResolvedValueOnce({success:true,receipt:{state:"passed"},steps:[{operation:"Solve puzzle",status:"passed"}],result:{state:"solved"}}).mockResolvedValueOnce(overview);
+ vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+ render(<V9SkillsPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Load local skills"}));
+ await screen.findByRole("option",{name:"My puzzle"});
+ fireEvent.change(screen.getByLabelText("Registered skill"),{target:{value:"local"}});
+ fireEvent.click(screen.getByRole("button",{name:"Run confirmed skill"}));
+ expect(api.v9Skills).toHaveBeenCalledTimes(1);
+ fireEvent.click(screen.getByRole("button",{name:"Run confirmed skill"}));
+ expect(await screen.findByText("Run: passed")).toBeTruthy();
+ expect(api.v9Skills).toHaveBeenCalledWith("/local/run","POST",{inputs:{rows:["A#..","...a","...."]},confirmed:true});
+});
+it("searches only explicitly selected memory spaces",async()=>{
+ vi.mocked(api.v9Skills).mockResolvedValueOnce({projects:["alpha","beta","other"]}).mockResolvedValueOnce({items:[{id:"a",title:"Geometry",text:"Reviewed angles",project_id:"alpha",source:"Notes",historical:true}]});
+ vi.spyOn(window,"confirm").mockReturnValue(true);
+ render(<V9SkillsPanel/>);
+ fireEvent.click(screen.getByRole("button",{name:"Load project memory spaces"}));
+ fireEvent.click(await screen.findByLabelText("alpha"));
+ fireEvent.click(screen.getByLabelText("beta"));
+ fireEvent.change(screen.getByLabelText("Cross-project query"),{target:{value:"geometry"}});
+ fireEvent.click(screen.getByRole("button",{name:"Search selected memory spaces"}));
+ expect(await screen.findByText("Reviewed angles")).toBeTruthy();
+ expect(api.v9Skills).toHaveBeenCalledWith("/project-search","POST",{projects:["alpha","beta"],query:"geometry",confirmed:true});
+});

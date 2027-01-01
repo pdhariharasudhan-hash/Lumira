@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.services.persistence.atomic_json_store import AtomicJsonStore, PersistenceIntegrityError
+from app.services.sessions.session_manager_service import redact_sensitive_text
 
 SCHEMA_VERSION = 1
 GENESIS_HASH = "0" * 64
@@ -38,6 +39,10 @@ class SecurityAuditLogService:
         action = self._required_text(action, "action", 100)
         outcome = self._required_text(outcome, "outcome", 40)
         actor = self._required_text(actor, "actor", 100)
+        event_type, action, outcome, actor = (
+            redact_sensitive_text(value)[:maximum]
+            for value, maximum in ((event_type, 80), (action, 100), (outcome, 40), (actor, 100))
+        )
         safe_details = self._safe_details(details)
 
         def mutate(document: dict) -> dict:
@@ -86,6 +91,28 @@ class SecurityAuditLogService:
         self._verify_document(document)
         return document["events"][-limit:]
 
+    def summary(self, limit: int = 50) -> dict:
+        """Read counts and bounded metadata from a single verified snapshot."""
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        document = self.store.read(default=self._empty_document())
+        self._validate_document(document)
+        self._verify_document(document)
+        events = document["events"]
+        outcomes = {}
+        for event in events:
+            outcome = event["outcome"]
+            outcomes[outcome] = outcomes.get(outcome, 0) + 1
+        return {
+            "success": True, "integrity_valid": True,
+            "event_count": len(events), "outcomes": outcomes,
+            "events": [
+                {key: event[key] for key in ("sequence", "timestamp", "event_type", "action", "outcome", "actor")}
+                for event in reversed(events[-limit:])
+            ],
+            "integrity_scope": "local_hash_chain_only",
+        }
+
     @staticmethod
     def _empty_document() -> dict:
         return {"schema_version": SCHEMA_VERSION, "events": [], "last_hash": GENESIS_HASH}
@@ -107,12 +134,12 @@ class SecurityAuditLogService:
             if not isinstance(key, str) or _SENSITIVE_KEY.search(key):
                 continue
             if isinstance(value, str):
-                safe[key[:60]] = value[:200]
+                safe[key[:60]] = redact_sensitive_text(value)[:200]
             elif isinstance(value, (int, float, bool)) or value is None:
                 safe[key[:60]] = value
             elif isinstance(value, list):
                 safe[key[:60]] = [
-                    item[:120] if isinstance(item, str) else item
+                    redact_sensitive_text(item)[:120] if isinstance(item, str) else item
                     for item in value[:20]
                     if isinstance(item, (str, int, float, bool)) or item is None
                 ]
@@ -131,6 +158,7 @@ class SecurityAuditLogService:
     def _validate_document(cls, document: dict) -> None:
         if (
             not isinstance(document, dict)
+            or type(document.get("schema_version")) is not int
             or document.get("schema_version") != SCHEMA_VERSION
             or not isinstance(document.get("events"), list)
             or len(document["events"]) > MAX_EVENTS
@@ -141,7 +169,22 @@ class SecurityAuditLogService:
     @classmethod
     def _verify_document(cls, document: dict) -> None:
         previous_hash = GENESIS_HASH
+        seen = set()
         for index, event in enumerate(document["events"], start=1):
+            try:
+                if not isinstance(event, dict):
+                    raise ValueError()
+                identifier = cls._required_text(event["event_id"], "event_id", 128)
+                if identifier in seen:
+                    raise ValueError()
+                seen.add(identifier)
+                for field, maximum in (("event_type", 80), ("action", 100), ("outcome", 40), ("actor", 100)):
+                    cls._required_text(event[field], field, maximum)
+                stamp = datetime.fromisoformat(event["timestamp"])
+                if stamp.tzinfo is None or not isinstance(event["details"], dict) or type(event["sequence"]) is not int:
+                    raise ValueError()
+            except (ValueError, TypeError, KeyError) as exc:
+                raise PersistenceIntegrityError("Invalid security audit record") from exc
             if (
                 not isinstance(event, dict)
                 or event.get("sequence") != index

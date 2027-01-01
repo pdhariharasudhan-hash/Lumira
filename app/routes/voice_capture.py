@@ -13,6 +13,8 @@ from app.services.voice.transcript_service import TranscriptService
 from app.services.response.summary_service import SummaryService
 from app.services.memory.memory_service import MemoryService
 from app.services.voice.wake_word_listener_service import WakeWordListenerService
+from app.services.brain.brain_authority import run_through_main_brain
+from app.services.voice.microphone_capture_service import MicrophoneCaptureService
 
 router = APIRouter()
 _wake_word_listener = WakeWordListenerService()
@@ -41,12 +43,14 @@ def _raise_for_voice_readiness(result: dict) -> None:
 
 class ArtifactRequest(BaseModel):
     artifact_id: str = Field(min_length=1, max_length=128)
+    session_id: str | None = Field(default=None, max_length=128)
 
 
 class VoiceCoreProcessRequest(BaseModel):
     audio_artifact_id: str = Field(min_length=1, max_length=128)
     project_id: str | None = Field(default=None, max_length=100)
     goal_id: str | None = Field(default=None, max_length=128)
+    session_id: str | None = Field(default=None, max_length=128)
 
 
 class PlaybackRequest(BaseModel):
@@ -54,14 +58,39 @@ class PlaybackRequest(BaseModel):
     language: str = Field(default="en", pattern=r"^(en|ta|ta-en)$")
 
 
+class MicrophoneRecordRequest(BaseModel):
+    duration_seconds: float = Field(default=5.0, ge=0.25, le=60)
+    device_index: int | None = Field(default=None, ge=0, le=256)
+    session_id: str | None = Field(default=None, max_length=128)
+
+
+@router.get("/voice/microphone/devices")
+def microphone_devices():
+    return MicrophoneCaptureService().devices()
+
+
+@router.post("/voice/microphone/record")
+def record_microphone(request: MicrophoneRecordRequest):
+    authority = run_through_main_brain(
+        f"Record {request.duration_seconds:g} seconds of microphone audio",
+        session_id=request.session_id,
+        metadata={"operation": "voice.microphone.record"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
+    return MicrophoneCaptureService().record(
+        duration_seconds=request.duration_seconds,
+        device_index=request.device_index,
+    )
+
+
 @router.post(
     "/voice/upload"
 )
 async def upload_voice(
-
-    audio: UploadFile = File(...)
+    audio: UploadFile = File(...),
+    session_id: str | None = None,
 ):
-
     allowed_extensions = {
         "wav",
         "mp3",
@@ -73,14 +102,18 @@ async def upload_voice(
     extension = (audio.filename or "").rsplit(".", 1)[-1].lower()
 
     if extension not in allowed_extensions:
-
         raise HTTPException(
-
             status_code=400,
-
-            detail=
-            "Supported formats: wav, mp3, m4a, ogg, webm"
+            detail="Supported formats: wav, mp3, m4a, ogg, webm",
         )
+
+    authority = run_through_main_brain(
+        f"Upload voice artifact {audio.filename or 'unnamed'}",
+        session_id=session_id,
+        metadata={"operation": "voice.upload"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
 
     try:
         result = VoiceCaptureService().save_audio(audio)
@@ -103,6 +136,14 @@ async def upload_voice(
 
 @router.post("/voice/core-process")
 def process_voice_through_core(request: VoiceCoreProcessRequest):
+    authority = run_through_main_brain(
+        f"Process voice artifact {request.audio_artifact_id}",
+        session_id=request.session_id or None,
+        project_id=request.project_id,
+        metadata={"operation": "voice.process", "goal_id": request.goal_id},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     from app.services.voice.voice_idea_pipeline_service import VoiceIdeaPipelineService
     result = VoiceIdeaPipelineService().process(
         request.audio_artifact_id,
@@ -115,6 +156,13 @@ def process_voice_through_core(request: VoiceCoreProcessRequest):
 
 @router.post("/voice/transcript")
 def transcribe_voice(request: ArtifactRequest):
+    authority = run_through_main_brain(
+        f"Transcribe voice artifact {request.artifact_id}",
+        session_id=request.session_id,
+        metadata={"operation": "voice.transcribe"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     result = TranscriptService().generate_transcript(request.artifact_id)
     if not result.get("success") and result.get("code") == "provider_unavailable":
         raise HTTPException(status_code=501, detail=result)
@@ -124,6 +172,13 @@ def transcribe_voice(request: ArtifactRequest):
 
 @router.post("/voice/summary")
 def summarize_voice(request: ArtifactRequest):
+    authority = run_through_main_brain(
+        f"Summarize voice transcript artifact {request.artifact_id}",
+        session_id=request.session_id,
+        metadata={"operation": "voice.summary"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     result = SummaryService().generate_summary(request.artifact_id)
     _raise_for_voice_readiness(result)
     return result
@@ -131,6 +186,13 @@ def summarize_voice(request: ArtifactRequest):
 
 @router.post("/voice/activation")
 def activate_voice(request: ArtifactRequest):
+    authority = run_through_main_brain(
+        f"Activate voice artifact {request.artifact_id}",
+        session_id=request.session_id,
+        metadata={"operation": "voice.activation"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     from app.services.voice.voice_interaction_service import WakeWordActivationService
 
     result = WakeWordActivationService().activate(request.artifact_id)
@@ -152,17 +214,32 @@ def voice_artifact_availability(artifact_id: str):
 
 @router.post("/voice/playback")
 def playback_voice(request: PlaybackRequest):
+    authority = run_through_main_brain(
+        f"Play voice output in {request.language}",
+        metadata={"operation": "voice.playback"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     from app.services.voice.voice_interaction_service import SpeechPlaybackService
 
     result = SpeechPlaybackService().play(request.text, request.language)
     _raise_for_voice_readiness(result)
     if not result["success"] and result.get("code") == "invalid_request":
         raise HTTPException(status_code=422, detail=result)
+    if result.get("success") is True and isinstance(result.get("artifact"), dict):
+        from app.routes.artifacts import _public_artifact
+        result["artifact"] = _public_artifact(result["artifact"])
     return result
 
 
 @router.post("/voice/wake-word/start")
 def start_wake_word_listener():
+    authority = run_through_main_brain(
+        "Start the local wake-word listener",
+        metadata={"operation": "voice.wake_word.start"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     result = _wake_word_listener.start()
     if not result["success"] and result.get("code") == "provider_unavailable":
         raise HTTPException(status_code=501, detail=result)
@@ -198,6 +275,7 @@ def consume_wake_word_activation():
 class VoiceProcessRequest(BaseModel):
     audio_artifact_id: str = Field(min_length=1, max_length=128)
     generate_summary: bool = True
+    session_id: str | None = Field(default=None, max_length=128)
 
 
 def _persist_voice_capture_memory(audio_artifact_id: str, transcript_artifact_id: str, transcription: dict, summary: dict | None = None) -> dict:
@@ -250,10 +328,19 @@ class VoiceIdeaPipelineRequest(BaseModel):
     audio_artifact_id: str = Field(min_length=1, max_length=128)
     project_id: str | None = Field(default=None, max_length=128)
     goal_id: str | None = Field(default=None, max_length=128)
+    session_id: str | None = Field(default=None, max_length=128)
 
 
 @router.post("/voice/idea-pipeline/linked")
 def process_linked_voice_idea_pipeline(request: VoiceIdeaPipelineRequest):
+    authority = run_through_main_brain(
+        f"Process linked voice idea artifact {request.audio_artifact_id}",
+        session_id=request.session_id,
+        project_id=request.project_id,
+        metadata={"operation": "voice.idea_pipeline", "goal_id": request.goal_id},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     from app.services.voice.voice_idea_pipeline_service import VoiceIdeaPipelineService
     result = VoiceIdeaPipelineService().process(request.audio_artifact_id, request.project_id, request.goal_id)
     _raise_for_voice_readiness(result)
@@ -265,6 +352,13 @@ def process_linked_voice_idea_pipeline(request: VoiceIdeaPipelineRequest):
 @router.post("/voice/idea-pipeline")
 def process_voice_idea_pipeline(request: ArtifactRequest):
     """Run the canonical voice idea pipeline with transcript, summary and memory."""
+    authority = run_through_main_brain(
+        f"Process voice idea artifact {request.artifact_id}",
+        session_id=request.session_id,
+        metadata={"operation": "voice.idea_pipeline"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     from app.services.voice.voice_idea_pipeline_service import VoiceIdeaPipelineService
 
     result = VoiceIdeaPipelineService().process(request.artifact_id)
@@ -276,6 +370,13 @@ def process_voice_idea_pipeline(request: ArtifactRequest):
 @router.post("/voice/process")
 def process_voice_capture(request: VoiceProcessRequest):
     """Run the stored-audio -> transcript -> optional summary artifact workflow."""
+    authority = run_through_main_brain(
+        f"Process stored voice artifact {request.audio_artifact_id}",
+        session_id=request.session_id,
+        metadata={"operation": "voice.process"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     from app.services.artifacts.artifact_manager_service import ArtifactManagerService
 
     artifacts = ArtifactManagerService()
@@ -340,6 +441,12 @@ class VoicePipelineSummaryRetryRequest(BaseModel):
 
 @router.post("/voice/idea-pipeline/retry-summary")
 def retry_pipeline_summary(request: VoicePipelineSummaryRetryRequest):
+    authority = run_through_main_brain(
+        f"Retry summary for transcript artifact {request.transcript_artifact_id}",
+        metadata={"operation": "voice.idea_pipeline.retry_summary"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
     from app.services.voice.voice_idea_pipeline_service import VoiceIdeaPipelineService
     result = VoiceIdeaPipelineService().retry_summary(request.transcript_artifact_id)
     _raise_for_voice_readiness(result)
@@ -402,6 +509,13 @@ def retry_voice_memory(request: VoiceMemoryRetryRequest):
             "summary_artifact": summary_record,
         }
 
+    authority = run_through_main_brain(
+        f"Restore voice memory from artifacts {request.audio_artifact_id}, {request.transcript_artifact_id}",
+        metadata={"operation": "voice.retry_memory"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
+
     result = _persist_voice_capture_memory(
         request.audio_artifact_id,
         request.transcript_artifact_id,
@@ -454,6 +568,13 @@ def retry_voice_summary(request: VoiceSummaryRetryRequest):
         raise HTTPException(status_code=422, detail="transcript content could not be read") from error
     if not transcript_text:
         raise HTTPException(status_code=422, detail="transcript is empty")
+
+    authority = run_through_main_brain(
+        f"Retry summary for transcript artifact {request.transcript_artifact_id}",
+        metadata={"operation": "voice.retry_summary"},
+    )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
 
     result = SummaryService().generate_summary(request.transcript_artifact_id)
     if not result.get("success"):
@@ -548,17 +669,43 @@ def save_voice_result(session_id: str, request: VoiceResultSaveRequest):
         metadata["voice_capture"][metadata_key] = artifact_id
         linked_ids.append(artifact_id)
 
-    for artifact_id in linked_ids:
-        sessions.link_record(session_id, "artifact", artifact_id)
-    message = sessions.append_message(
-        session_id,
-        "assistant",
-        "\n\n".join(sections),
-        metadata=metadata,
+    authority = run_through_main_brain(
+        "Save selected local voice artifacts to the current conversation",
+        session_id=session_id,
+        metadata={
+            "operation": "voice.save_result",
+            "artifact_ids": linked_ids,
+        },
     )
+    if authority["authorized"] is not True:
+        raise HTTPException(status_code=409, detail={"success": False, "code": "brain_validation_failed", "final_status": "rejected", "brain": authority["brain"]})
+
+    message = sessions.save_voice_turn(session_id, "\n\n".join(sections), metadata, linked_ids)
     return {
         "success": True,
         "session_id": session_id,
         "message_id": message["message_id"],
         "linked_artifact_ids": linked_ids,
     }
+
+
+@router.get("/sessions/{session_id}/voice-results")
+def list_voice_results(session_id: str):
+    from app.services.sessions.session_manager_service import SessionManagerService
+    from app.services.artifacts.artifact_manager_service import ArtifactManagerService
+    session = SessionManagerService().get_session(session_id)
+    if session is None:
+        raise HTTPException(404, "Session not found")
+    artifacts = ArtifactManagerService()
+    rows = []
+    for message in session.get("recent_messages", []):
+        voice = message.get("metadata", {}).get("voice_capture")
+        if not isinstance(voice, dict):
+            continue
+        linked = {}
+        for key in ("audio_artifact_id","transcript_artifact_id","summary_artifact_id"):
+            identifier = voice.get(key)
+            if isinstance(identifier,str):
+                linked[key] = {"id":identifier,"available":artifacts.get_artifact_path(identifier) is not None}
+        rows.append({"message_id":message["message_id"],"created_at":message["created_at"],"artifacts":linked})
+    return {"success":True,"session_id":session_id,"items":rows,"scope":"recent conversation messages only"}

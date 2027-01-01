@@ -1607,6 +1607,19 @@ class CapabilityRouterService:
                 mode_state
             )
 
+        if capability == "budget_summary":
+            from app.services.personal.budget_service import BudgetService
+            from app.services.persistence.atomic_json_store import PersistenceIntegrityError
+            try:
+                budget = BudgetService().month(payload.get("month"))
+            except (PersistenceIntegrityError, OSError):
+                return {"success": False, "status": "failed", "code": "budget_unavailable"}
+            except ValueError:
+                return {"success": False, "status": "rejected", "code": "invalid_budget_month"}
+            # Only return aggregate arithmetic through Main Brain; don't include personal notes.
+            return self._with_mode({"success": True, "status": "completed", "read_only": True,
+                "budget": {key: value for key, value in budget.items() if key != "entries"}}, mode_state)
+
         if capability == "calendar":
 
             request = payload.get(
@@ -1622,7 +1635,7 @@ class CapabilityRouterService:
 
             return self._with_mode(
                 self.personal.calendar(
-                    request
+                    request, start_at=payload.get("start_at"), end_at=payload.get("end_at")
                 ),
                 mode_state
             )

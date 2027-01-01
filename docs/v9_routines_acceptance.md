@@ -1,0 +1,8 @@
+# V9 local routines and restrictive action policy
+
+- Routines persist a due date, ordered fixed diagnostic IDs, actual per-step outcomes and measured durations, state, revision and interruption count. User confirmation and due-time checks precede every execution. Pause, resume and cancel are between steps; explicit crash recovery marks the running step interrupted without fabricating a result. No background execution, shell input or external actions.
+- Five levels are explicitly selected. New routines default to planning only until configured. Legacy unconfigured direct confirmed diagnostics and existing autonomous permission behavior are preserved. Level 3 permits one selected fixed check, level 4 permits a multi-check plan, and level 5 does not create any new capabilities or grant any existing permission. Levels below 5 revoke existing advanced grants, reject new advanced grants and restrict existing autonomous authorization. Recheck levels between checks. Existing independent interactive routes outside this scope are not globally governed. Running operations are not forcibly interrupted.
+- Existing check suite and skill execution, role diagnostic sequences, selected approach plans and local model probe use the relevant restrictions.
+- Final backend suite: 37 passed including actual desktop proxy, failure and stale revision tests, between-step restriction and recovery. UI: 5 passed, build and lint passed. The final gate changes are backend-only; UI build is from the same frontend source.
+- No actual user permissions were changed by tests, which used temporary fixtures. No runtime data staged.
+- Score 84.15% is the documented 41-family local-scope estimate, not full original directive acceptance.

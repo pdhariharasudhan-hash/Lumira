@@ -147,6 +147,15 @@ class AutonomousDevelopmentService:
         apply -> validate -> fix/retest -> verify execution.
         """
         goal = self._validate_goal(goal)
+        # Fail closed before provider calls, recovery writes, or source edits.
+        # Availability means the real disposable OS Sandbox reports ready.
+        if not self.development_loop.worker._os_sandbox_is_verified():
+            return {
+                "success": False,
+                "state": "blocked",
+                "code": "os_sandbox_unverified",
+                "message": "Autonomous development is blocked before generation or edits because the real Windows Sandbox is unavailable.",
+            }
         if autonomous:
             try:
                 authorization = self.autonomy.authorize("code.execute", autonomous=True)
@@ -157,7 +166,7 @@ class AutonomousDevelopmentService:
                     "code": "autonomous_permission_state_unavailable",
                     "message": "Autonomous development is blocked because permission state is unavailable.",
                 }
-            if not authorization["allowed"]:
+            if authorization.get("allowed") is not True:
                 return {
                     "success": False,
                     "state": "blocked",
@@ -256,6 +265,33 @@ class AutonomousDevelopmentService:
         completed_results: dict[str, Any] = {}
 
         try:
+            validation_command = self._validation_command(_backlog_task)
+            if validation_command is None:
+                blocked_message = (
+                    "The development task declares validation commands outside the "
+                    "worker allowlist; no project-controlled command was executed."
+                )
+                blocked_result = {
+                    "success": False,
+                    "state": "blocked",
+                    "code": "validation_command_not_allowed",
+                    "message": blocked_message,
+                }
+                self._persist_workflow_failure(workflow_id, blocked_result)
+                self.recovery.update(
+                    recovery_run_id,
+                    "block",
+                    error="validation_command_not_allowed",
+                )
+                return {
+                    "success": False,
+                    "state": "blocked",
+                    "code": "validation_command_not_allowed",
+                    "message": blocked_message,
+                    "workflow_id": workflow_id,
+                    "recovery_run_id": recovery_run_id,
+                }
+
             # ---------------------------------------------------------
             # 1. INSPECT
             # ---------------------------------------------------------
@@ -625,7 +661,7 @@ class AutonomousDevelopmentService:
 
                 self.development_loop.worker.run_validation(
                     iteration,
-                    ("python", "-m", "pytest", "-q"),
+                    validation_command,
                 )
                 validation_result = self.development_loop.worker.result(
                     iteration
@@ -2149,6 +2185,29 @@ class AutonomousDevelopmentService:
                 "run_id": run_id,
             }
 
+        backlog_task = None
+        program_id = plan.get("development_program_id")
+        task_id = plan.get("development_task_id")
+        if isinstance(program_id, str) and isinstance(task_id, str):
+            program = self.backlog.get_program(program_id)
+            backlog_task = next(
+                (item for item in (program or {}).get("tasks", []) if item.get("task_id") == task_id),
+                None,
+            )
+        validation_command = self._validation_command(backlog_task)
+        if validation_command is None:
+            self.recovery.update(
+                run_id,
+                "block",
+                error="validation_command_not_allowed",
+            )
+            return {
+                "success": False,
+                "state": "blocked",
+                "code": "validation_command_not_allowed",
+                "run_id": run_id,
+            }
+
         try:
             self.recovery.update(run_id, "resume")
             self.recovery.update(run_id, "start_stage", stage="validate")
@@ -2156,7 +2215,7 @@ class AutonomousDevelopmentService:
             worker.begin_iteration(iteration_number)
             worker.run_validation(
                 iteration_number,
-                ("python", "-m", "pytest", "-q"),
+                validation_command,
             )
             validation = worker.result(iteration_number)
             if validation.get("status") != "completed" or validation.get("return_code") != 0:
@@ -2531,6 +2590,32 @@ class AutonomousDevelopmentService:
             serialized[:available]
             + suffix
         )
+
+    def _validation_command(
+        self,
+        task: dict[str, Any] | None,
+    ) -> tuple[str, ...] | None:
+        """
+        Resolve the worker-allowlisted validation command for a backlog task.
+
+        Returns the default suite command when the task declares none, the
+        first declared command permitted by DevelopmentWorker.ALLOWED_COMMANDS,
+        or None when every declared command is outside the allowlist. Callers
+        must treat None as a blocked validation, never a substituted command.
+        """
+        declared = task.get("validation_commands") if isinstance(task, dict) else None
+        if not isinstance(declared, list) or not declared:
+            return ("python", "-m", "pytest", "-q")
+        allowed = self.development_loop.worker.ALLOWED_COMMANDS
+        for command in declared:
+            if (
+                isinstance(command, (list, tuple))
+                and command
+                and all(isinstance(part, str) and part for part in command)
+                and tuple(command) in allowed
+            ):
+                return tuple(command)
+        return None
 
     def _validate_goal(
         self,

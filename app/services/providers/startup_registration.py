@@ -11,6 +11,7 @@ from app.services.providers.faster_whisper_transcription_provider import FasterW
 from app.services.providers.openai_compatible_speech_provider import OpenAICompatibleSpeechProvider
 from app.services.providers.windows_sapi_speech_provider import WindowsSapiSpeechProvider
 from app.services.providers.openai_compatible_image_provider import OpenAICompatibleImageProvider
+from app.services.providers.openai_compatible_video_provider import OpenAICompatibleVideoProvider
 from app.services.providers.openai_compatible_vision_provider import OpenAICompatibleVisionProvider
 from app.services.providers.tavily_research_provider import TavilyResearchProvider
 from app.services.providers.picovoice_wake_word_provider import PicovoiceWakeWordProvider
@@ -68,11 +69,20 @@ def register_configured_providers() -> None:
     if _enabled("LUMIRA_OLLAMA_VISION_ENABLED"):
         _register_optional_provider("image_understanding", OllamaVisionProvider)
 
+    if _enabled("LUMIRA_VIDEO_GENERATION_ENABLED") and os.getenv("LUMIRA_VIDEO_API_KEY", "").strip():
+        _register_optional_provider("video_generation", OpenAICompatibleVideoProvider)
+
     if _enabled("LUMIRA_RESEARCH_ENABLED") and os.getenv("LUMIRA_RESEARCH_API_KEY", "").strip():
         _register_optional_provider("research", TavilyResearchProvider)
 
     if _enabled("LUMIRA_MARKET_DATA_ENABLED"):
         _register_optional_provider("market_data", YahooMarketDataProvider)
+
+    # Device simulation is registered first so a configured real transport
+    # (registered below) always takes precedence when both are enabled.
+    if _enabled("LUMIRA_DEVICE_SIMULATION_ENABLED"):
+        from app.services.providers.simulated_device_transport import SimulatedDeviceTransport
+        _register_optional_provider("device_transport", SimulatedDeviceTransport)
 
     # Explicit opt-in; endpoints are stored per device and must be private IPs.
     if _enabled("LUMIRA_LOCAL_HTTP_DEVICE_TRANSPORT_ENABLED"):

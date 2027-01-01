@@ -16,6 +16,7 @@ from app.services.brain.brain_request import (
 from app.services.brain.brain_service import (
     BrainService
 )
+from app.services.brain.brain_authority import is_valid_main_brain_response
 from app.services.brain.brain_agent_orchestrator import BrainAgentOrchestrator
 
 
@@ -123,6 +124,32 @@ def _command_impl(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    # Explicit personal-memory commands ("remember that ...", "what do you
+    # remember", "forget ...") are deterministic local operations. They must
+    # run before project-reference resolution, which would otherwise treat
+    # words like "that"/"project" as unresolved project references.
+    from app.services.personal.personal_memory_command_service import (
+        PersonalMemoryCommandService,
+    )
+    memory_commands = PersonalMemoryCommandService()
+    memory_result = memory_commands.try_handle(request.input, session["session_id"])
+    if memory_result is not None:
+        sessions.append_message(session["session_id"], "user", request.input)
+        sessions.append_message(
+            session["session_id"],
+            "assistant",
+            memory_result["message"],
+            metadata={"capability": "personal_memory", "action": memory_result["action"]},
+        )
+        return {
+            "success": memory_result.get("success") is True,
+            "session_id": session["session_id"],
+            "intent": "personal_memory",
+            "result": memory_result,
+            "message": memory_result["message"],
+            "context": session,
+        }
+
     reference = ReferenceResolutionService().resolve(request.input, session)
     if reference["status"] in {"unresolved", "ambiguous"}:
         sessions.append_message(session["session_id"], "user", request.input)
@@ -226,6 +253,10 @@ def _command_impl(
     except Exception:
         shared_core_context = {}
 
+    requires_execution_ready = (
+        parsed.get("success") is True
+        and parsed.get("capability") != "activate_mode"
+    )
     brain_request = BrainRequest(
         message=request.input,
         project=session.get("active_project"),
@@ -233,6 +264,7 @@ def _command_impl(
         workspace=request.workspace_id,
         metadata={
             "core_context": shared_core_context,
+            "require_execution_ready": requires_execution_ready,
             "active_mode": (
                 parsed["payload"]["mode"]
                 if parsed.get("success") and parsed.get("capability") == "activate_mode"
@@ -254,13 +286,20 @@ def _command_impl(
     )
 
     # Only a literal boolean success may authorize capability execution.
-    if brain_response.success is not True:
+    if is_valid_main_brain_response(
+        brain_response,
+        require_execution_ready=requires_execution_ready,
+    ) is not True:
         return {
             "success": False,
             "brain": {
-                "state": public_brain_state(brain_response.state),
-                "trace": public_brain_trace(brain_response.trace),
-                "error": redact_sensitive_text(brain_response.error) if brain_response.error else None,
+                "state": public_brain_state(getattr(brain_response, "state", None)),
+                "trace": public_brain_trace(getattr(brain_response, "trace", [])),
+                "error": (
+                    redact_sensitive_text(brain_response.error)
+                    if isinstance(getattr(brain_response, "error", None), str)
+                    else None
+                ),
             },
             "context": session,
             "session_id": session["session_id"],
@@ -270,6 +309,35 @@ def _command_impl(
 
     intent = IntentClassifierService().classify(request.input)
     if not parsed["success"]:
+        # Personality switching via natural language ("switch to friday",
+        # "use security mode") is handled locally without a model call.
+        from app.services.personal.personality_service import PersonalityService, MODES
+        personality_mode = PersonalityService.detect_command(request.input)
+        if personality_mode is not None:
+            PersonalityService().set(personality_mode)
+            info = MODES[personality_mode]
+            message = (
+                f"Personality mode set to {info['label']} — {info['description']} "
+                "You can also switch from Workspace Settings."
+            )
+            sessions.append_message(
+                session["session_id"], "assistant", message,
+                metadata={"capability": "personality", "success": True,
+                          "personality": personality_mode},
+            )
+            return {
+                "success": True,
+                "intent": "conversation",
+                "result": {"success": True, "capability": "personality",
+                           "message": message, "personality": personality_mode},
+                "message": message,
+                "context": session,
+                "session_id": session["session_id"],
+                "brain": {
+                    "state": public_brain_state(getattr(brain_response, "state", None)),
+                    "trace": public_brain_trace(getattr(brain_response, "trace", [])),
+                },
+            }
         # Every ordinary conversation now passes through Lumira's Main Brain
         # before a model provider is called. The Brain already persisted the
         # user turn, restored memory and updated cognitive context; this layer
